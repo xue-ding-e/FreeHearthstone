@@ -22,6 +22,13 @@
   ],
   "waivers": [
     {
+      "path": "updates/windows-x64.txt",
+      "rule": "encoded-blob",
+      "count": 1,
+      "sha256": "ce2d7a94276c85632c632de9dee360eec14d441510d972964512a255e214ad3b",
+      "reason": "Public five-line channel for preview.13. Exact file and RSA signature verified against the release zip and both mirrors."
+    },
+    {
       "path": "arena/assets/tavern.png",
       "rule": "media",
       "count": 1,
