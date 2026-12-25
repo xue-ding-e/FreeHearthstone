@@ -75,6 +75,13 @@ internal static class PlaySettingsTests
             Check(p.Gold == ProfileCatalog.UnlimitedGold && p.DustBalance == ProfileCatalog.UnlimitedDust, "unlimited currencies");
             var all = p.Collection;
             Check(LocalProfile.SupportedCheatCards.All(c => all.ContainsKey(c.Id)), "all supported cards");
+            var projected = NativeUIProjection.CollectionStacks(p).Where(v => v.Count > 0).ToArray();
+            var registered = NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds,p.OwnedCards).ToHashSet();
+            var omitted = projected.Select(v => v.Id).Distinct().Where(id => !registered.Contains(id)
+                || !NativeUIProjection.IsNativeCollectible(id,p)).ToArray();
+            Check(omitted.Length == 0, "initial collection drops " + omitted.Length + " cards: " + string.Join(",",omitted.Take(12)
+                .Select(id => id + "/pool=" + registered.Contains(id)+"/collectible="+NativeUIProjection.IsNativeCollectible(id,p))));
+            Console.WriteLine("PASS initial collection, every native stack registered and accepted: " + projected.Length);
             count = p.CustomDeckCount;
             Check(count == 0 && p.CustomDecks.Count == 0 && p.FeatsSnapshot().CustomDecks.Count == 0,
                 "enabling recipes must not inject templates into personal decks");

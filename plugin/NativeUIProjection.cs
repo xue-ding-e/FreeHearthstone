@@ -317,6 +317,14 @@ internal static class NativeUIProjection
     // Native GameUtils.GetAllCollectibleCardIds: CollectionManager.InitImpl registers a Normal and a Golden collectible
     // entry for each id. Cards outside it exist natively only once owned (from the collection packet) and only in the
     // owned version, so they never list as missing and CanUpgradeCardToGolden answers NotUpgradable.
+    // The initial native collection dispatches counts only for IsCardCollectible.
+    // Its result must cover the same normal, golden and alternate rows as the pool.
+    // Extra event cards need no test deck, booster or recipe to be registered.
+    private static readonly Lazy<HashSet<string>> ordinaryPrintings = new Lazy<HashSet<string>>(() =>
+        new HashSet<string>(LocalProfile.SupportedCheatCards
+            .Where(c => !AdmittedGrantOnly(c.Id) && !LocalDecks.HiddenClassicCard(c.Id))
+            .Select(c => c.Id), StringComparer.Ordinal));
+
     internal static List<string> NativeCollectiblePool(IEnumerable<string> craftable, IEnumerable<LocalCardCount> owned = null) => Supported.Concat(CosmeticHeroPool)
         .Concat(LocalDecks.ClassicCards.Value.Select(card => card.Id)).Concat(LocalDecks.WildCards.Value.Select(card => card.Id)).Concat((craftable ?? Enumerable.Empty<string>()).Where(id => !LocalDecks.HiddenClassicCard(id))).Concat(OwnedGrantOnlyIds(owned))
         .Distinct(StringComparer.Ordinal).OrderBy(id => id).ToList();
@@ -327,8 +335,10 @@ internal static class NativeUIProjection
     // Deck-slot collectibility: native EvaluateSlot checks it before ownership, so narrowing it turns missing cards
     // (blue ghosts) into invalid ones. Keep the historical predicate and only add owned admitted grants.
     internal static bool IsNativeCollectible(string id, LocalProfile profile) =>
-        LocalDecks.IsLegalClassicCard(id) || LocalDecks.IsAdmittedWildCard(id) || Supported.Contains(id) || LocalDecks.TestStandardCardIds.Contains(id) || CosmeticHeroPool.Contains(id)
-        || (AdmittedGrantOnly(id) && profile.TotalOwnedCount(id) > 0)
+        LocalDecks.IsLegalClassicCard(id) || LocalDecks.IsAdmittedWildCard(id) ||
+        (ordinaryPrintings.Value.Contains(id) && !LocalDecks.HiddenClassicCard(id)) ||
+        Supported.Contains(id) || LocalDecks.TestStandardCardIds.Contains(id) || CosmeticHeroPool.Contains(id)
+        || (profile != null && AdmittedGrantOnly(id) && profile.TotalOwnedCount(id) > 0)
         || (profile != null && profile.IsImportedCard(id));
     internal static readonly HashSet<string> Supported = new HashSet<string>(LocalEconomy.Catalog.Select(c => c.Id)
 #if STANDARD_PROOF

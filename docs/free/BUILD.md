@@ -58,7 +58,7 @@ Pop-Location
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.14' -Revision $revision -ServerList $env:FH_PRESETS
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.15' -Revision $revision -ServerList $env:FH_PRESETS
 python -X utf8 tools/verify_free_client.py "$env:FH_STAGE/windows-x64"
 ```
 

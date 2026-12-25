@@ -629,10 +629,22 @@ internal static partial class NativeUIProbe
             int expected = own.TryGetValue(id, out int n) ? n : 0;
             if (CollectionManager.Get().GetTotalOwnedCount(id) != expected) throw new InvalidOperationException("Native ownership mismatch: " + id);
         }
-        // Crafting synchronizes per version: totals alone would hide a Normal/premium swap.
-        foreach (var stack in Profile.OwnedCards.Where(card => card.Premium > 0))
-            if (CollectionManager.Get().GetOwnedCount(stack.Id, (TAG_PREMIUM)stack.Premium) != Profile.OwnedCount(stack.Id, stack.Premium))
-                throw new InvalidOperationException("Native premium ownership mismatch: " + stack.Id + "/" + stack.Premium);
+        // Check every physical stack, including Normal. Aggregate the failures before
+        // stopping. A single mismatched event card used to hide all subsequent evidence.
+        int checkedStacks = 0, mismatches = 0;
+        foreach (var stack in Profile.OwnedCards)
+        {
+            int observed = CollectionManager.Get().GetOwnedCount(stack.Id, (TAG_PREMIUM)stack.Premium);
+            checkedStacks++;
+            if (observed == stack.Count) continue;
+            mismatches++;
+            if (mismatches <= 12)
+                log.LogError("COLLECTION_MISMATCH id=" + stack.Id + " premium=" + stack.Premium
+                    + " dbf=" + GameUtils.TranslateCardIdToDbId(stack.Id) + " expected=" + stack.Count
+                    + " actual=" + observed + " collectible=" + NativeUIProjection.IsNativeCollectible(stack.Id, Profile));
+        }
+        log.LogInfo("COLLECTION_CHECK stacks=" + checkedStacks + " mismatches=" + mismatches);
+        if (mismatches > 0) throw new InvalidOperationException("Native collection ownership mismatches: " + mismatches);
         Tournament.Init();
         if (Hash() != baselineHash) throw new InvalidOperationException("Profile changed during projection");
         ready = true; State("Ready:reward startup intentionally omitted; local deck editor enabled");
