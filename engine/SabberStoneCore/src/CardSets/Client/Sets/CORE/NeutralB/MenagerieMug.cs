@@ -23,7 +23,20 @@ namespace SabberStoneCore.CardSets.Client.Sets
         }
 
         internal static ISimpleTask Buff(string enchantment, int maximum, IReadOnlyList<Race> allowedTypes = null) => new CustomTask((g, c, s, t, stack) => {
-            var minions = c.BoardZone.GetAll().Where(m => m.Card.Races.Count > 0).ToArray();
+            var sets = LargestSets(c, maximum, allowedTypes);
+            if (sets.Count == 0) return;
+            int selected = 0;
+            if (sets.Count > 1) { g.OnRandomHappened(true); selected = g.Random.Next(sets.Count); }
+            var ctx = new EffectContext(g, c.Id, s.Id, stack: stack);
+            foreach (var minion in sets[selected].OrderBy(m => m.OrderOfPlay)) ctx.GiveBuff(minion.Id, enchantment);
+        });
+
+        internal static int DifferentTypes(Controller owner) =>
+            LargestSets(owner, 7, null).FirstOrDefault()?.Length ?? 0;
+
+        private static List<Minion[]> LargestSets(Controller c, int maximum, IReadOnlyList<Race> allowedTypes)
+        {
+            var minions = c.BoardZone.Interactable.Where(m => m.Card.Races.Count > 0).ToArray();
             var sets = new List<Minion[]>();
             int largest = 0;
             // At most seven recipients: enumerate entity subsets once, not their potentially multiple type assignments.
@@ -34,12 +47,8 @@ namespace SabberStoneCore.CardSets.Client.Sets
                 if (set.Length > largest) { sets.Clear(); largest = set.Length; }
                 sets.Add(set);
             }
-            if (sets.Count == 0) return;
-            int selected = 0;
-            if (sets.Count > 1) { g.OnRandomHappened(true); selected = g.Random.Next(sets.Count); }
-            var ctx = new EffectContext(g, c.Id, s.Id, stack: stack);
-            foreach (var minion in sets[selected].OrderBy(m => m.OrderOfPlay)) ctx.GiveBuff(minion.Id, enchantment);
-        });
+            return sets;
+        }
 
         private static bool Assignable(Minion[] set, IReadOnlyList<Race> types, int index, int used)
         {

@@ -19,6 +19,7 @@ internal static class Workbench
     private static readonly Tool[] Registry=[
         new("system_info","列出版本、接口和实际加载的规则。",""),
         new("card_search","按官方卡名、卡牌 ID 或 DBF 查询。返回精确名称、规则实现状态和构筑范围。","query:s,limit:n","query"),
+        new("deck_diagnose","只读检查整副套牌、英雄外观、印刷版本和每个未支持的主副牌编号。","mode:s,code:s","mode,code"),
         new("deck_check","校验本机提供的套牌代码。模式为 standard_casual、standard_ranked 或 wild_ranked，不保存。","mode:s,code:s","mode,code"),
         new("puzzle_list","列出内置谜题。",""),
         new("puzzle_template","读取可编辑的原始模板，包括起始牌序。只对内置公开题目开放。","key:s","key"),
@@ -110,14 +111,16 @@ internal static class Workbench
                     .Take(Math.Clamp(N(p,"limit",10),1,50)).ToArray();
                 return new {cards=results};
             }
+            case "deck_diagnose":
             case "deck_check":
             {
                 var mode=S(p,"mode") switch {
                     "wild_ranked"=>MatchMode.WildRanked,"standard_ranked"=>MatchMode.StandardRanked,
                     "standard_casual"=>MatchMode.StandardCasual,_=>throw new MatchException("unknown_mode")};
+                if (name=="deck_diagnose") return DeckInspection.Inspect(mode,S(p,"code"));
                 var deck=DeckCodes.Decode(mode,S(p,"code"));
                 RulesetCatalog.Validate(mode,DeckDraftEditor.Player(deck),true);
-                return new {hero=deck.HeroId,count=deck.Cards.Count,sideboards=deck.Sideboards?.Sum(a=>a.Value.Length)??0,playable=true};
+                return new {hero=deck.HeroId,portrait=deck.PortraitId,count=deck.Cards.Count,sideboards=deck.Sideboards?.Sum(a=>a.Value.Length)??0,playable=true};
             }
             case "puzzle_list":return new {items=Library.List()};
             case "puzzle_template":return new {document=Library.Open(S(p,"key"))};

@@ -22,6 +22,10 @@ namespace SabberStoneCore.Actions
         }
         internal static int DeathrattleSummons(Controller owner) => owner[DeathrattleSummonDelta] +
             owner.Game.HistoryFacts.Query.Summons().Count(f => f.ControllerId == owner.Id && f.Definition.ReadDefinition().Deathrattle);
+        internal static int CostReduction(IPlayable source) =>
+            source.Card[(GameTag)4754] != 0 ? 2 * (source.Controller.AppliedEnchantments?
+                .Count(e => e.Card.AssetId == 134972) ?? 0) : 0;
+
         public static OfflinePoolFilter Pool => OfflinePoolFilter.Random(type: CardType.MINION, keyword: (GameTag)4754);
         public static string[] Catalog(string id) => id switch {
             "BE_009" => new[] { "BE_009t1", "BE_009t2", "BE_009t3", "BE_009t4" },

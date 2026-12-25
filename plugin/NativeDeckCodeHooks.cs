@@ -99,12 +99,26 @@ internal static partial class NativeUIProbe
         // keep their existing strict pool (the active Standard meta is a separate release decision).
         var plan = NativeDeckCodeImport.Plan(hero, __0.DeckName, null, main, side, __0.FormatType == FormatType.FT_CLASSIC, __0.FormatType == FormatType.FT_WILD,
             preserveUnsupported: __0.FormatType == FormatType.FT_WILD);
+        if (heroCard != hero && LocalShop.Default.IsHeroSkinForClass(hero, heroCard))
+            plan.PortraitId = heroCard;
         return NativeDeckCodeImport.RequireCompleteImport(plan);
     }
 
     private static string CardIdOrNull(int dbId)
     {
-        try { return dbId > 0 ? GameUtils.TranslateDbIdToCardId(dbId, false) : null; }
+        try
+        {
+            if (dbId <= 0) return null;
+#if ENGINE_SOURCE
+            var row = SabberStoneCore.Loader.ConstructedIds.Lookup(dbId);
+            if (row != null)
+            {
+                if (row.Portrait) return SabberStoneCore.Loader.ConstructedIds.Hero(dbId) == null ? null : row.Id;
+                return SabberStoneCore.Loader.ConstructedIds.DeckCard(dbId)?.Id;
+            }
+#endif
+            return GameUtils.TranslateDbIdToCardId(dbId, false);
+        }
         catch (Exception) { return null; }
     }
 
@@ -170,7 +184,8 @@ internal static partial class NativeUIProbe
         LastImportMissing = Profile.MissingDeckSlotCount(saved.Id);
         LastImportStage = "committed"; LastImportError = ""; LastImportMessage = NativeDeckCodeImport.StatusMessage(plan, LastImportMissing) ?? "";
         log.LogInfo("NATIVE_DECK import deck=" + saved.Id + " cards=" + saved.Cards.Count + " missing=" + LastImportMissing
-            + " dropped=" + plan.Dropped + " sideboards=" + saved.Sideboards.Count);
+            + " dropped=" + plan.Dropped + " sideboards=" + saved.Sideboards.Count
+            + " pendingEffects=" + plan.AwaitingSupport + " portrait=" + (saved.HeroSkin != null));
     }
 
     // Prefix of CollectionManagerDisplay.OnDeckCreatedFromClipboard: the client now holds an empty deck for the committed
@@ -334,7 +349,7 @@ internal static partial class NativeUIProbe
                 : code != expected ? "the clipboard holds another deck's code" : "";
             if (LastCopyError.Length > 0) { log.LogWarning("NATIVE_DECK copy not confirmed deck=" + LastCopyDeckId + ": " + LastCopyError); return; }
             log.LogInfo("NATIVE_DECK copied deck=" + LastCopyDeckId + " cards=" + LastCopyCards + " sideboardCards=" + LastCopySideboardCards
-                + " hero=" + LastCopyHero + " format=" + LastCopyFormat + " nameLength=" + name.Length + " code=" + LastCopyCode);
+                + " hero=" + LastCopyHero + " format=" + LastCopyFormat + " nameLength=" + name.Length + " codeLength=" + (LastCopyCode?.Length ?? 0));
         }
         catch (Exception error) { log.LogError("NATIVE_DECK copy check failed: " + error); }
     }

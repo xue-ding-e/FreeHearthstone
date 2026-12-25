@@ -21,7 +21,12 @@ public sealed record RulesetIdentity(string RulesetId, string CardDataVersion, s
 }
 
 public sealed record PlayerSeatSetup(string PlayerId, string DisplayName, string HeroId, IReadOnlyList<string> DeckCardIds,
-    IReadOnlyDictionary<string, string[]>? Sideboards = null);
+    IReadOnlyDictionary<string, string[]>? Sideboards = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 
 public sealed class MatchException(string code) : Exception(code)
 {

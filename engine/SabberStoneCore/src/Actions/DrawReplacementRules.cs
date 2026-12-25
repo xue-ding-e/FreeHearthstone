@@ -95,11 +95,12 @@ namespace SabberStoneCore.Actions
 
         internal static void OffboardDeathrattle(IPlayable card)
         {
-            if (card.Card.Id != "JAIL_398" || card is not Minion minion || minion.IsSilenced) return;
+            if (!(card.Card.Id == "JAIL_398" && card is Minion { IsSilenced:false }) &&
+                !(card.Card.Id == "WW_441" && card is Spell)) return;
             card.Game.TaskQueue.StartEvent();
             try
             {
-                minion.ActivateTask(PowerActivation.DEATHRATTLE, fromDeath: false);
+                card.ActivateTask(PowerActivation.DEATHRATTLE, fromDeath: false);
                 card.Game.ProcessTasks();
                 card.Game.DeathProcessingAndAuraUpdate();
             }
@@ -108,7 +109,7 @@ namespace SabberStoneCore.Actions
 
         internal static bool DestroyOffboard(IPlayable card)
         {
-            if (card.Card.Id != "JAIL_398" || card.Zone != card.Controller.HandZone && card.Zone != card.Controller.DeckZone)
+            if (card.Card.Id is not ("JAIL_398" or "WW_441") || card.Zone != card.Controller.HandZone && card.Zone != card.Controller.DeckZone)
                 return false;
             card.Controller.GraveyardZone.Add(card.Zone.Remove(card));
             OffboardDeathrattle(card);

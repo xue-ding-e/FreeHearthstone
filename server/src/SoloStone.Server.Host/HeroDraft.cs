@@ -1,5 +1,6 @@
 using SoloStone.Server.Core;
 using SoloStone.Server.Protocol;
+using SoloStone.Server.Rules;
 
 namespace SoloStone.Server.Host;
 
@@ -30,11 +31,12 @@ internal sealed partial class MatchRoom
         if (seats[1 - index]!.Peer == null) throw new MatchException("peer_disconnected");
         if (locked[index] != null) throw new MatchException("deck_locked");
         var submission = msg.Read<LockDeckDto>();
-        if (submission.HeroId != draft.PickFor(peer.Seat)) throw new MatchException("unpicked_hero");
-        var setup = seats[index]!.Player with
+        if (RulesetCatalog.BaseHeroId(submission.HeroId) != draft.PickFor(peer.Seat)) throw new MatchException("unpicked_hero");
+        var setup = RulesetCatalog.NormalizeSeat(seats[index]!.Player with
         {
-            HeroId = submission.HeroId, DeckCardIds = submission.Cards, Sideboards = submission.Sideboards
-        };
+            HeroId = submission.HeroId, PortraitId = submission.PortraitId,
+            DeckCardIds = submission.Cards, Sideboards = submission.Sideboards
+        });
         ValidatePlayer(setup);
         var policy = RoomPolicy.Normalize(new(BannedHeroes: draft.State.Bans), info.Rules);
         catalog.ValidateDeck(mode, setup);

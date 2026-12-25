@@ -122,7 +122,7 @@ internal static partial class NativeUIProbe
 
         // The import's draft, cards and sideboards land in the one commit; a refusal or failure leaves no deck behind.
         if (!NativeUIProjection.TryCreateDraft(() => import == null ? Profile.CreateDraft(name, hero, deckFormat)
-                : Profile.CreateDraftFromCode(ImportDeckName(name, hero, import), hero, import.Cards, import.Sideboards, deckFormat, imported: true),
+                : Profile.CreateDraftFromCode(ImportDeckName(name, hero, import), hero, import.Cards, import.Sideboards, deckFormat, imported: true, portraitId: import.PortraitId),
             error => { if (import != null) { LastImportStage = "commit-failed"; LastImportError = Unwrap(error).Message; } ReportDeckError(import == null ? "create" : "import", candidateId, error); },
             out LocalCustomDeck saved)) return false;
         if (import != null) importCreated = true;

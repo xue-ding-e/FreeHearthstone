@@ -28,7 +28,7 @@ namespace SabberStoneCore.Actions
             DiscoverRealRules.CopyDisplay(offer, c.DeckZone[index]);
         }
         public static ISimpleTask PutOnTop() => new CustomTask((g,c,s,t,k) => {
-            var offer = k.Playables.LastOrDefault();
+            var offer = k.Playables?.LastOrDefault();
             if (offer != null && g.IdEntityDic.TryGetValue(offer[DiscoverRealRules.BoundEntity], out var real) && real.Zone == c.DeckZone)
                 c.DeckZone.PutOnTop(real);
         });

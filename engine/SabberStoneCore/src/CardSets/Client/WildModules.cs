@@ -92,6 +92,11 @@ namespace SabberStoneCore.CardSets.Client
             Sets.Wild.ScholomancePaladinCards.Apply(register);
             Sets.Wild.ScholomanceNeutralBCards.Apply(register);
             Sets.Wild.WildModernIconsCards.Apply(register);
+            Sets.Wild.WildWeaponPackage.Apply(register);
+            Sets.Wild.WildConstructed.Apply(register);
+            Sets.Wild.WildEventCards.Apply(register);
+            Sets.Wild.WildShadowCards.Apply(register);
+            Sets.Wild.WildDiscardCards.Apply(register);
             Sets.Wild.BlackTemple.BlackTempleCards.Apply(register);
             Sets.Wild.Dragons.DragonsModules.Apply(register);
             Sets.Wild.WildQuickWinsCards.Apply(register);

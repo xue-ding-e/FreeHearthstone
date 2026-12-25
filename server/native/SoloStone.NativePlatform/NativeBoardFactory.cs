@@ -44,8 +44,10 @@ internal sealed class NativeBoardFactory : IBoardFactory, IDisposable
     public IBoardProjection CreateWithRules(MatchMode mode, long seed, PlayerSeatSetup one, PlayerSeatSetup two, int local, RoomRulesDto rules)
     {
         if (local is not (1 or 2)) throw new MatchException("invalid_seat");
+        one = RulesetCatalog.NormalizeSeat(one);
+        two = RulesetCatalog.NormalizeSeat(two);
         var game = SabberStoneRuleEngine.Start(RulesetCatalog.Configured(mode, rules), seed, one, two).Game;
-        return new NativeMatch.PlatformView(game, local);
+        return new NativeMatch.PlatformView(game, local, one.PortraitId, two.PortraitId);
     }
 
     public SignedBoardDto Sign(BoardFrameDto frame)

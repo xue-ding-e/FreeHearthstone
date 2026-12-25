@@ -145,7 +145,7 @@ namespace SabberStoneCore.Model.Entities
 
 		public override bool IsImmune
 		{
-			get => (AuraEffects?.Immune > 0) || base.IsImmune;
+			get => (AuraEffects?.Immune > 0) || base.IsImmune || IsAttacking && Actions.WeaponAttachmentRules.Protected(Weapon);
 			set => base.IsImmune = value;
 		}
 

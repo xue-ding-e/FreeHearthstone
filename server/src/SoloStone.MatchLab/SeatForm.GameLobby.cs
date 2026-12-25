@@ -13,6 +13,30 @@ internal sealed partial class SeatForm
     // the mode hasn't changed. Recheck the chosen collection deck against the incoming rules.
     private (string Mode, PresetDto Deck)? transientDeck;
 
+    private static string DeckProblem(MatchMode mode, string code, string error)
+    {
+        if (error is not ("unsupported_card" or "unknown_deck_code_card" or "invalid_sideboard" or "different_printing"))
+            return ErrorText(error);
+        try
+        {
+            var report = DeckInspection.Inspect(mode, code);
+            var first = report.Cards.FirstOrDefault(x => x.Problem != null);
+            if (first == null) return ErrorText(error);
+            string card = first.Name ?? "DBF " + first.Dbf;
+            string reason = first.Problem switch
+            {
+                "unknown_deck_code_card" => "编号未收录",
+                "different_printing" => "印刷版本不同",
+                "sideboard_pending" or "invalid_sideboard" => "副牌待支持",
+                "wrong_class" => "职业不符",
+                "card_not_in_format" => "模式不符",
+                _ => "卡效待补"
+            };
+            return reason + " · " + card + (report.BlockedCopies > 1 ? " 等 " + report.BlockedCopies + " 张" : "");
+        }
+        catch (MatchException) { return ErrorText(error); }
+    }
+
     private void SelectCollectionDeck(ModeChoice format, PresetDto candidate)
     {
         var participant = DeckDraftEditor.Player(candidate);
@@ -151,7 +175,8 @@ internal sealed partial class SeatForm
         {
             BoardLog.Current?.Record(cmd.Intent == LobbyIntent.UseDeck ? BoardEvent.DeckRejected : BoardEvent.LobbyProblem, error: e);
             if (InvitedBoard && cmd.Intent == LobbyIntent.UseDeck) transientDeck = null;
-            linkNotice = ErrorText(e.Code);
+            linkNotice = cmd.Intent == LobbyIntent.UseDeck && Mode != null
+                ? DeckProblem(Mode.Value, cmd.Code, e.Code) : ErrorText(e.Code);
             Note(linkNotice);
         }
         finally { lobbyBusy = false; }

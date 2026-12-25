@@ -63,7 +63,12 @@ internal static partial class NativeChallengeLobby
             return db;
         }
         int format = source.Format == LocalProfile.ClassicFormat ? 3 : source.Format == LocalProfile.WildFormat ? 1 : 2;
-        return DeckCodeText.Write(format, Db(source.Hero), source.Cards.Where(c => !FabledRules.IsCompanion(c))
+        // Only the selected deck leaves the game. Unknown future skins fall back to
+        // the class hero instead of making the deck invalid on an older host.
+        string chosen = LocalLadder.Profile?.DeckHero(source.Id, source.Hero, new System.Random()) ?? source.HeroSkin;
+        var skin = SabberStoneCore.Loader.ConstructedIds.Lookup(chosen);
+        int heroDbf = skin != null && skin.Portrait && skin.Target == source.Hero ? skin.Dbf : Db(source.Hero);
+        return DeckCodeText.Write(format, heroDbf, source.Cards.Where(c => !FabledRules.IsCompanion(c))
             .GroupBy(Db).Select(g => (g.Key, g.Count())), source.Sideboards.SelectMany(s =>
             s.Cards.GroupBy(Db).Select(g => (g.Key, g.Count(), Db(s.Source)))));
     }

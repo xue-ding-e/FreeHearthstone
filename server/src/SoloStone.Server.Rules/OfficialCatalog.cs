@@ -1,5 +1,6 @@
 using System.Text;
 using SabberStoneCore.Model;
+using SabberStoneCore.Loader;
 
 namespace SoloStone.Server.Rules;
 
@@ -9,7 +10,12 @@ public sealed record CatalogEntry(int Dbf,string Id,string Name,string Class,int
 {
     public bool Standard=>(Flags&1)!=0;
     public bool Wild=>(Flags&2)!=0;
-    public bool Implemented=>(Flags&8)!=0;
+    public bool Implemented=>!HeroPortrait && (Flags&8)!=0;
+    public bool WildCollection=>(Flags&32)!=0;
+    public bool HeroPortrait=>(Flags&64)!=0;
+    public bool EquivalentPrinting=>(Flags&128)!=0;
+    public bool DifferentPrinting=>(Flags&256)!=0;
+    public string? CanonicalId=>EquivalentPrinting||HeroPortrait ? ConstructedIds.Lookup(Dbf)?.Target : null;
 }
 public static class OfficialCatalog
 {
@@ -40,9 +46,16 @@ public static class OfficialCatalog
         {
             var f=text.Split('\t');
             if(f.Length!=6 || !int.TryParse(f[0],out int dbf) || !int.TryParse(f[3],out int set) ||
-                !int.TryParse(f[4],out int flags) || !Cards.TryFromId(f[1],out var c) || c.AssetId!=dbf ||
+                !int.TryParse(f[4],out int flags) || dbf<=0 || (flags&~511)!=0 ||
                 f[5].Length==0 || f[5].Any(char.IsControl)) throw new InvalidDataException("catalog_pair_mismatch");
-            rows.Add(c.Id,new(dbf,c.Id,f[5],f[2],set,flags));
+            var row=ConstructedIds.Lookup(dbf);
+            int expected=row==null ? 0 : row.Portrait ? 64 : row.Equivalent ? 128 : 256;
+            if ((flags&448)!=expected || (row==null
+                ? !Cards.TryFromId(f[1],out var c) || c.AssetId!=dbf
+                : row.Id!=f[1] || row.TargetCard()?.Class.ToString()!=f[2] ||
+                  (row.Portrait || !row.Equivalent) && (flags&3)!=0))
+                throw new InvalidDataException("catalog_pair_mismatch");
+            rows.Add(f[1],new(dbf,f[1],f[5],f[2],set,flags));
         }
         return rows;
     }

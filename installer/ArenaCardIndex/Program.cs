@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Security.Cryptography;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Model;
+using SabberStoneCore.Loader;
 using SoloStone.Server.Core;
 using SoloStone.Server.Rules;
 
@@ -38,13 +39,36 @@ output.WriteLine("arena-card-index-v1\t"+meta.ActiveMetaId);
 foreach (var card in all)
 {
     if (!dbfs.Add(card.AssetId) || !ids.Add(card.Id)) throw new InvalidDataException("ambiguous dbf");
-    int flags=(standard.Contains(card.AssetId)?1:0)|(wild.Contains(card.AssetId)?2:0)|
-        (FabledRules.IsCompanion(card.Id)?4:0)|(card.Implemented?8:0)|(DeckbuildingRules.HasSideboard(card.Id)?16:0);
+    int flags=(ConstructedIds.Lookup(card.AssetId)?.Portrait==true?64:0)|
+        (standard.Contains(card.AssetId)?1:0)|(wild.Contains(card.AssetId)?2:0)|
+        (FabledRules.IsCompanion(card.Id)?4:0)|(card.Implemented?8:0)|(DeckbuildingRules.HasSideboard(card.Id)?16:0)|(WildCatalog.IsPrinting(card)?32:0);
     bool found=names.TryGetValue((card.AssetId,card.Id),out var zh);
     if (args.Length==2 && !found && (flags&3)!=0) throw new InvalidDataException("Missing official name for "+card.Id);
     string label=found?zh!:card.Id;
     string name=string.Concat(label.Where(c=>!char.IsControl(c))).Trim();
     output.WriteLine(string.Join("\t",card.AssetId,card.Id,card.Class,(int)card.Set,flags,name));
+}
+// Identity-only rows never add a second collectible, portrait or combat script.
+foreach (var row in ConstructedIds.All.OrderBy(v=>v.Dbf))
+{
+    if (dbfs.Contains(row.Dbf))
+    {
+        if (Cards.FromAssetId(row.Dbf)?.Id!=row.Id) throw new InvalidDataException("conflicting identity");
+        continue;
+    }
+    var target=row.TargetCard() ?? throw new InvalidDataException("missing target "+row.Id);
+    if (!dbfs.Add(row.Dbf) || !ids.Add(row.Id)) throw new InvalidDataException("duplicate identity");
+    int flags=row.Portrait?64:row.Equivalent?128:256;
+    if (row.Equivalent)
+    {
+        if (ConstructedIds.DeckCard(row.Dbf)?.Id!=row.Target) throw new InvalidDataException("invalid printing "+row.Id);
+        flags|=(standard.Contains(target.AssetId)?1:0)|(wild.Contains(target.AssetId)?2:0)|
+            (target.Implemented?8:0)|(DeckbuildingRules.HasSideboard(target.Id)?16:0)|32;
+    }
+    if (!names.TryGetValue((row.Dbf,row.Id),out var zh) && args.Length==2)
+        throw new InvalidDataException("Missing official name for "+row.Id);
+    output.WriteLine(string.Join("\t",row.Dbf,row.Id,target.Class,row.Portrait?17:1810,flags,
+        string.Concat((zh??row.Id).Where(c=>!char.IsControl(c))).Trim()));
 }
 Console.WriteLine($"pool={meta.ActiveMetaId} records={ids.Count} standard={standard.Count} wild={wild.Count}");
 Console.WriteLine($"zhCN={all.Count(c=>names.ContainsKey((c.AssetId,c.Id)))}");

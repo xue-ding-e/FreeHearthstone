@@ -7,7 +7,7 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Model
 {
-    public enum HandProgressMode { OwnerSpells, OwnerTurnEnds }
+    public enum HandProgressMode { OwnerSpells, OwnerTurnEnds, FriendlyMinionDeaths }
 }
 
 namespace SabberStoneCore.Actions
@@ -84,6 +84,14 @@ namespace SabberStoneCore.Actions
                     card[LastEnd] = controller.Game.Turn + 1;
                     Advance(card);
                 }
+        }
+
+        internal static void FriendlyMinionDied(Controller owner)
+        {
+            var hand = owner.HandZone;
+            if (!hand.Any(p => p.Card.HandProgress?.Mode == HandProgressMode.FriendlyMinionDeaths)) return;
+            foreach (var entry in hand.Where(p => p.Card.HandProgress?.Mode == HandProgressMode.FriendlyMinionDeaths).ToArray())
+                if (InHand(entry) && entry.Controller == owner) Advance(entry);
         }
 
         private static void Advance(IPlayable card)

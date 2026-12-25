@@ -77,6 +77,7 @@ namespace SabberStoneCore.Loader
             CardSets.LegacyPoweredUpCards.Apply(Cards);
             ClassicMatchCatalog.Bind(Cards);
             CardIdentity.Build(Cards.Values, Cards);
+            VerifiedReprints.Apply(Cards);
 		}
 
 		/// <summary>Returns an enumerator that iterates through the collection.</summary>

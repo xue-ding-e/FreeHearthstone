@@ -277,7 +277,7 @@ namespace SabberStoneCore.Actions
 
         internal static int AdjustCost(Playable source, int numericCost)
         {
-            int amount = Math.Max(0, numericCost - CthunRules.CostReduction(source));
+            int amount = Math.Max(0, numericCost - CthunRules.CostReduction(source) - OldGodRules.CostReduction(source));
             foreach (var rule in source.Game.CostState.Rules)
                 if (Matches(rule, source, amount))
                 {

@@ -269,8 +269,8 @@ internal static partial class NativeUIProbe
     private static NetCache.NetCacheCardBacks CosmeticCardBacks()
     {
         var backs = new NetCache.NetCacheCardBacks();
-        backs.CardBacks.UnionWith(Profile.OwnedCardBacks);
-        backs.FavoriteCardBacks.UnionWith(Profile.FavoriteCardBacks);
+        backs.CardBacks.UnionWith(Profile.OwnedCardBacks.Where(id => id == 0 || GameDbf.CardBack.GetRecord(id) != null));
+        backs.FavoriteCardBacks.UnionWith(Profile.FavoriteCardBacks.Where(backs.CardBacks.Contains).DefaultIfEmpty(0));
         return backs;
     }
 
@@ -514,3 +514,28 @@ internal static class NativePetState
     }
 }
 #endif
+
+internal static class LocalLookCatalog
+{
+    internal static void Load(LocalProfile profile, BepInEx.Logging.ManualLogSource log)
+    {
+        if (profile == null) return;
+        try
+        {
+            // Only already available records in this independent installation. No
+            // account request, downloads, or generated/disabled slots.
+            var backs = GameDbf.CardBack.GetRecords().Where(b => b != null && b.Enabled && !b.IsRandomCardBack
+                && !string.IsNullOrEmpty(b.PrefabName)).Select(b => b.ID);
+            var coins = GameDbf.CosmeticCoin.GetRecords().Where(c => c != null && c.Enabled
+                && !string.IsNullOrEmpty(c.CardRecord?.NoteMiniGuid)).Select(c => c.ID);
+            LocalShop.Default.BindLocalLooks(backs, coins);
+            log.LogInfo("LOCAL_LOOKS heroes=" + LocalShop.SupportedCheatHeroSkins.Count
+                + " backs=" + LocalShop.SupportedCheatCardBacks.Count + " coins=" + LocalShop.SupportedCheatCoins.Count
+                + " boards=" + profile.UsableBoards.Count + " themes=" + profile.UsableHubThemes.Count);
+        }
+        catch (Exception error)
+        {
+            log.LogWarning("LOCAL_LOOKS using catalog defaults: " + error.GetType().Name);
+        }
+    }
+}

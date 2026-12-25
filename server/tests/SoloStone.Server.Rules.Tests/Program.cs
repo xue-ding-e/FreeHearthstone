@@ -8,6 +8,7 @@ static void Check(bool condition, string message)
 }
 
 var catalog = new RulesetCatalog();
+if (args is ["--constructed-identities"]) { ConstructedIdentityProof.Run(catalog); return; }
 PersonalRulesProof.Run(catalog);
 if (args is ["--weapon-decks", var file]) { WeaponMatchProof.Run(catalog,file); return; }
 WeaponMatchProof.Run(catalog);

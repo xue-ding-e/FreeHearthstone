@@ -88,7 +88,7 @@ internal sealed partial class MatchRegistry
             throw new MatchException("tuning_unsupported");
         var resolved = competition.Resolve(request.Mode,request.Rules);
         var create = new CreateMatchRequestDto(request.Mode, me.Id, me.Name, request.HeroId,
-            request.Cards, request.RulesetId, resolved, request.Sideboards);
+            request.Cards, request.RulesetId, resolved, request.Sideboards) { PortraitId = request.PortraitId };
         var room = new MatchRoom(create, catalog, Platform, options.ReconnectSeconds, log, projection);
         var notice = new ChallengeNoticeDto(Guid.NewGuid().ToString("N"), me, other.Identity!, request.Mode,
             room.RulesetId, room.Policy, now.AddSeconds(90));
@@ -117,7 +117,7 @@ internal sealed partial class MatchRegistry
         {
             var card = peer.Identity!;
             var setup = new CreateMatchRequestDto(offer.Notice.Mode, card.Id, card.Name, response.HeroId ?? "",
-                response.Cards ?? [], offer.Notice.RulesetId, offer.Notice.Rules, response.Sideboards);
+                response.Cards ?? [], offer.Notice.RulesetId, offer.Notice.Rules, response.Sideboards) { PortraitId = response.PortraitId };
             offer.Room = new MatchRoom(setup, catalog, Platform, options.ReconnectSeconds, log, projection);
         }
         else
@@ -127,7 +127,7 @@ internal sealed partial class MatchRegistry
                 // B can confirm before A. Check B against the same room admission rules without revealing a deck.
                 var card = peer.Identity!;
                 var pending = new CreateMatchRequestDto(offer.Notice.Mode, card.Id, card.Name, response.HeroId ?? "",
-                    response.Cards ?? [], offer.Notice.RulesetId, offer.Notice.Rules, response.Sideboards);
+                    response.Cards ?? [], offer.Notice.RulesetId, offer.Notice.Rules, response.Sideboards) { PortraitId = response.PortraitId };
                 _ = new MatchRoom(pending, catalog, Platform, options.ReconnectSeconds, null, null);
             }
             offer.Guest = response;
@@ -141,7 +141,7 @@ internal sealed partial class MatchRegistry
         var room = offer.Room;
         var selected = offer.Guest;
         var join = new JoinMatchRequestDto(room.Id.ToString(), guest.Id, guest.Name, selected.HeroId ?? "",
-            selected.Cards ?? [], selected.Sideboards, offer.Notice.Mode);
+            selected.Cards ?? [], selected.Sideboards, offer.Notice.Mode) { PortraitId = selected.PortraitId };
         try { room.StartChallenge(offer.Sender, offer.Receiver, join, key, creator); }
         catch
         {

@@ -9,6 +9,11 @@ namespace SabberStoneCore.Actions
 {
     public static class CombatRules
     {
+        private static readonly HashSet<int> HeroDamageAuras = new HashSet<int>();
+        internal static void DeclareHeroDamageAura(Card card) => HeroDamageAuras.Add(card.AssetId);
+        private static int HeroDamageBonus(Controller owner) =>
+            owner.BoardZone.CountInteractable(m => !m.IsSilenced && !m.IsDead && HeroDamageAuras.Contains(m.Card.AssetId));
+
         public const GameTag BonusRace = (GameTag)31360;
         public const GameTag BonusAmount = (GameTag)31361;
         public const GameTag DoubleRace = (GameTag)31362;
@@ -132,6 +137,7 @@ namespace SabberStoneCore.Actions
         internal static int CapHeroDamage(Hero target, int damage)
         {
             if (target == null || damage <= 0) return damage;
+            damage = DamageArithmetic.Add(damage, HeroDamageBonus(target.Controller) + HeroDamageBonus(target.Controller.Opponent));
             if (target.Weapon != null && target.Weapon[DoubleHeroDamage] > 0 && target.Weapon[GameTag.SILENCED] == 0)
                 damage = DamageArithmetic.Double(damage, 1);
             if (damage <= 1) return damage;

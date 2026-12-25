@@ -66,6 +66,10 @@ try {
     Test-FreeStep 'compose'
     & dotnet run --project installer/ArenaCardIndex -c Release --artifacts-path "$stageRoot/index" -- "$stageRoot/catalog.tsv" $namesPath
     Test-FreeStep 'official card index'
+    & python -X utf8 -B tools/constructed_ids.py $namesPath --check
+    Test-FreeStep 'constructed identities'
+    & python -X utf8 -B tools/wild_coverage.py "$stageRoot/catalog.tsv" $namesPath "$stageRoot/coverage"
+    Test-FreeStep 'wild coverage'
     $env:FreeCardIndex="$stageRoot/catalog.tsv"
     & ./installer/Build-PeerProjection.ps1 -Stage "$stageRoot/projection"
     $env:FreeProjection="$stageRoot/projection/peer"

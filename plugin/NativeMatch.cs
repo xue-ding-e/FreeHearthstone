@@ -894,6 +894,20 @@ public sealed partial class NativeMatch
         && Game != null && Game.IdEntityDic.TryGetValue(entityId, out var entity) && entity.Card.Id == "GAME_005";
 
     private string cosmeticHero, cosmeticBaseHero;
+    private readonly Dictionary<int, HeroSkinData.Definition> linkedPortraits = new Dictionary<int, HeroSkinData.Definition>();
+
+    internal void PresentLinkedHeroes(string first, string second)
+    {
+        void Assign(int id, string baseId, string skin)
+        {
+            if (skin != null && skin != baseId && HeroSkinData.All.TryGetValue(skin, out var definition)
+                && definition.BaseHero == baseId) linkedPortraits[id] = definition;
+        }
+        linkedPortraits.Clear();
+        Assign(Game.Player1.Hero.Id, Game.Player1.Hero.Card.Id, first);
+        Assign(Game.Player2.Hero.Id, Game.Player2.Hero.Card.Id, second);
+        CaptureCosmeticPowerCards();
+    }
     private int cosmeticHeroPremium;
     private (int EntityId, string CardId) cosmeticStartingPower;
     // Frozen seat definitions + each history entity's own controller/name survive replacement and Rewind.
@@ -8108,6 +8122,7 @@ public sealed partial class NativeMatch
 
     private string PresentedHero(int id, string cardId)
     {
+        if (linkedPortraits.TryGetValue(id, out var skin) && skin.BaseHero == cardId) return skin.Id;
         // An encounter's own hero skins (the co-op brawl's Morgl), only while the hero in play is still that seat's hero.
         if (activeEncounter?.PlayerHeroSkin != null && id == Game.Player1.Hero.Id && cardId == activeEncounter.PlayerHero)
             return activeEncounter.PlayerHeroSkin;

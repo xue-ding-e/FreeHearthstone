@@ -34,13 +34,13 @@ public sealed class RulesetCatalog : IRuleFactory
     }
 
     private static string ConstructedVersion => OfflinePoolPolicy.Load().ActiveMetaId == "black-empire"
-        ? "black-empire-37.2-constructed-v1" : "violet-hold-2026-09";
+        ? "black-empire-37.2-constructed-v2" : "violet-hold-2026-09";
     public static FormatConfig Format(MatchMode mode) => mode switch
     {
         MatchMode.StandardCasual or MatchMode.StandardRanked =>
             new(mode, FormatType.FT_STANDARD, GenerationFormat.Standard, ConstructedVersion),
         MatchMode.WildRanked => new(mode, FormatType.FT_WILD, GenerationFormat.Wild,
-            OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v2" : ConstructedVersion),
+            OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v3" : ConstructedVersion),
         MatchMode.ClassicCasual when ClassicAvailable.Value =>
             new(mode, FormatType.FT_CLASSIC, GenerationFormat.Classic, "classic-2014"),
         _ => throw new MatchException("ruleset_unavailable")
@@ -54,12 +54,25 @@ public sealed class RulesetCatalog : IRuleFactory
     private static readonly IReadOnlySet<CardClass> ConstructedClasses = PoolRequirement.PlayableClasses
         .Select(name => Enum.Parse<CardClass>(name)).ToHashSet();
 
-    internal static bool IsPlayableHero(Card card) => card.Type == CardType.HERO && ConstructedClasses.Contains(card.Class);
+    internal static bool IsPlayableHero(Card card) => card.Type == CardType.HERO && ConstructedClasses.Contains(card.Class)
+        && Cards.HeroCard(card.Class).Id == card.Id;
 
+    // Older clients can put the cosmetic ID in the hero slot. New clients supply the
+    // base hero separately. An unavailable cosmetic never rejects a valid base or changes
+    // the seat's class. Unknown numeric IDs alone cannot establish a class.
+    public static string BaseHeroId(string id) => ConstructedIds.Lookup(id) is { Portrait: true } row ? row.Target : id;
+    public static PlayerSeatSetup NormalizeSeat(PlayerSeatSetup player)
+    {
+        string hero = BaseHeroId(player.HeroId);
+        var skin = player.PortraitId ?? (hero == player.HeroId ? null : player.HeroId);
+        var entry = ConstructedIds.Lookup(skin);
+        return player with { HeroId = hero, PortraitId = entry is { Portrait:true } &&
+            entry.Id != hero && entry.Target == hero ? entry.Id : null };
+    }
     public static Card Hero(MatchMode mode, string id)
     {
-        if (string.IsNullOrEmpty(id) || !Cards.TryFromId(id, out var hero) || !IsPlayableHero(hero)
-            || Cards.HeroCard(hero.Class).Id != hero.Id)
+        id = BaseHeroId(id);
+        if (string.IsNullOrEmpty(id) || !Cards.TryFromId(id, out var hero) || !IsPlayableHero(hero))
             throw new MatchException("invalid_hero");
         if (mode == MatchMode.ClassicCasual && hero.Class is CardClass.DEATHKNIGHT or CardClass.DEMONHUNTER)
             throw new MatchException("hero_not_in_format");
@@ -70,22 +83,22 @@ public sealed class RulesetCatalog : IRuleFactory
         .Where(cls => mode != MatchMode.ClassicCasual || cls is not (CardClass.DEATHKNIGHT or CardClass.DEMONHUNTER))
         .Select(cls => Cards.HeroCard(cls).Id).Order(StringComparer.Ordinal);
 
-    private static bool Admitted(MatchMode mode, Card card)
+    internal static bool Admitted(MatchMode mode, Card card)
     {
         if (!card.Implemented || !card.Collectible && !FabledRules.IsCompanion(card.Id)) return false;
+        if (card.Id.StartsWith("HERO_",StringComparison.Ordinal) || card.Set==CardSet.HERO_SKINS) return false;
         if (card[(GameTag)2931] > 0 && !DeckbuildingRules.HasSideboard(card.Id)) return false;
         if (mode == MatchMode.ClassicCasual) return Cards.IsFormatLegal(card, FormatType.FT_CLASSIC);
         if (card.Id.StartsWith("VAN_", StringComparison.Ordinal)) return false;
-        return OfflinePoolPolicy.Load().IsStandard(card) || FabledRules.IsCompanion(card.Id)
-            || mode == MatchMode.WildRanked && (WildCatalog.IsConstructed(card.Id)
-                || card.Set is CardSet.CORE or CardSet.EXPERT1 or CardSet.HOF or CardSet.LEGACY);
+        return FabledRules.IsCompanion(card.Id) || (mode == MatchMode.WildRanked
+            ? WildCatalog.IsConstructed(card.Id) : OfflinePoolPolicy.Load().IsStandard(card));
     }
 
     public static IEnumerable<Card> CardPool(MatchMode mode, string heroId, RoomRulesDto policy, string? sideboard = null)
     {
         var hero = Hero(mode, heroId);
         var format = Format(mode);
-        if (policy.BannedHeroes?.Contains(heroId) == true) yield break;
+        if (policy.BannedHeroes?.Contains(hero.Id) == true) yield break;
         var banned = (policy.BannedCards ?? []).Select(IdentityOf).ToHashSet();
         foreach (var card in Cards.All)
         {
@@ -173,7 +186,7 @@ public sealed class RulesetCatalog : IRuleFactory
     {
         ValidateDeck(mode, first);
         ValidateDeck(mode, second);
-        return new SabberStoneRuleEngine(Configured(mode,policy), seed, first, second);
+        return new SabberStoneRuleEngine(Configured(mode,policy), seed, NormalizeSeat(first), NormalizeSeat(second));
     }
 
     // Use only the frozen, repository-owned decks. This has no dependency on an installed game.
@@ -203,7 +216,7 @@ public sealed class RulesetCatalog : IRuleFactory
 
     public void CheckBans(MatchMode mode, RoomRulesDto rules, PlayerSeatSetup player)
     {
-        string? error = Restriction(mode, rules)(player.HeroId, player.DeckCardIds);
+        string? error = Restriction(mode, rules)(BaseHeroId(player.HeroId), player.DeckCardIds);
         if (error != null) throw new MatchException(error);
         if (player.Sideboards?.Count > 0 && rules.BannedCards!.Count > 0)
         {

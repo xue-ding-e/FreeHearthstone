@@ -15,14 +15,43 @@ internal static class HeroSkinData
     {
         internal string Id, BaseHero, Power, UpgradedPower;
         internal int StaticAttack, Corner;
-        internal int Tag(int tag) => tag == 3211 ? StaticAttack : tag == 3564 ? Corner : 0;
+        internal bool ReadPresentation;
+        internal int Tag(int tag)
+        {
+#if SOLOSTONE_PLUGIN
+            if (ReadPresentation)
+            {
+                var loader = DefLoader.Get();
+                var definition = loader == null ? null : loader.GetEntityDef(Id);
+                if (definition != null) return definition.GetTag((GAME_TAG)tag);
+            }
+#endif
+            return tag == 3211 ? StaticAttack : tag == 3564 ? Corner : 0;
+        }
     }
     internal static readonly IReadOnlyDictionary<string, Definition> All = Parse();
     private static Dictionary<string, Definition> Parse()
     {
-        return Rows.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('|'))
+        var result = Rows.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('|'))
             .ToDictionary(p => p[0], p => new Definition { Id = p[0], BaseHero = p[1], Power = p[2], UpgradedPower = p[3],
                 StaticAttack = int.Parse(p[4]), Corner = int.Parse(p[5]) }, StringComparer.Ordinal);
+#if ENGINE_SOURCE
+        // Supplement the older presentation table with independently paired identities.
+        // Never infer the combat ability from an alternate portrait.
+        foreach (var row in SabberStoneCore.Loader.ConstructedIds.All.Where(row => row.Portrait))
+        {
+            if (result.TryGetValue(row.Id, out var old))
+            {
+                if (old.BaseHero != row.Target || old.Power != row.Power)
+                    throw new InvalidOperationException("Conflicting skin metadata: " + row.Id);
+                continue;
+            }
+            // These nine power pairs are present in the same public data set.
+            result.Add(row.Id, new Definition { Id = row.Id, BaseHero = row.Target,
+                Power = row.Power, UpgradedPower = row.Power + "2", ReadPresentation = true });
+        }
+#endif
+        return result;
     }
     private const string Rows = @"GILA_400h|HERO_05|HERO_05bp|HERO_05bp2|0|0
 GILA_500h3|HERO_03|HERO_03bp|HERO_03bp2|0|0

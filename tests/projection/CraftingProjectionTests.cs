@@ -53,6 +53,11 @@ internal static class CraftingProjectionTests
             Check(LocalShop.EarnedPortraitIds.All(id => !NativeUIProjection.OwnsEarnedPortrait(normal, id)
                 && NativeUIProjection.OwnsEarnedPortrait(sandbox, id)),
                 "offline portrait ownership exposes every sandbox ranked and Feat skin");
+            Check(NativeUIProjection.OwnsEarnedPortrait(sandbox,"HERO_03ch")
+                && !NativeUIProjection.OwnsEarnedPortrait(normal,"HERO_03ch")
+                && !NativeUIProjection.OwnsEarnedPortrait(sandbox,"HERO_03_future")
+                && NativeUIProjection.ForcesHeroPlayability(true,"HERO_03bg"),
+                "general and newer hero skins use sandbox collection state and keep normal progress separate");
             NativeUIProbe.CheckCoreLockRendering(normal);
         }
         foreach (bool loaner in new[] { false, true })

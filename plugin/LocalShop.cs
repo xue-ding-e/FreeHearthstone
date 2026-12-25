@@ -263,19 +263,31 @@ public sealed class LocalShop
     public static LocalShop Default => TestOverride ?? instance.Value;
     private static IEnumerable<LocalShopProduct> SupportedCheatCosmetics(string kind) => Default.catalog.Products
         .Where(product => product.Kind == kind && !product.verify);
-    internal static IReadOnlyList<int> SupportedCheatCardBacks => SupportedCheatCosmetics("CardBack")
-        .Select(product => product.CardBack.Value).Concat(LadderExclusiveCardBacks.Values)
+    // The sandbox uses the complete presentation catalog. Product curation and purchases
+    // remain independent and never alter persistent ownership in a progression save.
+    private int[] clientBacks, clientCoins;
+    // The game loads DBF records after the local profile. Keep the current session's
+    // renderable choices separate from sale products and historical purchase receipts.
+    internal void BindLocalLooks(IEnumerable<int> backIds, IEnumerable<int> coinIds)
+    {
+        var backs = backIds.Where(id => id > 0 && id < 10000000).Distinct().OrderBy(id => id).ToArray();
+        var coins = coinIds.Where(id => id > 1 && id < 10000000).Distinct().OrderBy(id => id).ToArray();
+        if (backs.Length != 0) clientBacks = backs;
+        if (coins.Length != 0) clientCoins = coins;
+    }
+
+    internal static IReadOnlyList<int> SupportedCheatCardBacks => Default.clientBacks ?? Default.catalog.ClientCardBacks
+        .Concat(LadderExclusiveCardBacks.Values)
         .Concat(AchievementExclusiveCosmetics.All.Where(row => row.Kind == "CardBack").Select(row => row.CardBackId))
         .Distinct().ToArray();
-    internal static IReadOnlyList<int> SupportedCheatCoins => SupportedCheatCosmetics("Coin")
-        .Select(product => product.Coin.Value).Distinct().ToArray();
+    internal static IReadOnlyList<int> SupportedCheatCoins => Default.clientCoins ?? Default.catalog.ClientCoins.OrderBy(id => id).ToArray();
+    internal bool ContainsSandboxPortrait(string id) => id != null && heroSkinClasses.ContainsKey(id);
     internal static IEnumerable<string> EarnedPortraitIds => LocalClassRewards.Portraits.Select(portrait => portrait.Honored)
         .Concat(AchievementExclusiveCosmetics.All.Where(row => row.Kind == "HeroSkin").Select(row => row.HeroSkinId));
-    internal static IReadOnlyList<string> SupportedCheatHeroSkins => SupportedCheatCosmetics("HeroSkin")
-        .Select(product => product.HeroSkin).Concat(EarnedPortraitIds)
-        .Distinct(StringComparer.Ordinal).ToArray();
-    internal static IReadOnlyList<string> SupportedCheatHubThemes => SupportedCheatCosmetics("HubTheme")
-        .Select(product => product.HubTheme).Where(LocalHubCosmetics.PaidTheme).Distinct(StringComparer.Ordinal).ToArray();
+    internal static IReadOnlyList<string> SupportedCheatHeroSkins => Default.sandboxPortraits;
+    private readonly IReadOnlyList<string> sandboxPortraits;
+    internal static IReadOnlyList<string> SupportedCheatHubThemes => LocalHubCosmetics.ThemeKeys
+        .Where(LocalHubCosmetics.PaidTheme).Where(key => key != "BLACKEMPIRE" || LocalCardCatalog.ActiveMetaNewestSet == "BE").ToArray();
     internal static IReadOnlyList<int> SupportedCheatBoards => SupportedCheatCosmetics("Board")
         .Select(product => product.Board.Value).Where(LocalHubCosmetics.PaidBoard).Distinct().ToArray();
     internal static IReadOnlyList<string> SupportedCheatPets => Default.catalog.PetForms.Keys
@@ -341,6 +353,16 @@ public sealed class LocalShop
         foreach (var portrait in LocalClassRewards.Portraits) heroSkinClasses[portrait.Honored] = portrait.Hero;
         foreach (var portrait in AchievementExclusiveCosmetics.All.Where(row => row.Kind == "HeroSkin"))
             heroSkinClasses[portrait.HeroSkinId] = portrait.Class;
+        foreach (var pair in catalog.ClientHeroSkins) heroSkinClasses[pair.Key] = pair.Value;
+#if ENGINE_SOURCE
+        foreach (var row in SabberStoneCore.Loader.ConstructedIds.All.Where(row => row.Portrait && row.Id != row.Target))
+        {
+            if (heroSkinClasses.TryGetValue(row.Id, out var previous) && previous != row.Target)
+                throw new InvalidOperationException("Conflicting hero class for " + row.Id);
+            heroSkinClasses[row.Id] = row.Target;
+        }
+#endif
+        sandboxPortraits = Array.AsReadOnly(heroSkinClasses.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray());
         library = new Lazy<RecipeLibrary>(() => {
             try {
                 var loaded = loadRecipes() ?? throw new InvalidOperationException("Missing recipe library.");
@@ -747,8 +769,8 @@ public sealed partial class LocalProfile
         .Distinct(StringComparer.Ordinal).ToArray();
     public IReadOnlyList<int> OwnedCoins => data.OwnedCoins.Concat(profileOptions.AllCosmetics
         ? LocalShop.SupportedCheatCoins : Array.Empty<int>()).Distinct().OrderBy(id => id).ToArray();
-    public IReadOnlyList<int> FavoriteCoins => data.FavoriteCoins.OrderBy(id => id).ToArray();
-    public IReadOnlyList<int> FavoriteCardBacks => data.FavoriteCardBacks.OrderBy(id => id).ToArray();
+    public IReadOnlyList<int> FavoriteCoins => data.FavoriteCoins.Where(OwnsCoin).OrderBy(id => id).DefaultIfEmpty(1).ToArray();
+    public IReadOnlyList<int> FavoriteCardBacks => data.FavoriteCardBacks.Where(OwnsCardBack).OrderBy(id => id).DefaultIfEmpty(0).ToArray();
     public IReadOnlyList<string> OwnedHubThemes => data.OwnedHubThemes.Concat(profileOptions.AllCosmetics
         ? LocalShop.SupportedCheatHubThemes : Array.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
     public IReadOnlyList<int> OwnedBoards => data.OwnedBoards.Concat(profileOptions.AllCosmetics
@@ -1486,11 +1508,13 @@ public sealed partial class LocalProfile
             || p.OwnedRecipes == null || p.OwnedHeroSkins == null || p.OwnedCardBacks == null || p.FavoriteHeroSkins == null
             || p.OwnedCoins == null || !p.OwnedCoins.Contains(1) || p.FavoriteCoins == null || p.FavoriteCoins.Count == 0
             || p.OwnedCoins.Distinct().Count() != p.OwnedCoins.Count || p.FavoriteCoins.Distinct().Count() != p.FavoriteCoins.Count
-            || p.FavoriteCoins.Any(id => !(p.OwnedCoins.Contains(id) || allCosmetics && LocalShop.SupportedCheatCoins.Contains(id)))
+            // Saved references can predate or postdate the installed DBF. They are
+            // never grants. Selection uses the live intersection, or the safe default.
+            || p.FavoriteCoins.Any(id => !(p.OwnedCoins.Contains(id) || allCosmetics && id > 1 && id < 10000000))
             || !p.OwnedCardBacks.Contains(0) || p.FavoriteCardBacks == null || p.FavoriteCardBacks.Count == 0
             || p.FavoriteCardBacks.Distinct().Count() != p.FavoriteCardBacks.Count
             || p.FavoriteCardBacks.Any(id => !(p.OwnedCardBacks.Contains(id)
-                || allCosmetics && LocalShop.SupportedCheatCardBacks.Contains(id)))
+                || allCosmetics && id > 0 && id < 10000000))
             || p.OwnedRecipes.Distinct().Count() != p.OwnedRecipes.Count || p.OwnedHeroSkins.Distinct().Count() != p.OwnedHeroSkins.Count
             || p.OwnedCardBacks.Distinct().Count() != p.OwnedCardBacks.Count
             || p.FavoriteHeroSkins.Any(f => f == null || !ValidFavorite(p, f.Class, f.HeroCardId, allCosmetics))

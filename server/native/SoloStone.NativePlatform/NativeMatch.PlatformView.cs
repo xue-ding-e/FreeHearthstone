@@ -39,9 +39,10 @@ public sealed partial class NativeMatch
         public int? Winner => Game.Player1.PlayState == PlayState.WON ? 1 :
             Game.Player2.PlayState == PlayState.WON ? 2 : null;
 
-        internal PlatformView(EngineGame game, int seat)
+        internal PlatformView(EngineGame game, int seat, string firstPortrait = null, string secondPortrait = null)
         {
             match = new NativeMatch(Capture) { Game = game, localSeat = seat, hotSeat = true };
+            match.PresentLinkedHeroes(firstPortrait, secondPortrait);
             match.opponentDealtIds = match.OtherSeat.HandZone.Select(p => p.Id).ToHashSet();
             match.opponentCoinId = match.OtherSeat.HandZone.Where(p => p.Card.Id == "GAME_005" &&
                 p[GameTag.CREATOR] == match.OtherSeat.PlayerId).Select(p => p.Id).SingleOrDefault();

@@ -313,7 +313,7 @@ internal sealed partial class SeatForm : Form
             if (client?.Draft is { Phase: "building" } && choice.SelectedItem is DeckItem selectedDeck)
             {
                 var item = selectedDeck.Deck;
-                await Submit(LockDeck, new LockDeckDto(item.HeroId, item.Cards, item.Sideboards));
+                await Submit(LockDeck, new LockDeckDto(item.HeroId, item.Cards, item.Sideboards) { PortraitId = item.PortraitId });
             }
             else if (client?.Draft is { } d && choice.SelectedItem is DraftChoice selected)
                 await Submit(DraftMove, new DraftMoveDto(selected.Id, d.Revision));
@@ -479,11 +479,11 @@ internal sealed partial class SeatForm : Form
         var item = Drafting ? new PresetDto("", "", "", []) : ((DeckItem)deck.SelectedItem!).Deck;
         if (joining)
             await Submit(JoinMatch, new JoinMatchRequestDto(Guid.Parse(invite.Text).ToString(), playerId,
-                nickname.Text.Trim(), item.HeroId, item.Cards, item.Sideboards, current.Id));
+                nickname.Text.Trim(), item.HeroId, item.Cards, item.Sideboards, current.Id) { PortraitId = item.PortraitId });
         else
             await Submit(CreateMatch, new CreateMatchRequestDto(current.Id, playerId, nickname.Text.Trim(),
                 item.HeroId, item.Cards, current.Ruleset, editor.Read(), item.Sideboards,
-                listed.Checked ? string.IsNullOrWhiteSpace(roomTitle.Text) ? nickname.Text.Trim() + " 的房间" : roomTitle.Text.Trim() : null, practice.Checked));
+                listed.Checked ? string.IsNullOrWhiteSpace(roomTitle.Text) ? nickname.Text.Trim() + " 的房间" : roomTitle.Text.Trim() : null, practice.Checked) { PortraitId = item.PortraitId });
     }
 
     private void ReturnToLobby()

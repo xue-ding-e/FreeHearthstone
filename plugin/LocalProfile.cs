@@ -265,6 +265,9 @@ public sealed class LocalProfileData
 {
     // Optional in every older save. Kept here so a failed write cannot change only one half of the settings.
     public ProfileOptions PlayOptions;
+    // Older direct-play slots store these options only beside profile.xml. This is a
+    // projection hint, never an ownership grant or a new serialized profile field.
+    [XmlIgnore] internal bool CreatedWithAllCards;
     public ArenaRun ArenaRun;
     public bool ShouldSerializeArenaRun() => ArenaRun != null;
     public ArenaRun ClassicArenaRun;
@@ -904,7 +907,7 @@ public sealed partial class LocalProfile : IDisposable
     public bool OwnsCoin(int coin) => data.OwnedCoins.Contains(coin)
         || profileOptions.AllCosmetics && LocalShop.SupportedCheatCoins.Contains(coin);
     public bool OwnsHeroSkin(string heroSkin) => data.OwnedHeroSkins.Contains(heroSkin) || data.SandboxPortraitGrants.Contains(heroSkin)
-        || profileOptions.AllCosmetics && (LocalShop.SupportedCheatHeroSkins.Contains(heroSkin) || LocalShop.EarnedPortraitIds.Contains(heroSkin));
+        || profileOptions.AllCosmetics && LocalShop.Default.ContainsSandboxPortrait(heroSkin);
     public bool HasPendingMatch => data.Pending != null;
     public bool HasPendingRewardPresentation => data.PendingRewardPresentationId != null
         && data.Matches.Any(match => match.Id == data.PendingRewardPresentationId);
@@ -989,6 +992,7 @@ public sealed partial class LocalProfile : IDisposable
                 LocalProfileData loaded = ReadFile(this.path);
                 if (loaded == null || !IsSupportedVersion(loaded.Version))
                     throw new InvalidOperationException("Unsupported local profile version; create a fresh V" + CurrentVersion + " profile.");
+                loaded.CreatedWithAllCards = originalOptions.AllCards;
                 AdoptPlaySettings(loaded);
                 if (snapshot && loaded.Version != CurrentVersion)
                     throw new InvalidOperationException("Snapshot requires an existing V" + CurrentVersion + " profile.");
@@ -1035,6 +1039,11 @@ public sealed partial class LocalProfile : IDisposable
                 if ((granted || expansionAdded || classicLegendBackRestored || paceChanged || repaired.Count > 0) && !snapshot) { Commit(loaded); LogDeckRepairs(repaired); LogDeckRepairs(reprintGrants); }
                 else data = loaded;
             }
+            // Re-evaluate old lossless imports in memory. Never relabel a draft whose
+            // sideboard, ownership, class, copy counts or deck size is still invalid.
+            foreach (var deck in data.CustomDecks.Where(d => d.IncompleteImport && d.Format == WildFormat))
+                if (!LocalDecks.WildNeedsImportedSupport(deck.Cards, deck.Sideboards) && IsDeckComplete(deck.Id))
+                    deck.IncompleteImport = false;
             RecognizeLegacyTemplates(data);
             if (!snapshot) {
                 // The receipt and its cards have already been committed. Finish only the missing presentation.
@@ -1890,14 +1899,19 @@ public sealed partial class LocalProfile : IDisposable
     public string NotPlayableReason(long id)
     {
         var deck = GetDraft(id);
-        if (deck == null) return "The saved deck no longer exists.";
+        if (deck == null) return "已保存的套牌不存在。";
         string format = deck.Format ?? StandardFormat;
-        if (format == ClassicFormat) return "The Classic deck is incomplete or contains unowned cards.";
+        if (format == ClassicFormat) return "经典套牌尚未完成或含未拥有的卡牌。";
         if (format == WildFormat)
         {
             int unsupported = LocalDecks.UnsupportedWildCardCount(deck.Cards, deck.Sideboards);
-            if (unsupported > 0) return "The Wild deck is saved in full, but " + unsupported + (unsupported == 1 ? " card is" : " cards are") + " not playable in this build yet.";
-            return "The Wild deck is incomplete or contains unowned or unadmitted cards.";
+            if (unsupported > 0)
+            {
+                var pending = deck.Cards.Concat(deck.Sideboards.SelectMany(row => row.Cards))
+                    .Where(card => !LocalDecks.IsPlayableWildCard(card)).Distinct(StringComparer.Ordinal);
+                return "套牌已完整保存，" + unsupported + " 张牌的卡效或副牌规则尚未支持。涉及 " + string.Join("、", pending) + "。";
+            }
+            return "请检查狂野套牌的张数、职业、所有权和副牌选择。";
         }
         if (format != StandardFormat) return "The saved deck is a " + format + " deck; only Standard, Wild and Classic decks can be played.";
         var wild = WildCards(id);
@@ -2381,7 +2395,7 @@ public sealed partial class LocalProfile : IDisposable
             .Where(deck => (deck.Format != ClassicFormat || LocalDecks.ClassicStarters.Count != 0) && LocalDecks.PlayerHeroes.Contains(deck.Hero)
             && deck.Cards.All(id => LedgerCardIndex.ContainsKey(id) || LocalDecks.IsCustomCard(id) || deck.IncompleteImport && LocalDecks.IsKnownImportCard(id))
             && deck.Sideboards.SelectMany(row => row.Cards).All(id => LocalDecks.IsKnownImportCard(id)
-                && (deck.IncompleteImport || LocalCardCatalog.InActiveMeta(SabberStoneCore.Model.Cards.FromId(id)))))
+                && (deck.IncompleteImport || deck.Format == WildFormat && LocalDecks.IsLegalWildCard(id) || LocalCardCatalog.InActiveMeta(SabberStoneCore.Model.Cards.FromId(id)))))
             .OrderBy(deck => deck.LegacyTemplate).ThenBy(deck => deck.SortOrder).ThenBy(deck => deck.Id).Take(MaximumCustomDecks);
     }
 
@@ -2472,7 +2486,7 @@ public sealed partial class LocalProfile : IDisposable
 
     private LocalProfileData Snapshot() => new LocalProfileData {
         Version = CurrentVersion, GrindTier = data.GrindTier, NpcDifficulty = data.NpcDifficulty,
-        PlayOptions = data.PlayOptions?.Clone(),
+        PlayOptions = data.PlayOptions?.Clone(), CreatedWithAllCards = data.CreatedWithAllCards,
         ArenaRun = data.ArenaRun?.Copy(),
         ClassicArenaRun = data.ClassicArenaRun?.Copy(),
         UndergroundArenaRun = data.UndergroundArenaRun?.Copy(),

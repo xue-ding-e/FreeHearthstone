@@ -31,6 +31,15 @@ dotnet run --project server/tests/SoloStone.Server.Integration.Tests -c Release 
 dotnet run --project server/tests/SoloStone.PlayerGateway.Tests -c Release
 dotnet run --project installer/SoloStone.ClientSetup.Tests -c Release -- --distribution
 dotnet run --project tests/engine-proof -c Release -- --constructed-repeat-only
+foreach ($group in 'wild-rogue','wild-constructed','wild-event','wild-shadow','wild-hand','wild-discard') {
+    dotnet run --project tests/engine-proof -c Release -- "--$group-only"
+    if ($LASTEXITCODE) { throw "failed $group" }
+}
+dotnet run --project tests/recipe-picker -c Release
+dotnet run --project server/tests/SoloStone.Server.Rules.Tests -c Release -- --constructed-identities
+python -B tools/constructed_ids.py $env:FH_NAMES --check
+# Run after building the index in the staging area
+python -B tools/wild_coverage.py "$env:FH_STAGE/catalog.tsv" $env:FH_NAMES "$env:FH_STAGE/coverage"
 dotnet run --project tests/shop -c Release -- --crafting-only
 Push-Location arena
 cargo test --locked --offline --features qa -- --test-threads=1
@@ -49,7 +58,7 @@ Pop-Location
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.13' -Revision $revision -ServerList $env:FH_PRESETS
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.14' -Revision $revision -ServerList $env:FH_PRESETS
 python -X utf8 tools/verify_free_client.py "$env:FH_STAGE/windows-x64"
 ```
 

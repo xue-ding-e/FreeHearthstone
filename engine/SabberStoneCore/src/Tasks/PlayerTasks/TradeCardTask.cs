@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
+using SabberStoneCore.Model;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -9,6 +11,9 @@ namespace SabberStoneCore.Tasks.PlayerTasks
 {
 	public sealed class TradeCardTask : PlayerTask
 	{
+        private static readonly Dictionary<int,string> SpellDiscounts = new Dictionary<int,string>();
+        internal static void RegisterSpellDiscount(Card card,string attachment) => SpellDiscounts.Add(card.AssetId,attachment);
+
 		private TradeCardTask(Controller controller, IPlayable source)
 		{
 			PlayerTaskType = PlayerTaskType.TRADE_CARD;
@@ -65,6 +70,13 @@ namespace SabberStoneCore.Tasks.PlayerTasks
 				Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(Source.Id, GameTag.IS_USING_TRADE_OPTION, 0));
             QuestRules.SettleHandCountChanges(Controller);
 			Generic.Draw(Controller, Controller.DeckZone.ToList().IndexOf(replacement));
+            if (SpellDiscounts.TryGetValue(Source.Card.AssetId, out string buff))
+            {
+                var spells=Controller.HandZone.Where(card=>card is Spell).ToArray();
+                if (spells.Length>1) Game.OnRandomHappened(true);
+                if (spells.Length>0) Generic.AddEnchantmentBlock(Game,Cards.FromId(buff),Source,
+                    spells.Length==1 ? spells[0] : spells[Game.Random.Next(spells.Length)]);
+            }
 			// The draw can summon (Eredar Deceptor's Felbat). "After you summon" triggers such as Collapsing Star's refresh
 			// fire in the cleanup step, as after any other action, and so do deaths.
 			Game.DeathProcessingAndAuraUpdate();

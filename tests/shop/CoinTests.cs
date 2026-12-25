@@ -130,7 +130,9 @@ internal static class CoinTests
         using (var p = new LocalProfile(old)) check(p.OwnedCoins.SequenceEqual(new[] { 1 }) && p.FavoriteCoins.SequenceEqual(new[] { 1 }), "V15 without coin elements loads defaults");
         check(Read(old).Version == LocalProfile.SaveVersion && oldBytes.SequenceEqual(File.ReadAllBytes(old + ".v15.bak")), "old V15 coin defaults upgrade with a byte-exact backup");
         using (var p = new LocalProfile(fresh("coin-cheat", 0), new ProfileOptions { AllCosmetics = true })) {
-            check(p.OwnsCoin(2) && p.OwnedCoins.SequenceEqual(new[] { 1, 2, 3 }), "AllCosmetics coin ownership is a projection");
+            check(p.OwnsCoin(2) && p.OwnsCoin(3) && p.OwnedCoins.SequenceEqual(
+                new[] { 1 }.Concat(JsonNode.Parse(Catalog())!["CosmeticsSource"]!["ClientCoins"]!.AsArray()
+                    .Select(node=>(int)node!)).OrderBy(id=>id)) && p.FeatsSnapshot().OwnedCoins.SequenceEqual(new[]{1}), "AllCosmetics coin ownership is a projection");
             p.SetCoinFavorite(2, true);
         }
         Console.WriteLine("PASS coins: ledger, replay, failures, restart, historic/withdrawn receipts, favorites and V15 defaults");

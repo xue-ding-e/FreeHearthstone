@@ -55,7 +55,8 @@ internal sealed partial class MatchRoom
         if (create.Practice && (mode is not (MatchMode.StandardCasual or MatchMode.ClassicCasual)
             || title != null || policy.NeedsDraft())) throw new MatchException("practice_requires_casual");
         info = new(Id.ToString(), create.Mode, create.RulesetId, policy, identity.EngineBuild, identity.CardDataVersion, create.Practice, projection != null);
-        var creator = new PlayerSeatSetup(create.PlayerId, create.DisplayName, create.HeroId, create.DeckCardIds, create.Sideboards);
+        var creator = RulesetCatalog.NormalizeSeat(new PlayerSeatSetup(create.PlayerId, create.DisplayName,
+            create.HeroId, create.DeckCardIds, create.Sideboards) { PortraitId = create.PortraitId });
         ValidatePlayer(creator);
         seats[0] = new Seat(creator);
         if (policy.HeroBanPick)
@@ -143,7 +144,8 @@ internal sealed partial class MatchRoom
     private void AdmitGuest(JoinMatchRequestDto join)
     {
         if (join.Mode != null && join.Mode != info.Mode) throw new MatchException("room_mode_mismatch");
-        var player = new PlayerSeatSetup(join.PlayerId, join.DisplayName, join.HeroId, join.DeckCardIds, join.Sideboards);
+        var player = RulesetCatalog.NormalizeSeat(new PlayerSeatSetup(join.PlayerId, join.DisplayName,
+            join.HeroId, join.DeckCardIds, join.Sideboards) { PortraitId = join.PortraitId });
         ValidatePlayer(player);
         if (player.PlayerId == seats[0]!.Player.PlayerId) throw new MatchException("player_already_joined");
         game?.Join(player);
@@ -271,7 +273,7 @@ internal sealed partial class MatchRoom
         PlayerSeatSetup Pick(int number)
         {
             var deck = presets[draft.PickFor(number)];
-            return seats[number - 1]!.Player with { HeroId = deck.HeroId, DeckCardIds = deck.Cards, Sideboards = deck.Sideboards };
+            return seats[number - 1]!.Player with { HeroId = deck.HeroId, PortraitId = deck.PortraitId, DeckCardIds = deck.Cards, Sideboards = deck.Sideboards };
         }
         var policy = RoomPolicy.Normalize(new(BannedDecks: draft.State.Bans), info.Rules);
         var next = new GameSession(Id, mode, RulesetId, seed, Pick(1), catalog, log, policy);

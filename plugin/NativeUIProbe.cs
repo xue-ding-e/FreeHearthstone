@@ -579,6 +579,7 @@ internal static partial class NativeUIProbe
         Publish(new NetCache.NetCacheProfileProgress { TutorialComplete = true });
         Publish(ProfileHeroLevels());
         if (!CardBackManager.Get().GetCardBackIds().Contains(0)) throw new InvalidOperationException("Native default card back 0 unavailable");
+        if (IsolatedLaunch) LocalLookCatalog.Load(Profile, log);
         Publish(CosmeticCardBacks());
         Publish(CosmeticCoins()); Publish(CosmeticFavorites()); Publish(CosmeticPets());
         PublishBoosters();

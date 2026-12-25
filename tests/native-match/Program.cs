@@ -692,6 +692,19 @@ internal static partial class Program
     }
 
     private static readonly Lazy<HashSet<string>> PinnedClientIds = new Lazy<HashSet<string>>(() => {
+        // Public, version-pinned identity-only run for a checkout without a client
+        // export. This verifies wire IDs, not asset loading or animation playback.
+        var source = Environment.GetEnvironmentVariable("FREE_TEST_PUBLIC_IDENTITIES");
+        if (!string.IsNullOrEmpty(source))
+        {
+            byte[] bytes = File.ReadAllBytes(source);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) !=
+                "7106ef0f0de5de78e10b0e8e0358efe6b1db780c90614ef933a2461aa47a7029")
+                throw new InvalidDataException("Expected HearthstoneJSON 258741 zhCN/cards.json.");
+            using var publicRows = System.Text.Json.JsonDocument.Parse(bytes);
+            Console.WriteLine("Wire identity check uses public HearthstoneJSON 258741 (no asset check)");
+            return publicRows.RootElement.EnumerateArray().Select(c => c.GetProperty("id").GetString()).ToHashSet(StringComparer.Ordinal);
+        }
         using var file = File.OpenRead(ClientTestInputs.CardDatabase);
         using var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionMode.Decompress);
         using var export = System.Text.Json.JsonDocument.Parse(gzip);

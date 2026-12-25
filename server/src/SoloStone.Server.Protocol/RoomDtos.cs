@@ -10,7 +10,12 @@ public sealed record RoomRulesDto(IReadOnlyList<string>? BannedCards = null,
     public bool NeedsDraft() => BanPick || HeroBanPick;
 }
 public sealed record PresetDto(string Id, string Name, string HeroId, IReadOnlyList<string> Cards,
-    IReadOnlyDictionary<string, string[]>? Sideboards = null);
+    IReadOnlyDictionary<string, string[]>? Sideboards = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record RoomInfoDto(string MatchId, string Mode, string RulesetId, RoomRulesDto Rules,
     string EngineBuild, string CardDataVersion, bool Practice = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -19,7 +24,12 @@ public sealed record DraftStateDto(int Revision, string Phase, int ActiveSeat, I
     IReadOnlyList<string> Bans, IReadOnlyList<string> Picks, bool HeroDraft = false,
     bool LockedA = false, bool LockedB = false);
 public sealed record LockDeckDto(string HeroId, IReadOnlyList<string> Cards,
-    IReadOnlyDictionary<string, string[]>? Sideboards = null);
+    IReadOnlyDictionary<string, string[]>? Sideboards = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record DraftMoveDto(string DeckId, int Revision);
 public sealed record PeerStatusDto(bool Connected, int ReconnectSeconds);
 public sealed record LobbyEntryDto(string MatchId, string Title, string Mode, string RulesetId, bool BanPick, bool HeroDraft = false);

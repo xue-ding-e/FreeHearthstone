@@ -173,9 +173,9 @@ internal static class NativeUIProjection
             if (nativeWild.TryGetValue(cardId, out bool? known)) return known;
             SabberStoneCore.Model.Card card;
             try { card = SabberStoneCore.Model.Cards.FromId(cardId); } catch (KeyNotFoundException) { card = null; }
-            // Heroes (base heroes are Basic-set collectibles, skins HERO_SKINS) are never Wild cards: leave them to the client.
+            // Portraits are never deck cards. Playable hero cards follow their expansion.
             // An unreleased meta set's cards (BE) are not Wild either, just not out yet: like their set, leave them to the client.
-            bool? wild = card == null || !card.Collectible || card.Type == SabberStoneCore.Enums.CardType.HERO
+            bool? wild = card == null || !card.Collectible || card.Type == SabberStoneCore.Enums.CardType.HERO && !LocalDecks.IsAdmittedWildCard(cardId)
                 || LocalCardCatalog.IsUnreleasedMetaSet((int)card.Set) ? (bool?)null : !LocalCardCatalog.IsStandard(card);
             nativeWild[cardId] = wild;
             return wild;
@@ -214,10 +214,10 @@ internal static class NativeUIProjection
     // Illidan (HERO_10) to the "bt_gameplay" event, which is never active offline, so Demon Hunter decks showed
     // "This class is not yet available." The other base heroes use "always".
     internal static bool ForcesHeroPlayability(bool active, string cardId) =>
-        active && cardId != null && (LocalDecks.PlayerHeroes.Contains(cardId) || MonsterHuntAchievements.IsHeroSkin(cardId) || SoloBrawlAchievements.IsHeroSkin(cardId));
+        active && cardId != null && (LocalDecks.PlayerHeroes.Contains(cardId) || LocalShop.Default.HeroSkinClass(cardId) != null);
 
     internal static bool OwnsEarnedPortrait(LocalProfile profile, string cardId) =>
-        profile != null && (LocalClassRewards.IsEarnOnlySkin(cardId) || AchievementExclusiveCosmetics.ContainsHeroSkin(cardId))
+        profile != null && cardId != null && LocalShop.Default.HeroSkinClass(cardId) != null
             && profile.OwnsHeroSkin(cardId);
 
     internal static CoreUnlock LockedCoreUnlock(string cardId, int premium, int owned)

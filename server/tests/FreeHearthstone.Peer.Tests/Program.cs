@@ -2,6 +2,7 @@ using System.Net;
 using SoloStone.LocalPlay;
 using SoloStone.Practice;
 using SoloStone.Server.Host;
+using SoloStone.Server.Rules;
 using SoloStone.Server.Protocol;
 using SoloStone.Server.Core;
 using static SoloStone.Server.Protocol.ProtocolMessageTypes;
@@ -28,17 +29,28 @@ async Task<ProtocolEnvelope> Until(MatchClient client,string type)
     }
 }
 int frames=0,actions=0,packets=0;
+var testCode=Environment.GetEnvironmentVariable("FREE_TEST_DECK");
 async Task ReadBoard(MatchClient c)
 {
     var frame=(await Until(c,BoardFrame)).Read<SignedBoardDto>().Frame;
     if(frame.Seat!=c.Ready!.Seat || frame.Version!=c.State!.Version)
         throw new InvalidDataException("private board identity");
+    if(!string.IsNullOrEmpty(testCode) && frame.Sequence==1)
+    {
+        bool Has(string key) => frame.Packets.Any(p=>p.Kind==19 &&
+            p.Bytes.AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(key))>=0);
+        if(!Has("HERO_03bg") || !Has("HERO_03ch") || !Has("HERO_03bghp") || !Has("HERO_03chhp") ||
+            c.State.PlayerView?.Own.Hero.CardId!="HERO_03" || c.State.PlayerView.Opponent.Hero.CardId!="HERO_03")
+            throw new InvalidDataException("linked skin or power identity");
+        Console.WriteLine($"PASS seat {frame.Seat} opening: separate skins, two skill visuals, rules use base heroes");
+    }
     frames++;
     packets+=frame.Packets.Length;
 }
 try
 {
-    foreach(string mode in new[]{"standard_casual","wild_ranked","standard_ranked"})
+    foreach(string mode in string.IsNullOrEmpty(testCode)
+        ? new[]{"standard_casual","wild_ranked","standard_ranked"} : new[]{"wild_ranked"})
     {
         if(game.ConnectionCount!=0)
             for(int n=0;n<120 && game.ConnectionCount!=0;n++)await Task.Delay(25,ct);
@@ -48,10 +60,15 @@ try
         var decks=(await Until(a,Decks)).Read<DeckListDto>().Decks;
         var one=decks[0];
         var two=decks[1];
+        if(!string.IsNullOrEmpty(testCode))
+        {
+            one=DeckCodes.Decode(MatchMode.WildRanked,testCode);
+            two=one with { PortraitId="HERO_03ch" };
+        }
         await a.SendAsync(CreateMatch,new CreateMatchRequestDto(mode,"peer-a","A",one.HeroId,one.Cards,
-            mode=="wild_ranked"?RulesetIdentity.Wild:RulesetIdentity.Standard,Sideboards:one.Sideboards),ct);
+            mode=="wild_ranked"?RulesetIdentity.Wild:RulesetIdentity.Standard,Sideboards:one.Sideboards) {PortraitId=one.PortraitId},ct);
         await Until(a,StateSnapshot);
-        await b.SendAsync(JoinMatch,new JoinMatchRequestDto(a.Ready!.MatchId,"peer-b","B",two.HeroId,two.Cards,two.Sideboards,mode),ct);
+        await b.SendAsync(JoinMatch,new JoinMatchRequestDto(a.Ready!.MatchId,"peer-b","B",two.HeroId,two.Cards,two.Sideboards,mode) {PortraitId=two.PortraitId},ct);
         foreach(var client in new[]{a,b})
         {
             await Until(client,StateSnapshot);

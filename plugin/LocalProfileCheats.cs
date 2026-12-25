@@ -18,7 +18,7 @@ public sealed partial class LocalProfile
         .Concat(FairPackRules.PackTypes.Where(type => type != FairPackRules.Classic)
             .SelectMany(type => FairPackRules.Eligible(type, FairPackRules.RuleVersion)))
         .Concat(LocalShop.StandardCollectionCards)
-        .Where(card => card != null && card.Collectible && card.Implemented && LocalCardCatalog.InActiveMeta(card)
+        .Where(card => card != null && card.Collectible && ((card.Implemented && LocalCardCatalog.InActiveMeta(card)) || LocalDecks.IsAdmittedWildCard(card.Id))
             && (card.Type != CardType.HERO || (collectionCardIds.Value.Contains(card.Id) || LocalDecks.IsAdmittedWildCard(card.Id)) && !LocalCoreProgression.Heroes.Contains(card.Id)))
         // Every profile already owns Classic Basic cards. Include the other collectibles even when packs exclude them.
         .Concat(LocalDecks.ClassicCards.Value.Where(card => card.Rarity != Rarity.FREE))
@@ -144,7 +144,7 @@ public sealed partial class LocalProfile
 
     private static void ProjectPlayCards(LocalProfileData profile, Dictionary<string, int> owned)
     {
-        if (profile.PlayOptions?.AllCards != true) return;
+        if (!(profile.PlayOptions?.AllCards ?? profile.CreatedWithAllCards)) return;
         foreach (var card in SupportedCheatCards)
         {
             int target = Playset(card.Id);

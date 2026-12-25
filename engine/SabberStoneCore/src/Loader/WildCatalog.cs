@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using SabberStoneCore.Model;
+using SabberStoneCore.Enums;
 
 namespace SabberStoneCore.Loader
 {
@@ -52,16 +53,27 @@ namespace SabberStoneCore.Loader
         public static IReadOnlyList<string> AdmittedIds => Data.Value.AdmittedIds;
         public static bool IsAdmitted(string cardId) => cardId != null && Data.Value.AdmittedSet.Contains(cardId);
 
-        // Constructed-only admission: a deck addition must never mutate a historical
-        // booster manifest, its duplicate protection history or a random-generation wave.
-        public static readonly IReadOnlyList<string> ConstructedAdditions = Array.AsReadOnly(
-#if ARENA_BLACK_EMPIRE
-            new[] { "CS2_008", "CS2_013", "DMF_058", "SCH_259", "SCH_302", "SCH_427", "SCH_702" }
-#else
-            Array.Empty<string>()
-#endif
-        );
-        public static bool IsConstructed(string id) => IsAdmitted(id) || ConstructedAdditions.Contains(id);
+        // A booster wave is a historical random distribution. A collection is the set of
+        // normal collectible definitions that the local catalog can actually identify.
+        // Neither the printing date nor the existence of an executable script decides
+        // whether a player may SEE, SAVE or CRAFT one of those cards.
+        public static bool IsPrinting(Card card) =>
+            card != null && card.Collectible && card.AssetId > 0 &&
+            card[GameTag.PREMIUM] == 0 && card.Set != CardSet.HERO_SKINS &&
+            !card.Id.StartsWith("VAN_", StringComparison.Ordinal) &&
+            !card.Id.StartsWith("HERO_", StringComparison.Ordinal) &&
+            (card.Type == CardType.MINION || card.Type == CardType.SPELL ||
+                card.Type == CardType.WEAPON || card.Type == CardType.HERO || card.Type == CardType.LOCATION);
+
+        private static readonly Lazy<IReadOnlyList<string>> Extras = new Lazy<IReadOnlyList<string>>(() =>
+            Array.AsReadOnly(Cards.All.Where(IsPrinting)
+                .Where(card => !IsAdmitted(card.Id) && !OfflinePoolPolicy.Load().IsStandard(card))
+                .OrderBy(card => card.AssetId).Select(card => card.Id).ToArray()));
+        public static IReadOnlyList<string> ConstructedAdditions => Extras.Value;
+        // Rule execution remains fail-closed. Never treat an unimplemented card as a
+        // vanilla body, or make a non-card collectible by opening the collection.
+        public static bool IsConstructed(string id) => id != null && Cards.TryFromId(id,out var card) &&
+            IsPrinting(card) && card.Implemented && (card[(GameTag)2931] == 0 || Actions.DeckbuildingRules.HasSideboard(id));
 
         public static IReadOnlyList<string> IdsAtVersion(int poolVersion)
         {

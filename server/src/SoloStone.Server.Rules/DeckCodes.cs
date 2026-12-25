@@ -1,5 +1,6 @@
 using SabberStoneCore.Actions;
 using SabberStoneCore.Model;
+using SabberStoneCore.Loader;
 using SoloStone.Server.Core;
 using SoloStone.Server.Protocol;
 
@@ -22,18 +23,21 @@ public static class DeckCodes
             throw new MatchException("deck_code_format");
         if (data.Cards.Sum(p => (long)p.qty) is < 1 or > 40 || data.Sideboards.Sum(p => (long)p.qty) > 12)
             throw new MatchException("invalid_deck_code");
-        var card = Cards.FromAssetId(data.Hero);
+        var card = ConstructedIds.Hero(data.Hero);
         if (card == null || !RulesetCatalog.IsPlayableHero(card))
             throw new MatchException("invalid_hero");
         string hero = Cards.HeroCard(card.Class).Id;
-        var pool = RulesetCatalog.CardPool(mode, hero, new()).ToArray();
+        // Wild never needs to search the entire pool for an approximate match.
+        var pool = mode == MatchMode.WildRanked ? Array.Empty<Card>() : RulesetCatalog.CardPool(mode, hero, new()).ToArray();
         var exact = pool.ToDictionary(c => c.Id);
         var aliases = pool.GroupBy(c => c.Identity).ToDictionary(g => g.Key, g => g.OrderBy(c => c.AssetId).First().Id);
         string Resolve(int id)
         {
-            var found = Cards.FromAssetId(id) ?? throw new MatchException("unknown_deck_code_card");
+            var found = ConstructedIds.DeckCard(id) ?? throw new MatchException(
+                ConstructedIds.Lookup(id) is { Portrait:false, Equivalent:false } ? "different_printing" : "unknown_deck_code_card");
             if (exact.ContainsKey(found.Id) || FabledRules.IsCompanion(found.Id)) return found.Id;
-            if (aliases.TryGetValue(found.Identity, out var compatible)) return compatible;
+            if (mode != MatchMode.WildRanked && found.Implemented &&
+                aliases.TryGetValue(found.Identity, out var compatible)) return compatible;
             return found.Id; // The common validator returns the actual class / format rejection.
         }
         var ids = data.Cards.SelectMany(p => Enumerable.Repeat(Resolve(p.dbId), p.qty)).ToList();
@@ -41,9 +45,10 @@ public static class DeckCodes
         foreach (var companion in ids.SelectMany(FabledRules.Bundle).ToArray())
             if (!ids.Contains(companion)) ids.Add(companion);
         var side = data.Sideboards.GroupBy(p => Resolve(p.owner)).ToDictionary(g => g.Key,
-            g => g.SelectMany(p => Enumerable.Repeat((Cards.FromAssetId(p.dbId)
+            g => g.SelectMany(p => Enumerable.Repeat((ConstructedIds.DeckCard(p.dbId)
                 ?? throw new MatchException("unknown_deck_code_card")).Id, p.qty)).ToArray());
-        var deck = new PresetDto("", string.IsNullOrWhiteSpace(name) ? "导入的套牌" : name.Trim(), hero, ids, side);
+        var deck = new PresetDto("", string.IsNullOrWhiteSpace(name) ? "导入的套牌" : name.Trim(), hero, ids, side)
+        { PortraitId = card.AssetId == data.Hero ? null : ConstructedIds.Lookup(data.Hero)?.Id };
         RulesetCatalog.Validate(mode, new("editor", "editor", deck.HeroId, deck.Cards, deck.Sideboards), false);
         return deck;
     }
@@ -58,7 +63,10 @@ public static class DeckCodes
         }
         var rows = deck.Cards.Where(id => !FabledRules.IsCompanion(id)).GroupBy(Db).Select(g => (g.Key, g.Count()));
         var side = deck.Sideboards?.SelectMany(pair => pair.Value.GroupBy(Db).Select(g => (g.Key, g.Count(), Db(pair.Key))));
-        return DeckCodeText.Write(Format(mode), Db(deck.HeroId), rows, side);
+        var portrait = ConstructedIds.Lookup(deck.PortraitId ?? deck.HeroId);
+        int heroDbf = portrait is { Portrait:true } && portrait.Target == RulesetCatalog.BaseHeroId(deck.HeroId)
+            ? portrait.Dbf : Db(RulesetCatalog.BaseHeroId(deck.HeroId));
+        return DeckCodeText.Write(Format(mode), heroDbf, rows, side);
     }
 
     // The original client owns its localized collection UI. Desktop exports use the same comment-based

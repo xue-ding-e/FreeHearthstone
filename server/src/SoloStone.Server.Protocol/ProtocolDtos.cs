@@ -7,9 +7,19 @@ public sealed record HelloAckDto(int ProtocolVersion, string ServerBuild, IReadO
     RoomRulesDto PlatformRules);
 public sealed record CreateMatchRequestDto(string Mode, string PlayerId, string DisplayName, string HeroId,
     IReadOnlyList<string> DeckCardIds, string RulesetId, RoomRulesDto? Rules = null,
-    IReadOnlyDictionary<string, string[]>? Sideboards = null, string? ListedTitle = null, bool Practice = false);
+    IReadOnlyDictionary<string, string[]>? Sideboards = null, string? ListedTitle = null, bool Practice = false)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record JoinMatchRequestDto(string MatchId, string PlayerId, string DisplayName, string HeroId,
-    IReadOnlyList<string> DeckCardIds, IReadOnlyDictionary<string, string[]>? Sideboards = null, string? Mode = null);
+    IReadOnlyList<string> DeckCardIds, IReadOnlyDictionary<string, string[]>? Sideboards = null, string? Mode = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record ResumeMatchRequestDto(string ResumeToken, long LastReceipt = -1);
 public sealed record MatchReadyDto(string MatchId, int Seat, string Mode, string RulesetId, long Version,
     string ResumeToken);

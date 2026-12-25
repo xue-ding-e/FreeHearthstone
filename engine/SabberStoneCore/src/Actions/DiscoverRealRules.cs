@@ -8,7 +8,7 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Actions
 {
-    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, DeckMinions, DeckSpells }
+    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, DeckMinions, DeckSpells, Hand, DeckBottom }
     public enum DiscoverEntityAction { Select, Draw, PutOnTop, CopyToHand, CopyToCast }
     public enum RejectedOfferAction { Keep, Bottom, Destroy }
 
@@ -213,7 +213,11 @@ namespace SabberStoneCore.Actions
 
         internal static IPlayable[] Sample(Controller chooser, DiscoverEntitySource source, int count)
         {
+            // The bottom three may be physically different copies of one definition.
+            // A look at those entities is neither a random sample nor a Discover.
+            if (source == DiscoverEntitySource.DeckBottom) return chooser.DeckZone.Take(count).ToArray();
             IEnumerable<IPlayable> pool = source switch {
+                DiscoverEntitySource.Hand => chooser.HandZone,
                 DiscoverEntitySource.Deck => chooser.DeckZone,
                 DiscoverEntitySource.DeckSpells => chooser.DeckZone.OfType<Spell>(),
                 DiscoverEntitySource.DeckMinions => chooser.DeckZone.Where(p => p is Minion),
@@ -313,7 +317,8 @@ namespace SabberStoneCore.Actions
             if (origin == DiscoverEntitySource.EnemyHandGuess) return true;
             if (!chooser.Game.IdEntityDic.TryGetValue(proxy[BoundEntity], out var real)) return false;
             return origin switch {
-                DiscoverEntitySource.Deck => real.Zone == chooser.DeckZone,
+                DiscoverEntitySource.Hand => real.Zone == chooser.HandZone,
+                DiscoverEntitySource.Deck or DiscoverEntitySource.DeckBottom => real.Zone == chooser.DeckZone,
                 DiscoverEntitySource.DeckSpells => real.Zone == chooser.DeckZone && real is Spell,
                 DiscoverEntitySource.DeckMinions => real.Zone == chooser.DeckZone && real is Minion,
                 DiscoverEntitySource.EnemyDeckMinions => real.Zone == chooser.Opponent.DeckZone && real is Minion,

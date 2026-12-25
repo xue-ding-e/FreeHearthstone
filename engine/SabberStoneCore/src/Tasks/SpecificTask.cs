@@ -532,7 +532,9 @@ namespace SabberStoneCore.Tasks
 					var expiringEffects = p.Game.OneTurnEffects.Where(entry => entry.entityId == p.Id).ToArray();
 					foreach (var entry in expiringEffects)
 						p.Game.OneTurnEffects.Add((newWeapon.Id, entry.effect));
-					p.AppliedEnchantments?.ForEach(e =>
+                    IEnumerable<Enchantment> retained = p.Game.PrelateDeathEnchantments.TryGetValue(p.Id, out var snapshot)
+                        ? snapshot : p.AppliedEnchantments;
+                    foreach (var e in retained ?? Enumerable.Empty<Enchantment>())
 					{
 						Enchantment instance = Enchantment.CopyAttachment(p.Controller, newWeapon, newWeapon, e);
 						if (e.IsOneTurnActive)
@@ -543,7 +545,7 @@ namespace SabberStoneCore.Tasks
 							if (e[GameTag.TAG_SCRIPT_DATA_NUM_2] > 0)
 								instance[GameTag.TAG_SCRIPT_DATA_NUM_2] = e[GameTag.TAG_SCRIPT_DATA_NUM_2];
 						}
-					});
+					}
 
 					Generic.ShuffleIntoDeck(p.Controller, newWeapon, newWeapon, revealGenerated: true);
 					return 0;

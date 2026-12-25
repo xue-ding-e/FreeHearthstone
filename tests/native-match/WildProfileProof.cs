@@ -33,8 +33,8 @@ internal static partial class Program
         Check(pool.Count == 52 && pool.All(c => LocalDecks.IsAdmittedWildCard(c.Id) && LocalDecks.IsLegalWildCard(c.Id)),
             "Wave-1 Wild pack pool matches 52 launch candidates");
         Check(LocalDecks.IsAdmittedWildCard("GVG_054") && LocalDecks.IsLegalWildCard("GVG_054"), "Ogre Warmaul is legal in Wild");
-        Check(!LocalDecks.IsLegalWildCard("BOT_914") && !LocalDecks.IsLegalWildCard("VAN_CS2_029"),
-            "Unadmitted Wild cards and Classic VAN_ cards are excluded from Wild legality");
+        Check(LocalDecks.IsLegalWildCard("BOT_914") && !LocalDecks.IsPlayableWildCard("BOT_914") && !LocalDecks.IsLegalWildCard("VAN_CS2_029"),
+            "Collection-only cards are editable, not playable. Classic VAN_ cards remain separate");
         Check(LocalDecks.IsLegalWildCard("CORE_CS2_029") && LocalDecks.IsLegalWildCard("GVG_001"),
             "Standard Core and admitted Wild cards are legal in Wild");
         Check(LocalCardCatalog.Current.All(card =>
@@ -44,7 +44,7 @@ internal static partial class Program
                 && NativeDeckCodeImport.WildUsable(card.Id) == usable
                 && (!usable || LocalDecks.IsLegalWildCard(card.Id));
         }), "Wild admits the collectible, ledger-backed Legacy collection without expanding the pack pool");
-        Check(!LocalDecks.IsAdmittedWildCard("EX1_116") && !LocalCardCatalog.IsStandardId("EX1_116")
+        Check(!SabberStoneCore.Loader.WildCatalog.IsAdmitted("EX1_116") && !LocalCardCatalog.IsStandardId("EX1_116")
             && !LocalDecks.IsLegalWildCard("VAN_EX1_116") && !LocalDecks.IsLegalWildCard("EX1_116t"),
             "Legacy Leeroy does not admit his Classic printing, token or change Standard or pack rules");
         Check(LocalDecks.WildCards.Value.All(c => NativeUIProjection.ForcesWildPlayability(true, c.Id) && !NativeUIProjection.ForcesWildPlayability(false, c.Id))
@@ -52,7 +52,7 @@ internal static partial class Program
             && NativeUIProjection.ForcesWildPlayability(true, "ICC_831")
             && NativeUIProjection.ForcesWildPlayability(true, "FP1_022")
             && NativeUIProjection.ForcesWildPlayability(true, "OG_133")
-            && !NativeUIProjection.ForcesWildPlayability(true, "BOT_914")
+            && NativeUIProjection.ForcesWildPlayability(true, "BOT_914")
             && !NativeUIProjection.ForcesWildPlayability(true, "VAN_CS2_029")
             && !NativeUIProjection.ForcesWildPlayability(true, null),
             "Native gameplay-event playability bypass covers Wild admissions when active");
@@ -130,11 +130,12 @@ internal static partial class Program
             p.CompleteNativePackReveal(p.PackSequence, p.LastPack.Cards.Select(c => c.Key));
             Check(!p.PackRevealPending, "BLACK_TEMPLE pack reveal completes cleanly");
 
-            // 3. Wild crafting + Golden upgrade + refusal of unadmitted Wild card.
+            // 3. Collection and crafting do not grant admission to a match.
             var ledger = new LocalCraftingLedger(p);
             Check(ledger.CommitBatch("GVG_110", CraftDirection.Craft, 1, p.OwnedCount("GVG_110")).Ok
                 && p.OwnedCount("GVG_110") >= 1, "admitted Wild Legendary (Dr. Boom) crafts");
-            Check(!ledger.CommitBatch("BOT_914", CraftDirection.Craft, 1, 0).Ok, "unadmitted Wild card is refused by crafting");
+            Check(ledger.CommitBatch("BOT_914", CraftDirection.Craft, 1, 0).Ok && p.OwnedCount("BOT_914") == 1,
+                "collection-only card can be crafted without a script");
             foreach (string id in mechMagePairs.Where(id => !LocalCardCatalog.IsCore(id)))
             {
                 int need = Math.Max(0, 2 - p.OwnedCount(id));
@@ -402,10 +403,12 @@ internal static partial class Program
         var storedOutOfPool = LocalDecks.WildDraft("Rotated Wild", "HERO_08", new[] { "BOT_914" }, null, complete: false, stored: true);
         Check(storedOutOfPool.IsWild && storedOutOfPool.CardIds.SequenceEqual(new[] { "BOT_914" }),
             "stored Wild deck tolerates future rotated/unadmitted card on profile load");
+        var pending = LocalDecks.WildDraft("Rotated Wild", "HERO_08", new[] { "BOT_914" }, null, complete:false);
+        Check(pending.CardIds.Single() == "BOT_914", "ordinary draft retains the collection-only card");
         bool strictRejected = false;
-        try { LocalDecks.WildDraft("Rotated Wild", "HERO_08", new[] { "BOT_914" }, null, complete: false, stored: false); }
+        try { LocalDecks.WildDraft("Rotated Wild", "HERO_08", mechMageCards.Skip(1).Append("BOT_914").ToArray(), null, complete:true); }
         catch (InvalidOperationException) { strictRejected = true; }
-        Check(strictRejected, "strict WildDraft still rejects unadmitted card on save/play");
+        Check(strictRejected, "complete Wild deck cannot play a card lacking its script");
         var beast = Cards.All.First(c => c.Collectible && LocalDecks.IsLegalWildCard(c.Id)
             && c.Rarity != Rarity.LEGENDARY
             && SabberStoneCore.Actions.DeckbuildingRules.Eligible(SabberStoneCore.Actions.DeckbuildingRules.Underbelly, c, FormatType.FT_WILD));

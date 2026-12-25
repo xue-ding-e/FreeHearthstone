@@ -112,7 +112,13 @@ internal static class CraftingLedgerTests
             Check(set.Contains(card.Id) == card.Collectible, card.Collectible ? "Fabled primary/sideboard owner is natively collectible: " + card.Id
                 : "Fabled companion stays out of the native pool: " + card.Id);
         Check(!LocalCrafting.CraftableCardIds.Any(LocalCardCatalog.IsCore), "Core cards are added only through the existing catalogue");
-        Check(pool.Count < 4000, "native pool stays bounded: " + pool.Count);
+        Check(pool.Count==pool.Distinct(StringComparer.Ordinal).Count() &&
+                LocalDecks.WildCards.Value.All(c=>set.Contains(c.Id)) &&
+                LocalCrafting.CraftableCardIds.All(set.Contains),
+            "every physical Wild printing and every craftable id must be present exactly once");
+        Check(LocalDecks.IsLegalWildCard("BOT_914") && !LocalDecks.IsPlayableWildCard("BOT_914") &&
+            LocalCrafting.GetIneligibility("BOT_914")==CraftIneligibility.None,
+            "a collectible may be crafted before its effect is executable");
         Console.WriteLine("PASS native collectible pool " + pool.Count + " ids (" + LocalCrafting.CraftableCardIds.Count + " craftable)");
     }
 
@@ -711,7 +717,9 @@ internal static class CraftingLedgerTests
             Check(ledger.CommitBatch(Common, CraftDirection.Craft, 1, 0).Ok && p.Acquired[Common] == 2, "recraft caps lifetime acquisition");
             Unchanged(p, path, () => ledger.CommitBatch(Common, CraftDirection.Craft, 1, 0)); // Stale view.
             Unchanged(p, path, () => ledger.CommitBatch(Common, CraftDirection.Craft, 2, 1));
-            Unchanged(p, path, () => ledger.CommitBatch("SCH_120", CraftDirection.Craft, 1, 0));
+            Unchanged(p, path, () => ledger.CommitBatch("GAME_005", CraftDirection.Craft, 1, 0)); // Generated card.
+            Check(ledger.CommitBatch("SCH_120", CraftDirection.Craft, 1, 0).Ok &&
+                ledger.OwnedCount("SCH_120") == 1, "collectibles outside the former wave are craftable");
             Unchanged(p, path, () => ledger.CommitMassDisenchant());
         }
         string poor = Fresh("poor", 39);
@@ -905,7 +913,7 @@ internal static class CraftingLedgerTests
         using (var p = new LocalProfile(tokenPath)) {
             var ledger = new LocalCraftingLedger(p);
             Check(ledger.CraftsWithToken(Legendary) && ledger.CraftsWithToken(Epic) && !ledger.CraftsWithToken(Common)
-                && !ledger.CraftsWithToken("CORE_EX1_012") && !ledger.CraftsWithToken("SCH_120"), "token eligibility by rarity and craftability");
+                && !ledger.CraftsWithToken("CORE_EX1_012") && ledger.CraftsWithToken("SCH_120") && !ledger.CraftsWithToken("GAME_005"), "token eligibility by rarity and craftability");
             var plan = ledger.CommitBatch(Legendary, CraftDirection.Craft, 1, 0);
             Check(plan.Ok && plan.DustDelta == 0 && plan.TokenRarity == LocalTokenRarity.Legendary && ledger.DustBalance == 100
                 && ledger.OwnedCount(Legendary) == 1 && p.Acquired[Legendary] == 1 && p.CardTokenCount(LocalTokenRarity.Legendary) == 1,

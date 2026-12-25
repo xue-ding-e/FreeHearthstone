@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -69,6 +70,21 @@ def rpc(cli):
             check((entry['id'],entry['dbf'],entry['name'],entry['wild'],entry['standard'])==
                   (card,dbf,label,True,False),'official name or legality')
         check(tool('deck_check',{'mode':'wild_ranked','code':'invalid'},False)=='invalid_deck_code','bad deck')
+        skin=tool('card_search',{'query':'121643'})['cards'][0]
+        check(skin['id']=='HERO_03bg' and skin['name']=='苔丝·格雷迈恩' and skin['hero_portrait']
+              and skin['canonical_id']=='HERO_03' and not skin['wild'],'portrait identity')
+        gear=tool('card_search',{'query':'TTN_922'})['cards'][0]
+        pending=tool('card_search',{'query':'BOT_914'})['cards'][0]
+        check(gear['wild_collection'] and gear['wild'] and gear['name']=='换挡漂移'
+              and pending['wild_collection'] and not pending['wild'],'collection vs. match')
+        if os.environ.get('FREE_TEST_DECK'):
+            args={'mode':'wild_ranked','code':os.environ['FREE_TEST_DECK']}
+            admission=tool('deck_check',args)
+            report=tool('deck_diagnose',args)
+            check(admission['playable'] and admission['hero']=='HERO_03' and admission['portrait']=='HERO_03bg'
+                  and report['playable'] and report['count']==30 and report['blocked_copies']==0
+                  and report['hero_dbf']==121643 and len(report['cards'])==20,'reported Wild deck')
+            print("PASS release MCP 30/30, 20 card IDs, no pending effects, portrait 121643")
         items=tool('puzzle_list')['items']
         check(len(items)>=8,'example library')
         doc=tool('puzzle_template',{'key':'01-sunrise'})['document']

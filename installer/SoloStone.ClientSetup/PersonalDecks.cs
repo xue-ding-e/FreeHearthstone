@@ -211,7 +211,9 @@ internal sealed class CardLookup
             dbfs.Add(fields[1],dbf);
         }
     }
-    internal bool Available(string id)=>dbfs.TryGetValue(id,out var dbf) && (Bits(dbf)&8)!=0 && (Bits(dbf)&3)!=0;
+    // The game still checks the local craft ledger and requires confirmation. Combat
+    // capability is not a prerequisite for a player to request a collection copy.
+    internal bool Available(string id)=>dbfs.TryGetValue(id,out var dbf) && (Bits(dbf)&(32|64|128|256))==32;
     private int Number(string key) => dbfs.TryGetValue(key,out var n)?n:throw new InvalidDataException("unknown_card");
     private int Bits(int db) => rows.TryGetValue(db,out var row)?int.Parse(row[4],CultureInfo.InvariantCulture):0;
     private string Card(int db) => rows.TryGetValue(db,out var r)?r[5]+" · "+r[1]:"未知 DBF "+db;
@@ -224,15 +226,18 @@ internal sealed class CardLookup
     private string Reason(int card,int format,int owner=0)
     {
         if (!rows.ContainsKey(card))return "未知编号";
+        if ((Bits(card)&64)!=0)return "英雄外观不能作为套牌卡牌";
+        if ((Bits(card)&256)!=0)return "此印刷版本效果有差异";
         if (owner!=0 && (Bits(owner)&16)==0)return "副牌未支持";
         int allowed = format==1?2:format==2?1:0;
         if ((Bits(card)&(allowed|(owner==0?4:0)))!=0)return "";
         if (allowed==0) return "模式未支持";
-        return (Bits(card)&8)==0 ? "尚未实现" : "池外";
+        return (Bits(card)&8)==0 ? ((Bits(card)&32)!=0 ? "可收藏，卡效待补" : "尚未实现") : "池外";
     }
     internal int Pending(DeckCodeData data)
     {
-        return data.Cards.Where(r=>Reason(r.dbId,data.Format).Length!=0).Sum(r=>r.qty)
+        return ((Bits(data.Hero)&64)==0?1:0)
+            +data.Cards.Where(r=>Reason(r.dbId,data.Format).Length!=0).Sum(r=>r.qty)
             +data.Sideboards.Where(b=>Reason(b.dbId,data.Format,b.owner).Length!=0).Sum(b=>b.qty);
     }
     internal IEnumerable<string> Entries(DeckCodeData data)
@@ -242,6 +247,7 @@ internal sealed class CardLookup
             string reason=Reason(card,data.Format,owner);
             return (reason.Length==0?"":"["+reason+"] ")+count+" × "+Card(card);
         }
+        if ((Bits(data.Hero)&64)==0)yield return "[英雄编号无法识别] "+Card(data.Hero);
         foreach(var row in data.Cards)yield return Line(row.dbId,row.qty);
         foreach(var group in data.Sideboards.GroupBy(x=>x.owner))
         {
@@ -279,6 +285,9 @@ internal sealed class CardLookup
                         int format=(string?)deck.Element("Format") switch
                         { "Wild"=>1,"Classic"=>3,"Standard" or null or ""=>2,_=>throw new InvalidDataException("unknown_format") };
                         int hero=Number((string?)deck.Element("Hero")??"");
+                        if ((string?)deck.Element("HeroSkin") is string selected &&
+                            dbfs.TryGetValue(selected,out int cosmetic) && (Bits(cosmetic)&64)!=0 &&
+                            (Bits(hero)&64)!=0 && rows[hero][2]==rows[cosmetic][2]) hero=cosmetic;
                         // LocalDeckCardContainer accepts both legacy <string> and premium
                         // <Card> entries. Reject an unknown row rather than extracting a
                         // shorter but valid-looking deck from the remaining elements.

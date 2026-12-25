@@ -17,7 +17,7 @@ internal sealed class DeckCodeRefusal : Exception
 
 internal sealed class DeckCodePlan
 {
-    internal string Hero, Name;
+    internal string Hero, Name, PortraitId;
     internal bool IsClassic, IsWild;
     internal List<string> Cards = new List<string>();
     internal List<LocalSideboard> Sideboards = new List<LocalSideboard>();
@@ -42,7 +42,7 @@ internal static class NativeDeckCodeImport
 
     // Check collectibility and ledger membership before importing Wild collection cards. A saved deck with a card missing
     // from the ledger can occupy a slot while hidden by LocalProfile.VisibleDrafts. Fabled companions ride with their primary.
-    internal static bool WildUsable(string id) => LocalDecks.IsLegalWildCard(id) && (LocalDecks.IsWildCollectionCard(id)
+    internal static bool WildUsable(string id) => LocalDecks.IsPlayableWildCard(id) && (LocalDecks.IsWildCollectionCard(id)
         ? Known(id) && Cards.FromId(id).Collectible && LocalProfile.KnownLedgerCard(id)
         : Usable(id));
 
@@ -117,7 +117,8 @@ internal static class NativeDeckCodeImport
                     // (e.g. Druid's Mistah Vistah with Mage's Go with the Flow), which the class rules do not model yet.
                     EngineCard card = null;
                     if (row.id != null) { try { card = Cards.FromId(row.id); } catch (KeyNotFoundException) { } }
-                    if (card == null || !card.Collectible) { plan.Unusable++; continue; }
+                    if (card == null || !card.Collectible || card.Id.StartsWith("HERO_", StringComparison.Ordinal)
+                        || card.Set == SabberStoneCore.Enums.CardSet.HERO_SKINS) { plan.Unusable++; continue; }
                     legal.Add(row.id);
                     continue;
                 }
@@ -251,19 +252,14 @@ internal static class NativeDeckCodeImport
     internal static string StatusMessage(DeckCodePlan plan, int missing)
     {
         var parts = new List<string>();
-        if (plan.Unusable > 0) parts.Add(CardCount(plan.Unusable) + " that cannot be used here");
-        if (plan.WrongClass > 0) parts.Add(CardCount(plan.WrongClass) + " from another class");
-        if (plan.OverLimit > 0) parts.Add(CardCount(plan.OverLimit) + " over a deck limit");
-        if (plan.SideboardCardsDropped > 0) parts.Add(CardCount(plan.SideboardCardsDropped) + " from a sideboard");
-        string text = parts.Count == 0 ? "" : "Deck imported. Left out: " + string.Join(", ", parts) + ".";
+        if (plan.Unusable > 0) parts.Add(plan.Unusable + " 张无法识别或不可用的牌");
+        if (plan.WrongClass > 0) parts.Add(plan.WrongClass + " 张其他职业的牌");
+        if (plan.OverLimit > 0) parts.Add(plan.OverLimit + " 张超过构筑上限的牌");
+        if (plan.SideboardCardsDropped > 0) parts.Add(plan.SideboardCardsDropped + " 张副牌");
+        if (parts.Count > 0) return "未导入 " + string.Join("、", parts) + "。";
         if (plan.AwaitingSupport > 0)
-            text += (text.Length == 0 ? "Deck imported. " : " ") + "Saved " + CardCount(plan.AwaitingSupport)
-                + " that this build cannot play yet; the full list is kept and the deck will be playable when they are supported.";
-        else if (missing > 0)
-            text += (text.Length == 0 ? "Deck imported. " : " ") + (missing == 1 ? "1 card is" : missing + " cards are") + " not in your collection yet.";
-        return text.Length == 0 ? null : text;
+            return "套牌已完整保存，" + plan.AwaitingSupport + " 张牌的卡效或副牌规则尚未支持。可编辑，暂不能参战。";
+        if (missing > 0) return "套牌已导入，收藏中还缺 " + missing + " 张牌。";
+        return null;
     }
-
-    private static string CardCount(int count) => count == 1 ? "1 card" : count + " cards";
-
 }

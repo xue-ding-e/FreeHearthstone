@@ -177,7 +177,7 @@ internal sealed partial class SeatForm
         if (ArenaActive && SelectedProfile is { } custom)
             rules = (rules ?? new RoomRulesDto()) with { Profile=custom.Id, RequestedRevision=custom.Revision };
         await Submit(SendChallenge, new ChallengeDto(targetId, Mode.Id, Mode.Ruleset, selected.HeroId,
-            selected.Cards, selected.Sideboards, rules));
+            selected.Cards, selected.Sideboards, rules) { PortraitId = selected.PortraitId });
     }
 
     private async Task AnswerInvitation(bool accept)
@@ -186,7 +186,7 @@ internal sealed partial class SeatForm
         var selected = (deck.SelectedItem as DeckItem)?.Deck;
         await Submit(AnswerChallenge, !accept || invitation.Rules.NeedsDraft()
             ? new ChallengeAnswerDto(invitation.Id, accept)
-            : new ChallengeAnswerDto(invitation.Id, true, selected!.HeroId, selected.Cards, selected.Sideboards));
+            : new ChallengeAnswerDto(invitation.Id, true, selected!.HeroId, selected.Cards, selected.Sideboards) { PortraitId = selected.PortraitId });
     }
 
     private void ResetFriends()

@@ -95,7 +95,7 @@ internal static class LatestDeckChecks
             Check(ReferenceEquals(plan,NativeDeckCodeImport.RequireCompleteImport(plan)) && plan.Dropped == 0 && plan.SideboardCardsDropped == 0,
                 id + ": lossless plan drops nothing (" + plan.CodeCards + " code cards)");
             Check(plan.Cards.Count == expected.GetProperty("mainCopies").GetInt32(), id + ": lossless plan keeps all " + plan.Cards.Count + " main cards");
-            Check(plan.AwaitingSupport > 0 && plan.AwaitingSupport <= plan.CodeCards, id + ": " + plan.AwaitingSupport + " of " + plan.CodeCards + " cards await engine support");
+            Check((id is "pirate-warrior" or "shadow-priest" or "shadow-priest-legend" or "miracle-rogue" or "miracle-rogue-legend" or "boar-warlock" or "boar-warlock-legend" ? plan.AwaitingSupport == 0 : plan.AwaitingSupport > 0) && plan.AwaitingSupport <= plan.CodeCards, id + ": " + plan.AwaitingSupport + " of " + plan.CodeCards + " cards await engine support");
             var plannedMain = plan.Cards.GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
             var officialMain = expected.GetProperty("main").EnumerateArray().SelectMany(row => Enumerable.Repeat(row.GetProperty("id").GetString(), row.GetProperty("count").GetInt32()))
                 .GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
@@ -107,7 +107,7 @@ internal static class LatestDeckChecks
                 board.GetProperty("cards").EnumerateArray().Select(row => row.GetProperty("id").GetString()).ToArray())).OrderBy(x => x, StringComparer.Ordinal).ToArray();
             Check(plannedSide.SequenceEqual(officialSide), id + ": imported sideboards equal the official content (" + plan.Sideboards.Count + " boards, " + plannedSide.Length + " expected)");
             string status = NativeDeckCodeImport.StatusMessage(plan, 0) ?? "";
-            Check(status.StartsWith("Deck imported. Saved " + plan.AwaitingSupport + " ") && !status.Contains("Left out"), id + ": status reports the saved-but-not-playable cards, not a lossy drop");
+            Check(plan.AwaitingSupport == 0 ? status == "" : status.StartsWith("套牌已完整保存，" + plan.AwaitingSupport + " 张") && !status.Contains("未导入"), id + ": status reports the saved-but-not-playable cards, not a lossy drop");
             plans.Add((id, key, plan));
         }
         Check(checkedDbfs.Count == 237, "fixture: every distinct official DBF in the golden was checked (" + checkedDbfs.Count + ")");
@@ -151,14 +151,26 @@ internal static class LatestDeckChecks
                     var saved = profile.CreateDraftFromCode(name, plan.Hero, plan.Cards, plan.Sideboards, LocalProfile.WildFormat, imported: true);
                     Check(saved.Cards.SequenceEqual(plan.Cards) && saved.Sideboards.Count == plan.Sideboards.Count
                         && saved.Sideboards.Select(board => board.Source + ":" + string.Join(",", board.Cards)).SequenceEqual(plan.Sideboards.Select(board => board.Source + ":" + string.Join(",", board.Cards)))
-                        && saved.IncompleteImport && saved.Format == LocalProfile.WildFormat,
+                        && saved.IncompleteImport == (plan.AwaitingSupport > 0) && saved.Format == LocalProfile.WildFormat,
                         id + ": profile saves the full imported list (" + saved.Cards.Count + " main, " + saved.Sideboards.Sum(b => b.Cards.Count) + " sideboard; flag=" + saved.IncompleteImport
                         + " format=" + saved.Format + " boards=" + string.Join("|", saved.Sideboards.Select(b => b.Source + ":" + string.Join(",", b.Cards)))
                         + " expected=" + string.Join("|", plan.Sideboards.Select(b => b.Source + ":" + string.Join(",", b.Cards))) + " same=" + saved.Cards.SequenceEqual(plan.Cards) + ")");
                     Check(profile.CustomDecks.Any(deck => deck.Id == saved.Id), id + ": imported deck is visible in the saved deck library");
-                    Check(!profile.IsDeckComplete(saved.Id), id + ": deck with unsupported cards cannot start a match yet");
-                    string reason = profile.NotPlayableReason(saved.Id);
-                    Check(reason.Contains("not playable in this build yet"), id + ": playability reason names unsupported cards: " + reason);
+                    if (plan.AwaitingSupport > 0)
+                    {
+                        Check(!profile.IsDeckComplete(saved.Id), id + ": deck with unsupported cards cannot start a match yet");
+                        string reason = profile.NotPlayableReason(saved.Id);
+                        Check(reason.Contains("卡效或副牌规则尚未支持"), id + ": playability reason names unsupported cards: " + reason);
+                    }
+                    else
+                    {
+                        using var ready = new LocalProfile(Path.Combine(profileRoot,"ready-"+id+".xml"));
+                        var settings=ready.PlaySettings;
+                        settings.SetFullUnlock(true);
+                        ready.ChangePlaySettings(settings);
+                        var playable=ready.CreateDraftFromCode(name,plan.Hero,plan.Cards,plan.Sideboards,LocalProfile.WildFormat,true);
+                        Check(ready.IsDeckComplete(playable.Id),id+": complete playable wild deck in the unlocked profile");
+                    }
                     var preview = profile.PreviewCodePaste(saved.Id, plan);
                     Check(preview.Cards.SequenceEqual(plan.Cards) && preview.Sideboards.Count == plan.Sideboards.Count, id + ": edit-mode paste previews the full list");
                     Check(profile.GetDraft(saved.Id).Cards.SequenceEqual(plan.Cards), id + ": preview does not commit or alter the saved deck");
@@ -178,9 +190,9 @@ internal static class LatestDeckChecks
                 foreach (var (id, key, profileId, plan) in createdIds)
                 {
                     var back = reopened.GetDraft(profileId);
-                    Check(back != null && back.IncompleteImport && back.Cards.SequenceEqual(plan.Cards) && back.Sideboards.Count == plan.Sideboards.Count,
+                    Check(back != null && back.IncompleteImport == (plan.AwaitingSupport > 0) && back.Cards.SequenceEqual(plan.Cards) && back.Sideboards.Count == plan.Sideboards.Count,
                         id + ": full imported list survives profile reload (" + (back?.Cards.Count ?? 0) + " main cards)");
-                    Check(reopened.CustomDecks.Any(deck => deck.Id == profileId) && !reopened.IsDeckComplete(profileId), id + ": reloaded imported deck stays visible and unplayable");
+                    Check(reopened.CustomDecks.Any(deck => deck.Id == profileId) && (plan.AwaitingSupport == 0 || !reopened.IsDeckComplete(profileId)), id + ": reloaded imported deck stays visible; pending cards blocked");
                 }
             }
         }

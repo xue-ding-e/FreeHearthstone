@@ -221,7 +221,7 @@ internal sealed partial class SeatForm
                     catch (SoloStone.Server.Core.MatchException ex)
                     {
                         BoardLog.Current?.Record(BoardEvent.DeckRejected);
-                        Feedback("暂不能参战，完整卡表已保留。" + ErrorText(ex.Code));
+                        Feedback("暂不能参战，完整卡表已保留。" + DeckProblem(Mode.Value, code, ex.Code));
                     }
                     PublishArena();
                     continue;

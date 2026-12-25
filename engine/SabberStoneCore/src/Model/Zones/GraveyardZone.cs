@@ -45,6 +45,13 @@ namespace SabberStoneCore.Model.Zones
 				Game.PrelateDeathEnchantments[minion.Id] = retained;
 			}
 
+            // Weapon deathrattles are queued before the graveyard clears actors and run
+            // after it. Share the death-pass snapshot with other keep-enchantment effects.
+            if (!Game.HistoricalCardReplay && entity is Weapon weapon && weapon.HasDeathrattle &&
+                weapon[GameTag.KEEP_ENCHANTMENTS] == 1 && weapon.AppliedEnchantments is { Count: > 0 } effects)
+                Game.PrelateDeathEnchantments[weapon.Id] = effects
+                    .Where(e => !Generic.AuraAttachment(e.Creator?.OngoingEffect, e.Card)).ToArray();
+
 			base.Add(entity, zonePosition);
             Actions.PayloadRules.WeaponRemoved(entity as Weapon);
 			RemoveEnchantments(entity);

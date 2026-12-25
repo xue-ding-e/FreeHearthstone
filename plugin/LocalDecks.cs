@@ -213,7 +213,7 @@ public static class LocalDecks
     private static readonly Lazy<EngineCard[]> wildCards = new Lazy<EngineCard[]>(() =>
 #if ENGINE_SOURCE
         SabberStoneCore.Loader.WildCatalog.AdmittedIds.Concat(SabberStoneCore.Loader.WildCatalog.ConstructedAdditions)
-            .Distinct(StringComparer.Ordinal).Select(Cards.FromId).Where(c => c != null && c.Implemented && c.Collectible).ToArray()
+            .Distinct(StringComparer.Ordinal).Select(Cards.FromId).Where(SabberStoneCore.Loader.WildCatalog.IsPrinting).ToArray()
 #else
         Array.Empty<EngineCard>()
 #endif
@@ -255,7 +255,11 @@ public static class LocalDecks
         try
         {
             var card = Cards.FromId(id);
+#if ENGINE_SOURCE
+            return card != null && SabberStoneCore.Loader.WildCatalog.IsConstructed(id);
+#else
             return card != null && card.Implemented && card.Collectible;
+#endif
         }
         catch (KeyNotFoundException) { return false; }
     }
@@ -303,7 +307,7 @@ public static class LocalDecks
             throw new InvalidOperationException("Card is not admitted for Wild play.");
         if (imported && allIds.Any(id => !IsKnownImportCard(id)))
             throw new InvalidOperationException("Unknown local card.");
-        if (!imported && ids.Any(id => !IsPlayableWildCard(id)))
+        if (complete && allIds.Any(id => !IsPlayableWildCard(id)))
             throw new InvalidOperationException("Card is not playable in this build yet.");
         var allowed = allIds.Distinct(StringComparer.Ordinal).ToArray();
         var deck = CreateCustom(name, hero, ids, PlayerHeroes, allowed, complete, classic: false, wild: true, allowCrossClass: imported);

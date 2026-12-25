@@ -3,6 +3,8 @@ using System.Reflection.Metadata;
 using System.Xml.Serialization;
 using PegasusShared;
 
+WildCollectionChecks.Run();
+if (args.Contains("--wild-collection")) return;
 int checks = 0;
 void Check(bool ok, string label) { if (!ok) throw new Exception("FAIL " + label); checks++; Console.WriteLine("PASS " + label); }
 void Reject(Action action, string label)

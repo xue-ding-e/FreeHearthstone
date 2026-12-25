@@ -28,7 +28,7 @@ public sealed partial class LocalProfile
     public LocalCustomDeck CreateDraftFromCode(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, bool classic = false) =>
         CreateDraftFromCode(name, hero, ids, sideboards, classic ? ClassicFormat : StandardFormat);
 
-    public LocalCustomDeck CreateDraftFromCode(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, string format, bool imported = false)
+    public LocalCustomDeck CreateDraftFromCode(string name, string hero, IEnumerable<string> ids, IEnumerable<LocalSideboard> sideboards, string format, bool imported = false, string portraitId = null)
     {
         if (format != ClassicFormat && format != StandardFormat && format != WildFormat) throw new ArgumentException("Unknown deck format.");
         var boards = (sideboards ?? Enumerable.Empty<LocalSideboard>()).Select(Copy).ToList();
@@ -46,8 +46,10 @@ public sealed partial class LocalProfile
         var created = new LocalCustomDeck { Id = id, SortOrder = id, Name = draft.Name, Hero = draft.Hero, Format = format,
             CardEntries = draft.CardIds.Select(card => new LocalDeckCard { Id = card }).ToList(), Sideboards = boards };
         LocalCrafting.AssignOwnedPremiums(created, DeckOwnedCount(next, profileOptions.AllCosmetics), true, profileOptions.PreferGoldenDecks); // best owned versions; no grants
+        if (portraitId != null && OwnsHeroSkin(portraitId) && LocalShop.Default.IsHeroSkinForClass(hero, portraitId))
+            created.HeroSkin = portraitId;
         next.CustomDecks.Add(created);
-        created.IncompleteImport = losslessWild && LocalDecks.WildNeedsImportedSupport(draft.CardIds, boards);
+        created.IncompleteImport = format == WildFormat && LocalDecks.WildNeedsImportedSupport(draft.CardIds, boards);
         Commit(next);
         return GetDraft(id);
     }

@@ -48,14 +48,14 @@ internal static class DeckCodeChecks
         var plain = Plan(Mage, Main(neutral.Take(15).Select(id => (id, 2)).ToArray()));
         Check(plain.Cards.Count == 30 && plain.Dropped == 0 && plain.Name == "Imported" && plain.Hero == Mage
             && NativeDeckCodeImport.StatusMessage(plain, 0) == null, "a plain code imports whole and says nothing");
-        Check(NativeDeckCodeImport.StatusMessage(plain, 3) == "Deck imported. 3 cards are not in your collection yet."
-            && NativeDeckCodeImport.StatusMessage(plain, 1) == "Deck imported. 1 card is not in your collection yet.", "missing cards are told plainly");
+        Check(NativeDeckCodeImport.StatusMessage(plain, 3) == "套牌已导入，收藏中还缺 3 张牌。"
+            && NativeDeckCodeImport.StatusMessage(plain, 1) == "套牌已导入，收藏中还缺 1 张牌。", "missing cards are told plainly");
 
         // Unusable cards are dropped and counted, the rest imported (owner ruling 1).
         var withUnknown = Plan(Mage, Main((neutral[0], 2), (null, 1), ("NOT_A_CARD", 2), (notInPool, 2), (neutral[1], 2)));
         Check(withUnknown.Cards.SequenceEqual(new[] { neutral[0], neutral[0], neutral[1], neutral[1] }) && withUnknown.Unusable == 5 && withUnknown.WrongClass == 0,
             "unknown ids, untranslatable ids and cards outside the pool are dropped and counted");
-        Check(NativeDeckCodeImport.StatusMessage(withUnknown, 0) == "Deck imported. Left out: 5 cards that cannot be used here.", "dropped cards are told once, with the count");
+        Check(NativeDeckCodeImport.StatusMessage(withUnknown, 0) == "未导入 5 张无法识别或不可用的牌。", "dropped cards are told once, with the count");
 
         // Wrong class.
         var wrong = Plan(Mage, Main((neutral[0], 2), (warriorOnly, 2), (mageOnly, 2)));
@@ -103,7 +103,7 @@ internal static class DeckCodeChecks
         Check(ownerless.Sideboards.Count == 0 && ownerless.SideboardCardsDropped == 1, "a sideboard whose owner is not in the deck is dropped");
         var badCard = Plan(Paladin, Main((beatrix, 1), (neutral[0], 2)), new[] { (beatrix, neutral[1], 1) });
         Check(badCard.Sideboards.Count == 0 && badCard.SideboardCardsDropped == 1, "an ineligible sideboard card drops its board");
-        Check(NativeDeckCodeImport.StatusMessage(badCard, 0).Contains("1 card from a sideboard"), "a dropped sideboard is told");
+        Check(NativeDeckCodeImport.StatusMessage(badCard, 0).Contains("1 张副牌"), "a dropped sideboard is told");
         var inMain = Plan(Paladin, Main((beatrix, 1), (pick, 1), (neutral[0], 2)), new[] { (beatrix, pick, 1) });
         Check(inMain.Sideboards.Count == 0 && inMain.SideboardCardsDropped == 1 && inMain.Cards.Contains(pick), "a Beatrix pick that is also in the main deck drops the board, the main card stays");
         string beast1 = Eligible(underbelly), beast2 = Eligible(underbelly, beast1), beast3 = Eligible(underbelly, beast1, beast2);

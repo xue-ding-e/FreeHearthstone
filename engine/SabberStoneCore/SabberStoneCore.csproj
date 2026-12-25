@@ -51,6 +51,8 @@
     <Error Condition="'$(ArenaCardPool)' != '' and '$(ArenaCardPool)' != 'black-empire' and '$(ArenaCardPool)' != 'violet-hold'" Text="Unknown constructed pool selection." />
   </Target>
   <ItemGroup>
+    <EmbeddedResource Include="resources\Data\VerifiedReprints.tsv" LogicalName="SabberStoneCore.Resources.VerifiedReprints.tsv" />
+    <EmbeddedResource Include="resources\Data\ConstructedIds.tsv" LogicalName="SabberStoneCore.Resources.ConstructedIds.tsv" />
     <EmbeddedResource Include="resources\Data\OfflinePoolCatalog.xml" LogicalName="SabberStoneCore.Resources.OfflinePoolCatalog.xml" />
     <EmbeddedResource Include="resources\Data\LegacyGenerationV1.xml" LogicalName="SabberStoneCore.Resources.LegacyGenerationV1.xml" />
     <EmbeddedResource Include="..\..\data\packs\wild-eligibility-v1.json" LogicalName="SabberStoneCore.Resources.WildEligibilityV1.json" />
@@ -156,7 +158,7 @@
         {
             string relative = file.Substring(root.Length + 1).Replace('\\', '/');
             string[] parts = relative.Split('/');
-            if (!extensions.Contains(Path.GetExtension(file)) || skippedNames.Contains(parts[parts.Length - 1])) continue;
+            if ((!extensions.Contains(Path.GetExtension(file)) && relative != "resources/Data/ConstructedIds.tsv" && relative != "resources/Data/VerifiedReprints.tsv") || skippedNames.Contains(parts[parts.Length - 1])) continue;
             if (Array.IndexOf(parts, "bin") >= 0 || Array.IndexOf(parts, "obj") >= 0) continue;
             found.Add(new KeyValuePair<string, string>(relative, file));
         }

@@ -368,8 +368,10 @@ internal static class ProfileCatalogChecks
                 "all-cosmetics did not expose every supported pet family and form");
             selectedPet = LocalShop.SupportedCheatPetForms.Last(); profile.SelectPet(selectedPet);
             Check(LocalShop.Default.Products.Where(product => product.verify && product.Kind == "HeroSkin")
-                    .All(product => !profile.OwnsHeroSkin(product.HeroSkin))
-                && !profile.OwnsHubTheme("BLACKEMPIRE"), "unverified cosmetics leaked into entitlement");
+                    .All(product => profile.OwnsHeroSkin(product.HeroSkin))
+                && !profile.OwnsHeroSkin("HERO_03_future")
+                && profile.OwnsHubTheme("BLACKEMPIRE") == (LocalCardCatalog.ActiveMetaNewestSet=="BE"),
+                "sandbox uses the complete current catalog, without granting unknown cosmetics");
             Check(profile.OwnedCards.Where(row => row.Premium > 0 && !profile.Welcome.Cards.Any(grant =>
                     grant.CardId == row.Id && grant.Premium == row.Premium && grant.Count > 0))
                 .All(row => profile.SeenCopies(row.Id, row.Premium) == int.MaxValue)

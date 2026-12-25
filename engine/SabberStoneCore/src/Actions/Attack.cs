@@ -120,7 +120,9 @@ namespace SabberStoneCore.Actions
                 }
 				Trigger.ValidateTriggers(g, source, SequenceType.Target);
 				g.Resolution.CaptureValidation(SequenceType.Target);
-				if (!AttackPhase.Invoke(c, source, g.CurrentEventData.ForgetfulRedirected ? (ICharacter)g.CurrentEventData.EventTarget : target,
+				// Capture before durability and death processing remove the final charge.
+                int weaponDraws = WeaponAttachmentRules.Draws((source as Hero)?.Weapon);
+                if (!AttackPhase.Invoke(c, source, g.CurrentEventData.ForgetfulRedirected ? (ICharacter)g.CurrentEventData.EventTarget : target,
                     skipDeathPhase, skipPrePhase && historyAttack.IsForced))
 				{
 					historyAttack.SetTarget((ICharacter)g.CurrentEventData.EventTarget);
@@ -143,6 +145,7 @@ namespace SabberStoneCore.Actions
 					g.TaskQueue.StartEvent();
 					source.OnAfterAttackTrigger();
 					g.TriggerManager.OnAfterAttackTrigger(source);
+                    for(int i=0;i<weaponDraws && g.State!=State.COMPLETE;i++) Generic.Draw(c);
 					g.ProcessTasks();
 					g.TaskQueue.EndEvent();
 				}

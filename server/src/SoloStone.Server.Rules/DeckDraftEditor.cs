@@ -28,7 +28,7 @@ public sealed class DeckDraftEditor : IDisposable
 
     public IEnumerable<Card> Pool(string? owner = null) => RulesetCatalog.CardPool(Mode, Deck.HeroId, rules, owner);
 
-    public static PlayerSeatSetup Player(PresetDto deck) => new("editor", "editor", deck.HeroId, deck.Cards, deck.Sideboards);
+    public static PlayerSeatSetup Player(PresetDto deck) => new("editor", "editor", deck.HeroId, deck.Cards, deck.Sideboards) { PortraitId = deck.PortraitId };
 
     private void Commit(PresetDto candidate)
     {

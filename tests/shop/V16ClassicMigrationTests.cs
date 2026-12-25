@@ -103,14 +103,14 @@ internal static class V16ClassicMigrationTests
         Write(path, later);
         using (var reopened = new LocalProfile(path)) check(reopened.Collection.TryGetValue("CORE_EX1_559", out int legend) && legend == 1,
             "a later-owned Classic card grants its reprint on load");
-        // A deck format this build does not know (a later Wild mode) loads, and its deck cannot be played here.
+        // A migrated but incomplete Wild draft is visible and explains which format needs attention.
         var unknown = Read(path);
         unknown.CustomDecks.Single(deck => deck.Id == Reprinted).Format = "Wild";
         Write(path, unknown);
         using (var reopened = new LocalProfile(path))
             check(!reopened.IsDeckComplete(Reprinted) && reopened.WildCards(Reprinted).Count == 0
-                && reopened.NotPlayableReason(Reprinted).Contains("Wild deck") && reopened.NotPlayableReason(Mixed).Contains("CS2_182"),
-                "an unknown deck format loads, is not playable and says why; a Wild-card deck names its cards");
+                && reopened.NotPlayableReason(Reprinted).Contains("狂野套牌") && reopened.NotPlayableReason(Mixed).Contains("CS2_182"),
+                "an incomplete Wild draft loads and says why; a Standard deck names its Wild cards");
         // V14 saves take the same upgrade, with a byte-exact .v14.bak.
         string v14 = V15Fixture(root, "v14-classic", out byte[] v14original, 14);
         using (var profile = new LocalProfile(v14)) check(profile.WildCards(Mixed).SequenceEqual(new[] { "CS2_182" }), "V14 save with Classic decks migrates");

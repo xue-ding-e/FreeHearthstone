@@ -1,6 +1,6 @@
 # 给玩家本机 AI 的 FreeHearthstone 操作说明
 
-当前客户端 0.9.0-preview.13，工具协议版本 1。请以本机 `system_info`、MCP `tools/list` 和实际回执为准。玩家希望自己游玩时，协助查卡、设置和定位故障即可。不要擅自选择对手、打牌、认输、停服、删除存档或将个人信息外发。
+当前客户端 0.9.0-preview.14，工具协议版本 1。请以本机 `system_info`、MCP `tools/list` 和实际回执为准。玩家希望自己游玩时，协助查卡、设置和定位故障即可。不要擅自选择对手、打牌、认输、停服、删除存档或将个人信息外发。
 
 ## 1. 确定你拿到的文件
 
@@ -20,7 +20,7 @@
 .\fh.exe call puzzle_list
 ```
 
-预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.13` 格式，常规界面会去掉前缀。应有 20 个工具、8 道内置题目，当前构建的索引包含 17,453 行定义。定义总数包括英雄、效果和非构筑卡。不能由此声称全部卡都可用。
+预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.14` 格式，常规界面会去掉前缀。应有 21 个工具、8 道内置题目，当前构建的索引包含 18,841 行定义和编号关系。定义总数包括英雄、效果和非构筑卡。不能由此声称全部卡都可用。
 
 ### 传参不受 PowerShell 引号规则影响的方式
 
@@ -85,6 +85,7 @@ MCP 读 `result.structuredContent` 或同内容的 `result.content[0].text`。�
 | --- | --- | --- |
 | `system_info` | 空 | 返回实际版本、引擎标识和工具名 |
 | `card_search` | `query`，可选 `limit` | 按 ID、DBF 或官方名称查询，最多 50 条 |
+| `deck_diagnose` | `mode, code` | 在本机只读列出全部主副牌及逐项未准入原因，保留原编号 |
 | `deck_check` | `mode, code` | 本地校验完整牌组，不写回游戏 |
 | `puzzle_list` | 空 | 读取内置题库 |
 | `puzzle_template` | `key` | 返回可修改的 JSON，包含题目的隐藏区 |
@@ -109,10 +110,10 @@ MCP 读 `result.structuredContent` 或同内容的 `result.content[0].text`。�
 ## 5. 先判断缺卡原因
 
 1. 先用 `card_search` 查精确名称或游戏 ID。简体名称以本构建的官方本地化文本为准。不同版本、重印、效果和衍生物可能同名，必须保留 DBF 和 ID。找不到时索要原代码或截图，不猜一个近似中文名。
-2. `implemented=false` 表示缺少规则。出现 `wild=false` 或 `standard=false` 还可能是模式限制。请保留完整原码、职业、模式、最小重现和工具返回的 ID。不要为凑够卡数擅自换卡。
-3. 先用 `deck_check` 验证模式和整副牌。`standard_casual`、`standard_ranked`、`wild_ranked` 分开测试。返回合法不等于玩家当前拥有。提及「日蚀」时必须核对 `DMF_058` 和 `61450`。它是狂野构筑卡。
+2. 先识别 `hero_portrait`。英雄身份只参与显示与职业识别，`canonical_id` 给出基础英雄。只对普通可收藏卡检查 `wild_collection`、`implemented`、`wild`。等效历史编号 `equivalent_printing` 不独立发卡。遇到 `different_printing` 不许自动转换。普通卡 `implemented=false` 表示缺少规则。出现 `wild=false` 或 `standard=false` 还可能是模式限制。请保留完整原码、职业、模式、最小重现和工具返回的 ID。不要为凑够卡数擅自换卡。
+3. 先用 `deck_diagnose` 查看具体原因，再用 `deck_check` 验证模式和整副牌。`standard_casual`、`standard_ranked`、`wild_ranked` 分开测试。返回合法不等于玩家当前拥有。提及「日蚀」时必须核对 `DMF_058` 和 `61450`。它是狂野构筑卡。
 4. 如果是想给某道题加牌，优先使用 `puzzle_add_card`。它只改传入的题目副本，不影响任何存档。
-5. 确认玩家要求补个人收藏时，请玩家选择「离线」，从新版启动器进入独立副本并停在游戏主页。确认玩家当前使用的是想改的那个存档。先查 `launcher_status` 中 `mode=offline`、`game=true`。仅普通、可制作、已支持的卡适用。请求目标数量 1 或 2，传说牌最大为 1。游戏内需要本人看到卡名和目标数量后点击「备份并补齐」。
+5. 确认玩家要求补个人收藏时，请玩家选择「离线」，从新版启动器进入独立副本并停在游戏主页。确认玩家当前使用的是想改的那个存档。先查 `launcher_status` 中 `mode=offline`、`game=true`。仅本机普通可制作的收藏卡适用。补卡与允许参战分开。请求目标数量 1 或 2，传说牌最大为 1。游戏内需要本人看到卡名和目标数量后点击「备份并补齐」。
 6. `collection_request` 返回 `waiting_for_player` 只表示请求已交给本机插件。两分钟内可查询 `collection_result`。`granted` 表示已写入，`already_owned` 表示无需补，`declined`、`not_eligible`、`missing_definition`、`refused`、`expired` 分别为拒绝、规则限制、客户端无定义、无法安全写入和超时。存档重载后确认。不要改 XML 或用不明 DLL 代替这个流程。
 
 ```powershell
@@ -125,6 +126,23 @@ if ($check.mode -eq 'offline' -and $check.game -and !$check.busy) {
     Invoke-FreeHearthstoneTool collection_result @{ request = $ticket.request }
 }
 ```
+
+### 整副套牌诊断
+
+以下命令在本机解压目录执行，先定义上面的 `Invoke-FreeHearthstoneTool`。仅在玩家主动要求且当前剪贴板是其指定套牌时读取。请勿要求把私人牌组、玩家码或邀请码粘贴进公共对话。
+
+```powershell
+$inputCode = Get-Clipboard -Raw
+$diagnosis = Invoke-FreeHearthstoneTool deck_diagnose @{ mode = 'wild_ranked'; code = $inputCode }
+$diagnosis | Select-Object hero_dbf, hero_id, portrait_id, count, sideboards, playable, error, blocked_copies
+$diagnosis.cards | Where-Object problem | Select-Object dbf, id, name, copies, owner_dbf, rules_id, problem
+```
+
+- `playable` 只表示该模式的规则引擎认可牌表。它不替代房间禁选、资源加载或玩家实际拥有状态。
+- `blocked_copies` 统计有逐项错误的张数。若为零但仍不可玩，继续查 `error` 中的职业、张数、符文、重复上限和副牌归属。
+- `effect_pending` 说明没有完整效果。 `sideboard_pending` 说明该组件机制尚未实现。两者都不能靠补卡或客户端改写解决。
+- `unknown_deck_code_card` 或 `different_printing` 时保留原码，报告原始 DBF。不要按名称猜一个可用编号。 `owner_dbf` 不为空时该行属于副牌。
+- `hero_dbf=121643` 对应 `HERO_03bg`，按 `HERO_03` 进行职业校验。已知头像无需账户权益。旧版只有错误时请先确认双方和主机使用同一版本。
 
 ## 6. 一次可验证的离线练习
 

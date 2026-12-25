@@ -11,14 +11,24 @@ public sealed record IdentifyPlayerDto(string Name, string PublicKey, string Sig
 public sealed record RosterQueryDto(string? Id = null);
 public sealed record RosterDto(PlayerCardDto Self, IReadOnlyList<PlayerCardDto> Players);
 public sealed record ChallengeDto(string Target, string Mode, string RulesetId, string HeroId,
-    IReadOnlyList<string> Cards, IReadOnlyDictionary<string, string[]>? Sideboards = null, RoomRulesDto? Rules = null);
+    IReadOnlyList<string> Cards, IReadOnlyDictionary<string, string[]>? Sideboards = null, RoomRulesDto? Rules = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record ChallengeNoticeDto(string Id, PlayerCardDto From, PlayerCardDto To, string Mode,
     string RulesetId, RoomRulesDto Rules, DateTimeOffset Expires,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Assigned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SelfReady = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OtherReady = false);
 public sealed record ChallengeAnswerDto(string Id, bool Accept, string? HeroId = null, IReadOnlyList<string>? Cards = null,
-    IReadOnlyDictionary<string, string[]>? Sideboards = null);
+    IReadOnlyDictionary<string, string[]>? Sideboards = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record ChallengeEndDto(string Id, string Reason);
 
 // Portable P-256 identity. A new random challenge belongs only to its connection. Never transmit a private key.

@@ -1682,6 +1682,7 @@ namespace SabberStoneCore.Model
 					Actions.CorpseRules.RecordDeath(minion);
 					// Death event created
 					Facts.Died(minion, deathCosts[minion.Id]);
+                    Actions.HandProgressRules.FriendlyMinionDied(minion.Controller);
 					TriggerManager.OnDeathTrigger(minion);
 					bool reborn = minion[GameTag.REBORN] == 1 && minion[GameTag.HAS_BEEN_REBORN] == 0;
 

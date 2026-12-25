@@ -72,7 +72,7 @@ internal static class LocalClassRewards
     }
     internal static IEnumerable<ClassReward> ActiveRewards => Rewards.Where(row => row.Meta == ActiveMeta);
     private static readonly Lazy<HashSet<string>> Available = new Lazy<HashSet<string>>(() =>
-        new HashSet<string>(Cards.All.Where(card => card.Implemented && card.Collectible && LocalCardCatalog.InActiveMeta(card))
+        new HashSet<string>(Cards.All.Where(card => card.Collectible && (card.Implemented && LocalCardCatalog.InActiveMeta(card) || LocalDecks.IsAdmittedWildCard(card.Id)))
             .Select(card => card.Id).Concat(LocalDecks.ClassicCards.Value.Select(c => c.Id)).Concat(Portraits.Select(row => row.Hero).Where(id => Cards.FromId(id) != null)), StringComparer.Ordinal));
     internal static bool IsAvailable(string id) => id != null && Available.Value.Contains(id);
 
