@@ -679,7 +679,8 @@ fn tools(s: &State, w: f32, h: f32) -> El {
                 .gap(10.)
                 .child(key("导出排障包", "support", true, |_| send("support")))
                 .child(key("复制诊断", "copy", false, |_| send("diagnostic")))
-                .child(key("日志目录", "logs", false, |_| send("logs"))),
+                .child(key("日志目录", "logs", false, |_| send("logs")))
+                .child(key("本地配置与备份", "local-data", false, crate::backup::open)),
         );
     checks = checks.child(result);
     let mut side = panel()
@@ -864,10 +865,11 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
         .fill(c(0x170a04).alpha(0.78))
         .center()
         .hit();
+    let backup = s.modal == Modal::Backup;
     let mut body = col()
-        .w(496.)
-        .padding(28.)
-        .gap(18.)
+        .w(if backup { 660. } else { 496. })
+        .padding(if backup { 22. } else { 28. })
+        .gap(if backup { 10. } else { 18. })
         .fill(c(0x382014))
         .border(1., c(0xb58447))
         .radius(7.)
@@ -875,6 +877,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
     let title = match s.modal {
         Modal::PuzzleEdit => "编辑谜题副本",
         Modal::Automation => "开启本机 AI 接口",
+        Modal::Backup => "本地配置与备份",
         Modal::Release => "版本与更新",
         Modal::Connection => "连接方式",
         Modal::Update => "更新游戏组件",
@@ -904,6 +907,9 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
             active(el().size(30., 30.).center().key("dismiss"))
                 .child(glyph("close", MUTED))
                 .on_press(|s: &mut State| {
+                    if s.modal == Modal::Backup {
+                        s.backup.close();
+                    }
                     s.modal = Modal::None;
                     s.ticket.clear_and_hide();
                 }),
@@ -916,6 +922,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
             .child(paragraph("游戏启动和离线补卡需要本人确认。接口不能代打、登录、邀请、认输或读取对手手牌。可随时在工具页关闭。",14.,MUTED))
             .child(bar().gap(14.).child(fill()).child(key("取消","ai-cancel",false,|s|s.modal=Modal::None))
                 .child(key("开启接口","ai-allow",true,|s|{send("automation\t1");s.modal=Modal::None;}))),
+        Modal::Backup => body=crate::backup::modal(body,s),
         Modal::Release => body=crate::settings::release(body,s),
         Modal::Connection => body=crate::settings::connection(body,s),
         Modal::Login => {

@@ -12,7 +12,7 @@ namespace SoloStone.ClientSetup;
 
 internal sealed partial class BoardSetupForm
 {
-    private readonly ConnectionProfiles profiles = ConnectionProfiles.Load(AppDomain.CurrentDomain.BaseDirectory,ConnectionProfiles.Home);
+    private ConnectionProfiles profiles = ConnectionProfiles.Load(AppDomain.CurrentDomain.BaseDirectory,ConnectionProfiles.Home);
     private readonly CancellationTokenSource windowLifetime = new();
     private CancellationTokenSource? download;
     private SignedUpdates? offer;

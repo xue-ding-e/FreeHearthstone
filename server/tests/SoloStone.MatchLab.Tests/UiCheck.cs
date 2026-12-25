@@ -114,6 +114,7 @@ internal static class UiCheck
         ApplicationConfiguration.Initialize();
         Application.SetDefaultFont(new Font("Microsoft YaHei UI", 10f));
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        if (args is ["--host-rules"]) return HostRulesChecks.Run();
         bool realWindow = args is ["--linked-window"];
         if (realWindow) SeatForm.RequirePrivateGame();
         var root = Directory.CreateTempSubdirectory("solo-ui-");

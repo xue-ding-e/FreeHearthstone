@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(all(windows, not(feature = "qa")), windows_subsystem = "windows")]
 mod art;
+mod backup;
 mod library;
 mod model;
 #[cfg(feature = "qa")]
@@ -18,6 +19,9 @@ fn key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
     if event.key == Key::Escape {
         if s.modal == Modal::Update {
             model::send("confirm\tno");
+        }
+        if s.modal == Modal::Backup {
+            s.backup.close();
         }
         if s.modal == Modal::Login {
             s.ticket.clear_and_hide();

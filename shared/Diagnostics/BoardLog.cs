@@ -42,7 +42,8 @@ internal enum BoardEvent
     CopyWorkerStage, CopyPercent, CopyIntegrityFailed, CopyWorkerError, LoaderUpdateAvailable, LoaderUpdated,
     MonoCompatVerified, PreviousLocalFix, CopyWorkerHResult, ResultPublished, ResultAcknowledged,
     ArenaOpened, ArenaClosed, StatisticsReceived, StatisticsFailed, GameWatchStarted, GameWatchExited,
-    RunningOwnership, ReattachedGame, LibraryRead, LibraryStored, LibraryRejected, ProfileDecksRead, LibraryExported
+    RunningOwnership, ReattachedGame, LibraryRead, LibraryStored, LibraryRejected, ProfileDecksRead, LibraryExported,
+    LocalDataExported, LocalDataImported, LocalDataRejected
 }
 
 internal sealed class BoardLog

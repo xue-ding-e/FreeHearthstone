@@ -267,3 +267,152 @@ fn local_library_is_account_scoped_and_does_not_echo_raw_codes() {
     press(&mut r, "book-local");
     assert_eq!(r.state.modal, Modal::ReadProfiles);
 }
+
+#[test]
+fn local_backup_selection_and_archive_preview_are_explicit() {
+    for (w, h) in [(1060., 684.), (1360., 838.)] {
+        let mut r = rt(false, w, h);
+        press(&mut r, "nav-工具");
+        press(&mut r, "local-data");
+        assert_eq!(r.state.modal, Modal::Backup);
+        assert!(r.state.backup.busy);
+        r.update(|s, tx| {
+            for (key, files, bytes) in [
+                ("platform", "1", "243"),
+                ("saves", "18", "2412544"),
+                ("decks", "6", "13208"),
+                ("host-rules", "1", "162"),
+                ("match-notes", "4", "512"),
+                ("match-decks", "2", "1840"),
+                ("receipts", "3", "4096"),
+            ] {
+                s.event(&format!("backup-item\t{key}\t{files}\t{bytes}"), tx);
+            }
+            s.event("backup-scan-done\t35", tx);
+        });
+        frame(&mut r);
+        assert!(!r.state.backup.busy);
+        assert_eq!(
+            r.state
+                .backup
+                .items
+                .iter()
+                .filter(|item| item.selected)
+                .count(),
+            7
+        );
+        assert!(r.find("backup-export").is_some() && r.find("backup-import-open").is_some());
+        press(&mut r, "backup-row-platform");
+        assert!(!r.state.backup.items[0].selected);
+        press(&mut r, "backup-export");
+        assert!(r.state.backup.busy);
+        r.update(|s, tx| {
+            s.event(
+                "backup-result\tok\t已导出 6 项（2.4 MiB）：FreeHearthstone-Backup-测试.fhb。",
+                tx,
+            )
+        });
+        frame(&mut r);
+        assert!(
+            !r.state.backup.busy
+                && r.state.backup.message.contains("已导出")
+                && !r.state.backup.error
+        );
+        press(&mut r, "backup-import-open");
+        assert!(r.state.backup.busy);
+        r.update(|s, tx| {
+            s.event(
+                "backup-preview-begin\tFreeHearthstone-Backup-20261225-213000.fhb\t2026-12-25 21:30\t3\t2426157",
+                tx,
+            );
+            s.event("backup-archive-item\tplatform\t1\t243", tx);
+            s.event("backup-archive-item\tdecks\t6\t13208", tx);
+            s.event("backup-archive-item\thost-rules\t1\t162", tx);
+            s.event("backup-preview-done", tx);
+        });
+        frame(&mut r);
+        assert!(r.state.backup.preview && !r.state.backup.busy);
+        assert_eq!(r.state.backup.archive_items.len(), 3);
+        assert!(r.state
+            .backup
+            .items
+            .iter()
+            .all(|item| item.selected == (item.key != "platform")));
+        assert!(r.state.backup.archive_items.iter().all(|item| item.selected));
+        press(&mut r, "backup-row-host-rules");
+        assert!(r.state
+            .backup
+            .archive_items
+            .iter()
+            .any(|item| item.key == "host-rules" && !item.selected));
+        assert_eq!(r.state.backup.selected_csv(), "platform,decks");
+        assert!(r.find("backup-import-apply").is_some() && r.find("backup-export").is_none());
+        press(&mut r, "backup-import-apply");
+        assert!(r.state.backup.busy);
+        r.update(|s, tx| {
+            for (key, files, bytes) in [
+                ("platform", "1", "243"),
+                ("saves", "0", "0"),
+                ("decks", "6", "13208"),
+                ("host-rules", "1", "162"),
+                ("match-notes", "0", "0"),
+                ("match-decks", "0", "0"),
+                ("receipts", "0", "0"),
+            ] {
+                s.event(&format!("backup-item\t{key}\t{files}\t{bytes}"), tx);
+            }
+            s.event("backup-scan-done\t8", tx);
+            s.event(
+                "backup-result\tok\t已恢复 2 项，共 7 个文件。导入前的数据已自动备份到 Backups 目录。",
+                tx,
+            );
+        });
+        frame(&mut r);
+        assert!(!r.state.backup.preview && !r.state.backup.busy && !r.state.backup.error);
+        let platform = r.state.backup.items.iter().find(|item| item.key == "platform").unwrap();
+        let saves = r.state.backup.items.iter().find(|item| item.key == "saves").unwrap();
+        assert!(platform.available && platform.selected);
+        assert!(!saves.available && !saves.selected);
+        // A failed apply stays in the preview for retry or explicit cancellation.
+        press(&mut r, "backup-import-open");
+        r.update(|s, tx| {
+            s.event("backup-preview-begin\tbad.fhb\t2026-12-25 21:31\t1\t10", tx);
+            s.event("backup-archive-item\tplatform\t1\t10", tx);
+            s.event("backup-preview-done", tx);
+        });
+        frame(&mut r);
+        r.update(|s, tx| s.event("backup-result\terror\t校验失败，未执行导入。", tx));
+        frame(&mut r);
+        assert!(r.state.backup.preview && r.state.backup.error && r.find("backup-import-apply").is_some());
+        press(&mut r, "backup-import-cancel");
+        assert!(!r.state.backup.preview);
+        assert_eq!(r.state.backup.items.iter().filter(|item| item.selected).count(), 3);
+        press(&mut r, "dismiss");
+        assert_eq!(r.state.modal, Modal::None);
+    }
+}
+
+#[test]
+fn local_backup_is_read_only_while_a_game_is_running() {
+    let mut r = rt(true, 1060., 684.);
+    press(&mut r, "nav-工具");
+    press(&mut r, "local-data");
+    assert_eq!(r.state.modal, Modal::Backup);
+    r.update(|s, tx| {
+        s.event("backup-item\tplatform\t1\t243", tx);
+        s.event("backup-scan-done\t1", tx);
+    });
+    frame(&mut r);
+    assert!(r.state.backup.items[0].available && r.state.backup.items[0].selected);
+    assert!(r.find("backup-export").is_some() && r.find("backup-import-open").is_some());
+    press(&mut r, "backup-export");
+    assert!(!r.state.backup.busy);
+    assert!(r.state.backup.error && r.state.backup.message.contains("退出游戏"));
+    frame(&mut r);
+    assert!(r.find("backup-import-open").is_some());
+    press(&mut r, "backup-import-open");
+    assert!(!r.state.backup.busy);
+    assert!(r.state.backup.error && r.state.backup.message.contains("退出游戏"));
+    press(&mut r, "dismiss");
+    assert_eq!(r.state.modal, Modal::None);
+}

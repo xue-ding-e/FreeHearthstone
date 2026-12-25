@@ -75,6 +75,7 @@ internal sealed partial class SeatForm : Form
     private readonly Button leave = Button("返回大厅");
     private readonly Button retry = Button("重连");
     private readonly RoomEditor editor = new();
+    private readonly HostRulesStore hostRules = new();
     private readonly GameTable board = new();
     private readonly ProofInspector proofs;
     private readonly TextBox preview = new() { ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
@@ -293,6 +294,7 @@ internal sealed partial class SeatForm : Form
         copyDeck.Click += (_, _) => ExchangeDeck(paste: false);
         edit.Click += (_, _) => Workshop((deck.SelectedItem as DeckItem)?.Deck);
         editor.DraftChanged += (_, _) => { if (!joining) RefreshButtons(); };
+        editor.Changed += (_, _) => SaveHostRules();
         enter.Click += async (_, _) => await EnterRoom();
         leave.Click += (_, _) => ReturnToLobby();
         retry.Click += (_, _) =>
@@ -484,6 +486,25 @@ internal sealed partial class SeatForm : Form
             await Submit(CreateMatch, new CreateMatchRequestDto(current.Id, playerId, nickname.Text.Trim(),
                 item.HeroId, item.Cards, current.Ruleset, editor.Read(), item.Sideboards,
                 listed.Checked ? string.IsNullOrWhiteSpace(roomTitle.Text) ? nickname.Text.Trim() + " 的房间" : roomTitle.Text.Trim() : null, practice.Checked) { PortraitId = item.PortraitId });
+    }
+
+    // Only this machine's host seat owns the local rules file. Offline practice has no rules
+    // tab, a joining seat never writes host rules, and a server/invited gateway follows the
+    // platform. A direct peer host remains the local host even when Arena drives the seat
+    // through its private wire: the fallback window and an imported host-rules file must still
+    // work there. The gateway's Direct flag distinguishes that from a server-owned gateway.
+    private bool HostRulesActive => HostRules.IsLocalHostSeat(joining, offline, gateway != null, gateway?.Direct == true);
+
+    // Persists the current editor values for the local host only. Invalid or over-limit rules
+    // (for example an unknown card id being typed) are not written: the previous valid file
+    // stays in place and the editor keeps the change as unsaved, so a later SetChoices cannot
+    // replace it with older saved rules. Read() still sends exactly what the UI shows and the
+    // existing server validation decides, as before.
+    private void SaveHostRules()
+    {
+        if (!HostRulesActive) return;
+        if (!HostRules.TryCanonicalize(editor.Read(), dedupe: true, out var rules)) return;
+        if (hostRules.TrySave(rules)) editor.MarkSaved();
     }
 
     private void ReturnToLobby()

@@ -321,6 +321,11 @@ internal sealed partial class BoardSetupForm
             var args = line.Split('\t');
             if (args.Length == 0 || args.Any(s => s.Any(char.IsControl))) return;
             if(args[0]=="puzzle"){ await PuzzleCommand(args);return; }
+            if(args[0]=="backup" || args[0].StartsWith("backup-", StringComparison.Ordinal))
+            {
+                await BackupCommand(args);
+                return;
+            }
             if (args[0]=="automation" || args[0]=="connection" || args[0].StartsWith("release-", StringComparison.Ordinal))
             {
                 await DistributionCommand(args);

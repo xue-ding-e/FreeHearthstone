@@ -121,6 +121,14 @@ internal sealed class ConnectionProfiles
         settings.Notice=warning;
         return settings;
     }
+    // Staged imports validate the exact file before any current local data is replaced.
+    internal static ConnectionProfiles ValidateFile(string path)
+    {
+        var settings=Read<ConnectionProfiles>(path);
+        if(settings.Selected==null)throw new InvalidDataException();
+        settings.Selected.Validate();
+        return settings;
+    }
     private static T Read<T>(string path) where T:class
     {
         BundleInstall.RequireOrdinaryPath(Path.GetDirectoryName(path)!);

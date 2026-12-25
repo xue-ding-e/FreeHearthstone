@@ -22,6 +22,10 @@ internal sealed partial class SeatForm : Form
     private async Task Submit<T>(string kind, T body)
     {
         if (pending != null || !connected || client == null) return;
+        // Flush any pending host rule edit before the rules leave the form. A Changed callback
+        // for a CheckedListBox click is dispatched after ItemCheck, so this is the reliable point
+        // to persist exactly what Read() is about to send.
+        if (editor.Edited && (kind is CreateMatch or SendChallenge)) SaveHostRules();
         pending = client.NextId();
         notice.Text = "";
         RefreshButtons();
@@ -186,6 +190,12 @@ internal sealed partial class SeatForm : Form
                 loaded = result.Mode;
                 var limits = result.PlatformRules ?? connection.Hello.PlatformRules;
                 editor.SetChoices(result.Decks, limits);
+                // Restore saved local host additions only for the local host seat, only outside
+                // a challenge (an outgoing offer's effective rules and an incoming invitation
+                // belong to the current negotiation, not to this tab), and only when there are
+                // no unsaved edits to protect. This is purely local: it sends/invites nothing.
+                if (HostRulesActive && invitation == null && !editor.Edited)
+                    editor.ApplySaved(hostRules.Load(), result.Decks, limits);
                 policy.Text = Policy(result.Room?.Rules ?? limits);
                 platform.Text = Drafting ? "本房启用禁选，双方进房后再选择" : "普通房可自由组牌";
                 LoadLibrary(priorSelection);

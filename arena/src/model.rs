@@ -141,6 +141,7 @@ pub enum Modal {
     Update,
     Connection,
     Automation,
+    Backup,
     PuzzleEdit,
     Release,
     Login,
@@ -157,6 +158,7 @@ pub enum Modal {
 pub struct State {
     pub puzzles: crate::puzzles::Workshop,
     pub settings: crate::settings::Settings,
+    pub backup: crate::backup::Backup,
 
     pub book: crate::library::Book,
     pub page: Page,
@@ -204,6 +206,7 @@ impl Default for State {
             book: crate::library::Book::default(),
             puzzles: Default::default(),
             settings: Default::default(),
+            backup: Default::default(),
 
             page: Page::Home,
             back: vec![],
@@ -503,6 +506,10 @@ impl State {
         let field = |i: usize| p.get(i).copied().unwrap_or("");
         if !matches!(field(0), "notice" | "info") {
             tx.instant();
+        }
+        if field(0).starts_with("backup-") {
+            crate::backup::event(self, &p);
+            return;
         }
         match field(0) {
             "book-begin" | "book-row" | "book-end" | "book-detail" => self.book.ingest(&p),

@@ -34,7 +34,9 @@ static void Check(bool value, string problem)
 }
 
 DistributionTests.Run();
-if (args is ["--distribution"]) return;
+if (args is ["--backup"]) { BackupChecks.Run(); return; }
+if (args is ["--distribution"]) { BackupChecks.Run(); return; }
+BackupChecks.Run();
 
 using (var feed = new MemoryStream(Encoding.UTF8.GetBytes("""
     [{"tag_name":"platform-v0.9.0-preview.12","draft":false,"prerelease":true},

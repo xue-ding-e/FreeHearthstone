@@ -131,6 +131,51 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         sample(s);
         s.page = Page::Tools;
     }),
+    ("backup", |s| {
+        s.page = Page::Tools;
+        crate::backup::open(s);
+        for (key, files, bytes) in [
+            ("platform", 1u32, 243u64),
+            ("saves", 18, 2_412_544),
+            ("decks", 6, 13_208),
+            ("host-rules", 1, 162),
+            ("match-notes", 4, 512),
+            ("match-decks", 2, 1_840),
+            ("receipts", 3, 4_096),
+        ] {
+            let files = files.to_string();
+            let bytes = bytes.to_string();
+            crate::backup::event(s, &["backup-item", key, &files, &bytes]);
+        }
+        crate::backup::event(s, &["backup-scan-done", "35"]);
+    }),
+    ("backup-import", |s| {
+        s.page = Page::Tools;
+        crate::backup::open(s);
+        for (key, files, bytes) in [
+            ("platform", 1u64, 243u64),
+            ("saves", 18, 2_412_544),
+            ("decks", 6, 13_208),
+            ("host-rules", 1, 162),
+        ] {
+            let files = files.to_string();
+            let bytes = bytes.to_string();
+            crate::backup::event(s, &["backup-item", key, &files, &bytes]);
+        }
+        crate::backup::event(s, &["backup-scan-done", "26"]);
+        crate::backup::event(s, &["backup-preview-begin", "FreeHearthstone-Backup-20261225-213000.fhb", "2026-12-25 21:30", "4", "2426157"]);
+        for (key, files, bytes) in [
+            ("platform", 1u64, 243u64),
+            ("saves", 18, 2_412_544),
+            ("decks", 6, 13_208),
+            ("host-rules", 1, 162),
+        ] {
+            let files = files.to_string();
+            let bytes = bytes.to_string();
+            crate::backup::event(s, &["backup-archive-item", key, &files, &bytes]);
+        }
+        crate::backup::event(s, &["backup-preview-done"]);
+    }),
     ("login", |s| {
         s.pending_login = true;
         s.live = true;
