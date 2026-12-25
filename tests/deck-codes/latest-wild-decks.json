@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "description": "Latest Wild deck codes supplied by the owner on 2026-12-25; 17 entries, 16 unique codes, 13 distinct headings. Used by tools/deckcode_reference.py and the deck-code tests.",
+  "source": "owner-supplied chat message",
+  "decks": [
+    {
+      "id": "mech-paladin",
+      "key": "复制机械骑",
+      "heading": "复制机械骑",
+      "section": "本期推荐",
+      "code": "AAEBAZ8FBoeuA/mkBMekBp/hBr/5Bp3dBwyl9QKStQTUvQTa0wSEpQXZ0AW5/gXi8Qa6lgeX9wea/AfagggAAQTX/gKd3QfzswbHpAb2swbHpAbu3gbHpAYAAA=="
+    },
+    {
+      "id": "shadow-priest",
+      "key": "暗牧",
+      "heading": "暗牧",
+      "section": "本期推荐",
+      "code": "AAEBAa0GBNfOA6P3A7v3A4aDBQ2hBLq2A/TxA633A92kBYWOBsShBsSoBtXBBuTqBuH6B+T6B/yJCAAA"
+    },
+    {
+      "id": "miracle-rogue",
+      "key": "奇迹贼",
+      "heading": "奇迹贼",
+      "section": "本期推荐",
+      "code": "AAEBAaIHBvTdBO6eBqCzBsGXB6XYB4jZBwztAoK0AvW7AufdA/PdA72ABPefBLezBMGhBd/DBYzWBsP4BwAA"
+    },
+    {
+      "id": "boar-warlock",
+      "key": "猪术",
+      "heading": "猪术",
+      "section": "本期推荐",
+      "code": "AAEBAf0GBufLAuWwBPahBsayB9LgB4XrBwz8D43HAvjQArW5A9P5A7i4BdP6BYSeBvejBpWzBoSZB9a+BwAA"
+    },
+    {
+      "id": "pirate-warrior",
+      "key": "海盗战",
+      "heading": "海盗战",
+      "section": "本期推荐",
+      "code": "AAEBAQcGkbwC69YHstgHp+AHq+AH8OAHDPsPgrAC6bADpLYDlaoFtNEF/KgGrcUGpuAHqOAHqeAH++AHAAA="
+    },
+    {
+      "id": "hundred-armor-warrior",
+      "key": "百甲战",
+      "heading": "百甲战",
+      "section": "本期推荐",
+      "code": "AAEBAQcO2AL2zwKPzgPF9QPG9QPlsAT9xAWfngaHoAaRqAaq6gbDgwey2AeP9wcI+YwEjLcE784EjtQEi5QGjr8G6qcH/K8HAAED2AL9xAWj7wT9xAW2xAX9xAUAAA=="
+    },
+    {
+      "id": "miracle-druid",
+      "key": "奇迹德",
+      "heading": "奇迹德",
+      "section": "本期推荐",
+      "code": "AAEBAZICAv2NBqW7Bg7TA4/2AuC+A/DUA66fBLClBK7ABNXSBIHUBIDKBpD0BpX0BqqvB4LaBwAA"
+    },
+    {
+      "id": "quest-big-priest",
+      "key": "任务大哥牧",
+      "heading": "任务大哥牧",
+      "section": "本期推荐",
+      "code": "AAEBAa0GCIW4Ao/OA932A4f3A8/GBc/2BfTgB/OJCAvRwQLlzAK0zgKnywPi3gOitgSaoAbM1QbFlAeyxQeZ/AcAAA=="
+    },
+    {
+      "id": "libram-paladin",
+      "key": "圣契骑",
+      "heading": "圣契骑",
+      "section": "本期推荐",
+      "code": "AAEBAZ8FBvfQAp3sAszrA7jFBdaABtK5BgzYxwLZ/gL9uAPruQPTvQTi0wSZjgb1lQbt3waS4Aac6Aaf6AYAAA=="
+    },
+    {
+      "id": "shadow-priest-legend",
+      "key": "暗牧",
+      "heading": "暗牧",
+      "section": "传说高分段",
+      "code": "AAEBAa0GAtfOA7v3Aw6hBLq2A/TxA6P3A633A92kBYWOBsShBsSoBtXBBuTqBuH6B+T6B/yJCAAA"
+    },
+    {
+      "id": "token-demon-hunter-legend",
+      "key": "铺场瞎",
+      "heading": "铺场瞎",
+      "section": "传说高分段",
+      "code": "AAEBAea5Awz8owP39gOK9wOl4gTu7QTungbEuAb8wAaq6gaKqgeSqgeTqgcJqbwD8skDztID9fYDnJoGn/EG4/EGkr8Hk+gHAAA="
+    },
+    {
+      "id": "odyn-warrior-legend",
+      "key": "奥丁战",
+      "heading": "奥丁战",
+      "section": "传说高分段",
+      "code": "AAEBAQcIj84D5bAE/cQFpfYFquoGw4MHstgHj/cHC/mMBIy3BO/OBI7UBIuUBp+eBoegBpGoBo6/BuqnB/yvBwABA9gC/cQFjbUE/cQFo+8E/cQFAAA="
+    },
+    {
+      "id": "nzoth-rogue-legend",
+      "key": "恩佐斯贼",
+      "heading": "恩佐斯贼",
+      "section": "传说高分段",
+      "code": "AAEBAaIHDK+RA4/OA//uA6H0A72ABJGfBPTdBKGTBciUBpqzB4jZB4XrBwn1uwLT8wP3nwS3swT13QTL7QS/9wXBlweD1QcAAA=="
+    },
+    {
+      "id": "boar-warlock-legend",
+      "key": "猪术",
+      "heading": "猪术",
+      "section": "传说高分段",
+      "code": "AAEBAf0GCOfLAtftA+WwBPahBpWzBt+CB9LgB4XrBwv8D43HAvjQArW5A9P5A7i4BdP6BYSeBvejBoSZB9a+BwAA"
+    },
+    {
+      "id": "miracle-rogue-legend",
+      "key": "奇迹贼",
+      "heading": "奇迹贼",
+      "section": "传说高分段",
+      "code": "AAEBAaIHCPoO/+4DvYAE7p4GracGkIMHpdgHiNkHC+0CgrQC9bsC590D890D958Et7MEwaEF38MFjNYGw/gHAAA="
+    },
+    {
+      "id": "hundred-armor-warrior-legend",
+      "key": "百甲战",
+      "heading": "百甲战",
+      "section": "传说高分段",
+      "code": "AAEBAQcO2AL2zwKPzgPF9QPG9QPlsAT9xAWfngaHoAaRqAaq6gbDgwey2AeP9wcI+YwEjLcE784EjtQEi5QGjr8G6qcH/K8HAAED2AL9xAWj7wT9xAW2xAX9xAUAAA=="
+    },
+    {
+      "id": "40-dragon-druid-backup",
+      "key": "40龙德",
+      "heading": "40龙德",
+      "section": "备选",
+      "code": "AAEBAZICDPoO9fwCiYsEl+8E66MF/cQFn/MFmqAGg6EGx6QGoPQGqfUGDl/kCIyuA+i6A6+ABK7ABP3fBa3pBcj4BbuVBtqcBpegBomhBqqvBwABBtOeBv3EBfWzBsekBvezBsekBu7eBsekBsqrB/3EBcOLCP3EBQAA"
+    }
+  ]
+}

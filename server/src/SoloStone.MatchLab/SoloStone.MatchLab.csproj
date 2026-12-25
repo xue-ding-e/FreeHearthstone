@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="SoloStone.LocalPlay" />
+    <!-- Only the private, site-specific board build carries a public verification pin. -->
+    <AssemblyMetadata Include="BoardTestHost" Value="$(HOU_TESTER_HOST)" Condition="'$(HOU_TESTER_BOARD_KEY)' != ''" />
+    <AssemblyMetadata Include="BoardTestKey" Value="$(HOU_TESTER_BOARD_KEY)" Condition="'$(HOU_TESTER_BOARD_KEY)' != ''" />
+    <Compile Include="../../../shared/MatchLink/*.cs" LinkBase="MatchLink" />
+    <Compile Include="../../../shared/Diagnostics/BoardLog.cs" Link="BoardLog.cs" />
+    <Compile Include="../../../shared/Diagnostics/LinkedGame.cs" Link="LinkedGame.cs" />
+    <Compile Include="../../../shared/Diagnostics/BoardPaths.cs" Link="BoardPaths.cs" />
+    <ProjectReference Include="../SoloStone.Server.Rules/SoloStone.Server.Rules.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>../../../installer/assets/installer.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../SoloStone.MatchLab/SoloStone.MatchLab.csproj" />
+    <InternalsVisibleTo Include="FreeHearthstone.Peer.Tests" />
+    <AssemblyMetadata Include="Release" Value="$(SOLOSTONE_RELEASE_TAG)" Condition="'$(SOLOSTONE_RELEASE_TAG)' != ''" />
+    <ProjectReference Include="../SoloStone.Server.Host/SoloStone.Server.Host.csproj" />
+  </ItemGroup>
+  <!-- Only the fork's adapter and a library from NuGet. Never embed game assemblies. -->
+  <ItemGroup Condition="'$(FreeProjection)' != ''">
+    <EmbeddedResource Include="$(FreeProjection)/FreeHearthstone.PeerBoard.dll" LogicalName="FreeHearthstone.PeerBoard.dll" />
+    <EmbeddedResource Include="$(FreeProjection)/0Harmony.dll" LogicalName="FreeHearthstone.Harmony.dll" />
+    <EmbeddedResource Include="$(FreeProjection)/references.sha256" LogicalName="FreeHearthstone.References" />
+  </ItemGroup>
+</Project>

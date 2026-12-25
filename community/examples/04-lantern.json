@@ -1,0 +1,29 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "灯火未熄",
+  "seed": 944,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "survive",
+    "turns": 1,
+    "min_health": 4
+  },
+  "one": {
+    "hero": "HERO_09",
+    "mana": 2,
+    "health": 2,
+    "deck": [
+      "CS2_120",
+      "CS2_182"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "deck": [
+      "CS2_182",
+      "CS2_120"
+    ]
+  }
+}

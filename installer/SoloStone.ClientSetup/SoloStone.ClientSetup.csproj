@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>asInvoker.manifest</ApplicationManifest>
+    <ApplicationIcon>../assets/installer.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(SetupRole)' == 'play'">../assets/freehearthstone.ico</ApplicationIcon>
+    <AssemblyName>SoloStone-Player-Setup</AssemblyName>
+    <AssemblyName Condition="'$(SetupRole)' == 'sandbox'">SoloStone-Sandbox-Setup</AssemblyName>
+    <DefineConstants Condition="'$(SetupRole)' == 'sandbox' or '$(SetupRole)' == 'play'">$(DefineConstants);SANDBOX_SETUP</DefineConstants>
+    <AssemblyName Condition="'$(SetupRole)' == 'play'">SoloStone-Play</AssemblyName>
+    <Prefer32Bit Condition="'$(SetupRole)' == 'play'">false</Prefer32Bit>
+    <Product>FreeHearthstone</Product>
+    <AssemblyTitle>FreeHearthstone</AssemblyTitle>
+    <DefineConstants Condition="'$(SetupRole)' == 'play'">$(DefineConstants);QUICK_PLAY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../ToolPipe.cs" Link="ToolPipe.cs" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
+    <AssemblyMetadata Include="TestSite" Value="$(HOU_TESTER_HOST)" Condition="'$(SetupRole)' == 'play' and '$(HOU_TESTER_HOST)' != ''" />
+    <AssemblyMetadata Include="BoardTest" Value="1" Condition="'$(SetupRole)' == 'play' and '$(HOU_TESTER_HOST)' != '' and '$(HOU_TESTER_BOARD_KEY)' != ''" />
+    <AssemblyMetadata Include="ProgramTag" Value="$(SOLOSTONE_RELEASE_TAG)" Condition="'$(SOLOSTONE_RELEASE_TAG)' != ''" />
+    <AssemblyMetadata Include="FreeHearthstone" Value="1" Condition="'$(SetupRole)' == 'play' and '$(ArenaBundle)' != ''" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="Microsoft.CSharp" />
+    <EmbeddedResource Include="$(SetupBundle)" LogicalName="SoloStone.Client.zip" Condition="Exists('$(SetupBundle)')" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SetupRole)' == 'play'">
+    <EmbeddedResource Include="$(ArenaBundle)" LogicalName="SoloStone.Arena.exe" Condition="Exists('$(ArenaBundle)')" />
+    <EmbeddedResource Include="$(ArenaCardIndex)" LogicalName="SoloStone.CardIndex.tsv" Condition="Exists('$(ArenaCardIndex)')" />
+    <Compile Include="../../plugin/DeckCodeText.cs" Link="DeckCodeText.cs" />
+    <Reference Include="System.Xml.Linq" />
+    <Compile Include="../../shared/Diagnostics/BoardLog.cs" Link="BoardLog.cs" />
+    <Compile Include="../../shared/Diagnostics/LinkedGame.cs" Link="LinkedGame.cs" />
+    <Compile Include="../../shared/Diagnostics/BoardPaths.cs" Link="BoardPaths.cs" />
+    <Compile Include="../WindowsLoader.cs" Link="WindowsLoader.cs" />
+    <EmbeddedResource Include="$(PlayBundle)" LogicalName="SoloStone.Player.zip" />
+    <EmbeddedResource Include="$(PlayEndpoint)" LogicalName="SoloStone.Endpoint.txt" />
+    <EmbeddedResource Include="$(PracticeBundle)" LogicalName="SoloStone.Practice.zip" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SetupRole)' == 'sandbox' or '$(SetupRole)' == 'play'">
+    <Compile Include="../SoloStone.ClientArchive/ClientArchive.cs" Link="ClientArchive.cs" />
+    <EmbeddedResource Include="../tested-client.json" LogicalName="tested-client.json" />
+  </ItemGroup>
+  <Target Name="CheckInstallerInputs" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(SetupBundle)')" Text="Use installer/Build-ClientSetup.ps1 with a clean, packaged player or sandbox ZIP." />
+    <Error Condition="'$(SetupRole)' != 'player' and '$(SetupRole)' != 'sandbox' and '$(SetupRole)' != 'play'" Text="Expected SetupRole=player, sandbox or play." />
+  </Target>
+</Project>

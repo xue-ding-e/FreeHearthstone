@@ -1,0 +1,20 @@
+[package]
+name = "solostone-arena"
+version = "0.5.0"
+edition = "2024"
+publish = false
+
+[features]
+qa = ["rune/headless", "rune/test-support", "rune/devtools"]
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "5829e585e00e5fc57e385350ac45af458e11abe5", default-features = false, features = ["desktop-shell", "text-full", "embedded-fonts", "text-edit", "text-selection", "icons", "svg", "png", "cpu-boot", "retained-paint", "partial-damage", "accessibility", "json"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+debug = 0
+strip = "symbols"
+opt-level = 2
+codegen-units = 12

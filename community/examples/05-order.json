@@ -1,0 +1,27 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "书架上的顺序",
+  "seed": 945,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "position",
+    "hand_count": 2
+  },
+  "one": {
+    "hero": "HERO_08",
+    "hand": [
+      "CS2_023"
+    ],
+    "mana": 3,
+    "deck": [
+      "CS2_029",
+      "CS2_120",
+      "CS2_182"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01"
+  }
+}

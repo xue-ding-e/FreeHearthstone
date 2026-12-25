@@ -1,0 +1,96 @@
+using SabberStoneCore.Model;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Xml.Linq;
+
+namespace HsSim;
+
+public sealed class InvariantException(string invariant, string detail) : Exception(invariant + ": " + detail)
+{
+    public string Invariant { get; } = invariant;
+}
+
+#if SOURCE_ENGINE
+// The existing schema-3 manifest hash is also the content-addressed snapshot reference.
+public static class PoolSnapshots
+{
+    private static string ContentHash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    public static string PathFor(string hash)
+    {
+        if (hash == null || hash.Length != 64 || hash.Any(c => c is not (>= '0' and <= '9') and not (>= 'a' and <= 'f')))
+            throw new InvariantException("replay.pool", "missing or malformed pool manifest hash");
+        return Path.Combine("tests/goldens/pools", hash + ".xml");
+    }
+
+    public static OfflinePoolManifest Read(string path, string hash)
+    {
+        try
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            // The legacy manifest digest omits some persisted metadata; check every XML byte too.
+            if (File.ReadAllText(path + ".sha256").Trim() != ContentHash(bytes))
+                throw new InvalidDataException("pool snapshot content checksum mismatch");
+            var manifest = OfflinePoolPolicy.Parse(XDocument.Load(new MemoryStream(bytes))).BuildManifest();
+            if (manifest.Hash != hash) throw new InvalidDataException("pool snapshot hash mismatch");
+            return manifest;
+        }
+        catch (Exception error) when (error is IOException or System.Xml.XmlException or InvalidDataException)
+        { throw new InvariantException("replay.pool", "invalid pool snapshot: " + error.Message); }
+    }
+
+    public static OfflinePoolManifest ForReplay(string hash)
+    {
+        return Read(PathFor(hash), hash);
+    }
+
+    public static OfflinePoolManifest Save(string snapshot = null)
+    {
+        var manifest = snapshot == null ? OfflinePoolPolicy.Load().BuildManifest()
+            : Read(snapshot, Path.GetFileNameWithoutExtension(snapshot));
+        string path = PathFor(manifest.Hash);
+        if (!File.Exists(path))
+        {
+            using var writer = new Mutex(false, "SoloStone.PoolSnapshot." + manifest.Hash);
+            try { writer.WaitOne(); }
+            catch (AbandonedMutexException) { }  // An interrupted writer never publishes a partial XML file.
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    using var buffer = new MemoryStream();
+                    if (snapshot == null)
+                    {
+                        var selected = OfflinePoolPolicy.CatalogFor(OfflinePoolPolicy.Load().ActiveMetaId);
+                        using var xml = System.Xml.XmlWriter.Create(buffer, new System.Xml.XmlWriterSettings
+                        {
+                            Indent = true, NewLineChars = "\n", Encoding = new System.Text.UTF8Encoding(false)
+                        });
+                        selected.Save(xml);
+                    }
+                    else
+                    {
+                        using var input = File.OpenRead(snapshot);
+                        input.CopyTo(buffer);
+                    }
+                    byte[] bytes = buffer.ToArray();
+                    if (OfflinePoolPolicy.Parse(XDocument.Load(new MemoryStream(bytes))).BuildManifest().Hash != manifest.Hash)
+                        throw new InvariantException("replay.pool", "refusing to publish a mismatched snapshot");
+                    string pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                    try
+                    {
+                        File.WriteAllBytes(pending, bytes);
+                        File.WriteAllText(path + ".sha256", ContentHash(bytes) + "\n");
+                        File.Move(pending, path);  // Publish the XML only after its complete checksum is in place.
+                    }
+                    finally { File.Delete(pending); }
+                }
+            }
+            finally { writer.ReleaseMutex(); }
+        }
+        return Read(path, manifest.Hash);
+    }
+}
+#endif
+

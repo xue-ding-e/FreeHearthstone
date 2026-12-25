@@ -1,0 +1,23 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "日出之前",
+  "seed": 941,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "lethal"
+  },
+  "one": {
+    "hero": "HERO_06",
+    "mana": 2,
+    "hand": [
+      "DMF_058",
+      "CS2_008"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "health": 2
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "最后的余烬",
+  "seed": 942,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "clear"
+  },
+  "one": {
+    "hero": "HERO_08",
+    "hand": [
+      "CS2_032"
+    ],
+    "mana": 7
+  },
+  "two": {
+    "hero": "HERO_01",
+    "board": [
+      {
+        "card": "CS2_182"
+      },
+      {
+        "card": "CS2_120"
+      }
+    ]
+  }
+}

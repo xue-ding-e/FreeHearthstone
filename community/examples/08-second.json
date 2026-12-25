@@ -1,0 +1,26 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "换座开局",
+  "seed": 948,
+  "first": 2,
+  "solver": 2,
+  "limit": 8,
+  "goal": {
+    "type": "lethal"
+  },
+  "one": {
+    "hero": "HERO_01",
+    "health": 6,
+    "mana": 0,
+    "deck": [
+      "CS2_182"
+    ]
+  },
+  "two": {
+    "hero": "HERO_08",
+    "hand": [
+      "CS2_029"
+    ],
+    "mana": 4
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "id": "duplicate-eight",
+  "title": "复式双桌 · 六套共建",
+  "series": {
+    "regulation_games": 8,
+    "tie": "paired_overtime",
+    "overtime_games": 8,
+    "build_seconds": 180,
+    "confirm_seconds": 30,
+    "minimum_samples": 80,
+    "maximum_edge_bps": 1000,
+    "maximum_draw_bps": 2000,
+    "reserve_after_tied_blocks": 2,
+    "shared_selection": 4,
+    "source": "joint_pool",
+    "mirror_teams": true
+  },
+  "decks_per_team": 3,
+  "on_build_timeout": "seeded_lineup",
+  "draft": [
+    {"subject":"hero","intent":"ban","actors":"alternating","first":1,"count":2,"seconds":25,"timeout":"auto"},
+    {"subject":"card","intent":"ban","actors":"simultaneous","count":2,"seconds":40,"collision":"replace","timeout":"auto"},
+    {"subject":"pack","intent":"pick","actors":"simultaneous","count":1,"control":"random","collision":"shared"}
+  ]
+}

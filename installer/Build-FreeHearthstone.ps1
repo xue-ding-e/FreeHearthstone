@@ -1,0 +1,111 @@
+#requires -Version 7.4
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Stage,
+    [Parameter(Mandatory)][string]$Baseline,
+    [Parameter(Mandatory)][string]$Names,
+    [Parameter(Mandatory)][string]$Version,
+    [Parameter(Mandatory)][string]$Revision,
+    [string]$ServerList,
+    [string]$CargoCache,
+    [string]$OfflineSource
+)
+$ErrorActionPreference='Stop'
+if (!$IsWindows) { throw 'The desktop build needs Windows x64.' }
+if ($Version -cnotmatch '^(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})(?:-preview\.[1-9][0-9]{0,5})?$' -or
+    $Revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Specify the release version and exact source commit.' }
+$root=(Resolve-Path -LiteralPath "$PSScriptRoot/..").Path
+$stageRoot=[IO.Path]::GetFullPath($Stage)
+if (Test-Path -LiteralPath $stageRoot) { throw 'Select a fresh staging directory outside the source tree.' }
+if ($stageRoot.StartsWith("$root\",[StringComparison]::OrdinalIgnoreCase)) {throw 'Stage outside the checkout.'}
+$baselinePath=(Resolve-Path -LiteralPath $Baseline).Path
+$namesPath=(Resolve-Path -LiteralPath $Names).Path
+$serverPath=if($ServerList){(Resolve-Path -LiteralPath $ServerList).Path}
+$public=Join-Path $stageRoot 'windows-x64'
+$package=Join-Path $stageRoot 'package'
+foreach($dir in $stageRoot,$public,"$stageRoot/tmp") { [void][IO.Directory]::CreateDirectory($dir) }
+function Test-FreeStep([string]$Step) {
+    if ($LASTEXITCODE) {throw "$Step failed ($LASTEXITCODE)"}
+}
+$vars=@('TEMP','TMP','HOU_TESTER_BOARD_KEY','HOU_TESTER_HOST','ArenaCardPool','FreeProjection','FreeCardIndex',
+        'SOLOSTONE_RELEASE_TAG','CARGO_TARGET_DIR','NuGetAudit','TestHooks','SOLOSTONE_PRIVATE_TESTS','HOU_BOARD_SIGNER_PROFILE')
+$keep=@{}
+foreach($v in $vars){$keep[$v]=[Environment]::GetEnvironmentVariable($v)}
+Push-Location -LiteralPath $root
+try {
+    if ((git rev-parse HEAD) -cne $Revision -or (git status --porcelain --untracked-files=normal)) {
+        throw 'Input checkout must be clean and on the requested commit.'
+    }
+    foreach($v in $vars){[Environment]::SetEnvironmentVariable($v,$null)}
+    $env:TEMP=$env:TMP="$stageRoot/tmp"
+    $env:ArenaCardPool='black-empire'
+    $env:SOLOSTONE_RELEASE_TAG="platform-v$Version"
+    $env:NuGetAudit='false'
+    $env:CARGO_TARGET_DIR=if($CargoCache){[IO.Path]::GetFullPath($CargoCache)}else{"$stageRoot/cargo"}
+    $art=Get-Content ./installer/artwork.json -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($asset in 'arena/assets/tavern.png','arena/assets/walnut.png','installer/assets/freehearthstone.ico') {
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $asset).Hash -ne $art[$asset]) {
+            throw "Review changed artwork before distribution: $asset"
+        }
+    }
+    $build="$stageRoot/components"
+    $common=@('-p:NuGetAudit=false','-p:DebugType=none','-p:DebugSymbols=false','-p:Deterministic=true',"-p:PathMap=$root=/_/",'--nologo','-v:q','-clp:ErrorsOnly')
+    & dotnet build plugin/OfflineProbe.csproj -c Debug -p:EngineSource=true -p:Installer=true @common --artifacts-path $build
+    Test-FreeStep 'plugin'
+    & dotnet build installer/SoloStone.Launcher -c Release @common --artifacts-path $build
+    Test-FreeStep 'monitor'
+    & dotnet build installer/FreeHearthstone.Cli -c Release @common --artifacts-path $build
+    Test-FreeStep 'CLI'
+    $components="$build/bin/OfflineProbe/debug"
+    & dotnet run --project installer/SoloStone.Launcher.Tests -c Release --artifacts-path "$stageRoot/proof" -- tool bindings --references references --manifest plugin/client-bindings.txt --extra plugin/client-bindings.extra.txt "$components/SoloStone.Plugin.dll" *> "$stageRoot/bindings.log"
+    Test-FreeStep 'runtime bindings'
+    Get-Content -LiteralPath "$stageRoot/bindings.log" -Tail 1
+    & ./installer/Build-BoardMono.ps1 -Baseline $baselinePath -OutDir "$stageRoot/mono" -OfflineSource $OfflineSource
+    $runtime="$stageRoot/runtime-$Version.zip"
+    & python -X utf8 -B installer/compose_runtime.py --baseline $baselinePath --components $components --launcher "$build/bin/SoloStone.Launcher/release" --version $Version --revision $Revision --unicode-loader "$stageRoot/mono/compatible/MonoMod.Utils.dll" --output $runtime > "$stageRoot/pins.json"
+    Test-FreeStep 'compose'
+    & dotnet run --project installer/ArenaCardIndex -c Release --artifacts-path "$stageRoot/index" -- "$stageRoot/catalog.tsv" $namesPath
+    Test-FreeStep 'official card index'
+    $env:FreeCardIndex="$stageRoot/catalog.tsv"
+    & ./installer/Build-PeerProjection.ps1 -Stage "$stageRoot/projection"
+    $env:FreeProjection="$stageRoot/projection/peer"
+    Push-Location -LiteralPath arena
+    try {
+        & cargo build --locked --offline --release --jobs 6
+        Test-FreeStep 'Rune release'
+    } finally { Pop-Location }
+    & ./server/Build-Lab.ps1 -OutDir "$stageRoot/publish"
+    & ./server/Pack-Lab.ps1 -OutDir $package -WindowsBuild "$stageRoot/publish"
+    [IO.File]::Copy($runtime,"$package/SoloStone-Sandbox-win-x64.zip",$false)
+    $programDigest=(Get-FileHash -LiteralPath $runtime).Hash.ToLowerInvariant()
+    [IO.File]::AppendAllText("$package/SHA256SUMS.txt","$programDigest  SoloStone-Sandbox-win-x64.zip"+[Environment]::NewLine,[Text.Encoding]::ASCII)
+    & ./installer/Build-ClientSetup.ps1 -Directory $package -Role play -Endpoint '127.0.0.1:17890' -ArenaBundle "$env:CARGO_TARGET_DIR/release/solostone-arena.exe" -ArenaCardIndex $env:FreeCardIndex
+    [IO.File]::Copy("$package/SoloStone-Play.exe","$public/FreeHearthstone.exe",$false)
+    [IO.File]::Copy("$build/bin/FreeHearthstone.Cli/release/fh.exe","$public/fh.exe",$false)
+    if($serverPath) {
+        $sites=@(Get-Content -LiteralPath $serverPath -Raw | ConvertFrom-Json -AsHashtable)
+        if ($sites.Count -gt 16) {throw 'Too many public presets'}
+        $clean=@()
+        foreach ($site in $sites){
+            if($site.mode -cne 'gateway' -or $site.address -cnotmatch '^[a-z0-9.-]{4,253}(:[0-9]{1,5})?$' -or
+                $site.boardPublicKey -cnotmatch '^[A-Za-z0-9+/]{122}==$' -or $site.Keys.Count -ne 3){throw 'Only a public site and its verification key can be packaged.'}
+            $ec=[Security.Cryptography.ECDsa]::Create()
+            try {
+                $read=0
+                $ec.ImportSubjectPublicKeyInfo([Convert]::FromBase64String($site.boardPublicKey),[ref]$read)
+                if($read -ne 91 -or $ec.KeySize -ne 256){throw 'Invalid public key'}
+            } finally {$ec.Dispose()}
+            $clean+=[ordered]@{mode='gateway';address=$site.address;boardPublicKey=$site.boardPublicKey}
+        }
+        [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",(ConvertTo-Json -InputObject $clean -Depth 3))
+    } else { [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",'[]') }
+    & "$public/fh.exe" info > "$stageRoot/tool-info.json"
+    Test-FreeStep 'tool invocation'
+    $info=Get-Content "$stageRoot/tool-info.json" -Raw | ConvertFrom-Json
+    if (!$info.ok -or $info.result.cards -lt 17000 -or $info.result.puzzles -lt 8 -or
+        $info.result.version -ne $env:SOLOSTONE_RELEASE_TAG){throw 'Invalid embedded tools'}
+    Write-Output "Verified FreeHearthstone $Version at $Revision. Stage contains private intermediates. Only windows-x64 may be distributed after adding guides and notices."
+} finally {
+    Pop-Location
+    foreach($v in $vars){ [Environment]::SetEnvironmentVariable($v,$keep[$v]) }
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "allow_room_profiles": true,
+  "presets": [
+    {
+      "id": "lasting-poison",
+      "title": "吸血药膏 · 随武器持续",
+      "modes": ["wild_ranked"],
+      "effects": [
+        {"card_id":"ICC_221","property":"lifesteal_duration","value":"weapon"}
+      ],
+      "clock": {"mulligan_seconds":0,"turn_seconds":0,"choice_seconds":0},
+      "counts_for_rank": false
+    },
+    {
+      "id": "training-clock",
+      "title": "计时练习 · 60 / 90 / 30 秒",
+      "modes": ["standard_casual","standard_ranked","wild_ranked"],
+      "effects": [],
+      "clock": {"mulligan_seconds":60,"turn_seconds":90,"choice_seconds":30},
+      "counts_for_rank": false
+    },
+    {
+      "id": "lasting-poison-clock",
+      "title": "武器吸血 · 60 / 90 / 30 秒",
+      "modes": ["wild_ranked"],
+      "effects": [
+        {"card_id":"ICC_221","property":"lifesteal_duration","value":"weapon"}
+      ],
+      "clock": {"mulligan_seconds":60,"turn_seconds":90,"choice_seconds":30},
+      "counts_for_rank": false
+    }
+  ]
+}

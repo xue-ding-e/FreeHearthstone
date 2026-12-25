@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "id": "duel-four",
+  "title": "双人四局 · 可平局",
+  "series": {
+    "regulation_games": 4,
+    "tie": "draw",
+    "overtime_games": 2,
+    "build_seconds": 0,
+    "confirm_seconds": 45,
+    "shared_selection": 2,
+    "source": "joint_pool",
+    "mirror_teams": false
+  },
+  "decks_per_team": 1,
+  "on_build_timeout": "forfeit",
+  "draft": [
+    {"subject":"card","intent":"ban","actors":"simultaneous","count":1,"seconds":30,"collision":"consume","timeout":"auto"},
+    {"subject":"hero","intent":"pick","actors":"simultaneous","count":1,"seconds":45,"collision":"shared","timeout":"forfeit"}
+  ]
+}

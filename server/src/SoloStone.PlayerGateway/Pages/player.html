@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="same-origin">
+<meta name="robots" content="noindex,nofollow">
+<title>炉石传说离线畅玩版 · 联机测试</title>
+<style>
+:root{color-scheme:dark;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;background:#081b24;color:#eef3ec}
+*{box-sizing:border-box}
+body{min-height:100vh;min-height:100svh;margin:0;display:grid;place-content:center;background:radial-gradient(ellipse at 68% 12%,#134b4f,transparent 64%),#081b24;padding:24px}
+main{width:min(540px,calc(100vw - 36px));border:1px solid #406266;border-radius:24px;background:#0a202a;padding:clamp(24px,6vw,42px);box-shadow:0 28px 90px #0005}
+.mark{width:40px;height:48px;display:grid;place-items:center;color:#ffc374;font-size:27px;border:1px solid #7cb7af;border-radius:8px;transform:rotate(-9deg)}
+header{display:flex;align-items:center;gap:18px;color:#8ae8d1;font-weight:650;font-size:15px;letter-spacing:.05em}
+h1{font-size:clamp(27px,5.5vw,39px);line-height:1.22;letter-spacing:-.045em;margin:32px 0 12px}
+p{color:#bbd0d4;margin:12px 0 22px}
+label{display:block;font-weight:600;margin-bottom:7px}
+input,button,a.primary{width:100%;font:inherit;border-radius:10px;padding:11px 14px}
+input{background:#0c2a35;color:white;border:1px solid #4d767a}
+button,a.primary{display:block;cursor:pointer;background:#75e8c9;color:#08272a;text-decoration:none;text-align:center;font-weight:750;border:0;margin:14px 0 4px}
+button:hover,a.primary:hover{background:#b0f9df}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #f8ce85;outline-offset:3px}
+footer,small{display:block;font-size:13px;color:#a2bfc4}
+footer{margin-top:28px;padding-top:18px;border-top:1px solid #2a4851}
+code{display:block;user-select:all;font-size:13px;overflow-wrap:anywhere;color:#cee7ec}
+.error{color:#ffc49c;margin:8px 0 0}
+.error:empty{display:none}details{margin:18px 0 0;font-size:14px}summary{cursor:pointer;color:#97decf}
+</style>
+</head>
+<body>
+<main>
+<header><span class="mark" aria-hidden="true">✦</span>炉石传说离线畅玩版</header>
+<h1>SoloStone Arena · Board 5</h1>
+<p>Windows 10 / 11 · 64 位。使用游戏界面需已安装炉石传说 37.2.0（Build 258741）。</p>
+{BUNDLE}
+<a class="primary" href="/hs/download" download="SoloStone-Play.exe">只下载 SoloStone-Play.exe</a>
+<small>{MIB} MiB · 支持断点续传 · 不含游戏本体</small>
+<p>两人都用本版。解压到新目录，运行 SoloStone-Play.exe。首次请在「工具」里选择原版炉石目录，系统盘建议预留 15 GiB。</p>
+<p>升级前先正常退出旧游戏、旧助手和战网。点「进入游戏」并确认备份更新。请保留原有独立副本和存档。</p>
+<p>在游戏主页按 F6 选人、模式和套牌。双方确认后各按一次 F10 进入棋盘。结算后点「继续约战」，游戏可以常驻。</p>
+<details><summary>个人牌库和好友房规</summary>
+<p>在桌面「牌库」粘贴代码、批量导入或从游戏导入。标出待支持的套牌可保存和导出，请先选通过对战校验的套牌开局。实验房规在好友约战中选择，双方都要确认。快速匹配使用默认规则。</p></details>
+<details><summary>启动出错，怎样反馈？</summary>
+<p>在「工具」页点「导出排障包」。默认只含脱敏诊断。只在明确同意时附带提示中的异常组件。请勿上传测试码、个人存档或整份客户端。</p></details>
+<details><summary>启动器 SHA-256</summary><code>{SHA256}</code></details>
+<footer>非官方社区测试 · 基于 SoloStone</footer>
+</main>
+</body>
+</html>

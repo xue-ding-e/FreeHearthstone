@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);QUICK_PLAY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SoloStone.ClientSetup/BundleInstall.cs" Link="BundleInstall.cs" />
+    <Compile Include="../SoloStone.ClientSetup/BoardPrep.cs" Link="BoardPrep.cs" />
+    <Compile Include="../SoloStone.ClientSetup/PersonalDecks.cs" Link="PersonalDecks.cs" />
+    <Compile Include="../../plugin/DeckCodeText.cs" Link="DeckCodeText.cs" />
+    <Compile Include="../SoloStone.ClientSetup/BoardCopyWorker.cs" Link="BoardCopyWorker.cs" />
+    <Compile Include="../../shared/Diagnostics/BoardLog.cs" Link="BoardLog.cs" />
+    <Compile Include="../../shared/Diagnostics/LinkedGame.cs" Link="LinkedGame.cs" />
+    <Compile Include="../../shared/Diagnostics/BoardPaths.cs" Link="BoardPaths.cs" />
+    <Compile Include="../WindowsLoader.cs" Link="WindowsLoader.cs" />
+    <Compile Include="../../shared/MatchLink/*.cs" LinkBase="MatchLink" />
+    <Compile Include="../../shared/DeckProof/DeckProofDto.cs" Link="DeckProofDto.cs" />
+    <Compile Include="../SoloStone.ClientSetup/StartupEvidence.cs" Link="StartupEvidence.cs" />
+    <Compile Include="../SoloStone.ClientSetup/SupportPack.cs" Link="SupportPack.cs" />
+    <Compile Include="../SoloStone.Bootstrap/VerifiedDownload.cs" Link="VerifiedDownload.cs" />
+    <Compile Include="../SoloStone.ClientSetup/ReleaseNotice.cs" Link="ReleaseNotice.cs" />
+    <Compile Include="../SoloStone.ClientSetup/SignedUpdates.cs" Link="SignedUpdates.cs" />
+    <Compile Include="../SoloStone.ClientSetup/ConnectionProfiles.cs" Link="ConnectionProfiles.cs" />
+    <Compile Include="../SoloStone.ClientSetup/QuickProfile.cs" Link="QuickProfile.cs" />
+    <Compile Include="../SoloStone.ClientArchive/ClientArchive.cs" Link="ClientArchive.cs" />
+    <EmbeddedResource Include="../tested-client.json" LogicalName="tested-client.json" />
+  </ItemGroup>
+</Project>

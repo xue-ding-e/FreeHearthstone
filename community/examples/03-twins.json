@@ -1,0 +1,26 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "一样的足迹",
+  "seed": 943,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "mirror"
+  },
+  "one": {
+    "hero": "HERO_08",
+    "hand": [
+      "CS2_120"
+    ],
+    "mana": 2
+  },
+  "two": {
+    "hero": "HERO_01",
+    "board": [
+      {
+        "card": "CS2_120"
+      }
+    ]
+  }
+}

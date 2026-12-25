@@ -1,0 +1,41 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "星火落点",
+  "seed": 946,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "lethal"
+  },
+  "one": {
+    "hero": "HERO_08",
+    "hand": [
+      "EX1_277"
+    ],
+    "mana": 1
+  },
+  "two": {
+    "hero": "HERO_01",
+    "health": 3,
+    "board": [
+      {
+        "card": "CS2_182"
+      }
+    ]
+  },
+  "rolls": [
+    {
+      "bound": 2,
+      "index": 0
+    },
+    {
+      "bound": 2,
+      "index": 0
+    },
+    {
+      "bound": 2,
+      "index": 0
+    }
+  ]
+}

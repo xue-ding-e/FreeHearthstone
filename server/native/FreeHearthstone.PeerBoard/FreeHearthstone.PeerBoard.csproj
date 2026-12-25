@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EngineSource>true</EngineSource>
+    <DefineConstants>$(DefineConstants);ENGINE_SOURCE;SOURCE_ENGINE;NATIVE_OPERATOR;PEER_BOARD</DefineConstants>
+    <IsPublishable>false</IsPublishable>
+  </PropertyGroup>
+  <Import Project="../../../shared/NativePresentation/Headless.props" />
+  <ItemGroup>
+    <Compile Include="../SoloStone.NativePlatform/NativeMatch.PlatformView.cs" Link="NativeMatch.PlatformView.cs" />
+    <Compile Include="../SoloStone.NativePlatform/NativeBoardFactory.cs" Link="NativeBoardFactory.cs" />
+    <ProjectReference Include="../../src/SoloStone.Server.Rules/SoloStone.Server.Rules.csproj" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+  </ItemGroup>
+  <Target Name="RequireLocalReferences" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(GameReferences)/Assembly-CSharp.dll')" Text="This optional local projection build requires verified references/game." />
+  </Target>
+</Project>

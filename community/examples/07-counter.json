@@ -1,0 +1,30 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "先试探，再行动",
+  "seed": 947,
+  "first": 1,
+  "solver": 1,
+  "limit": 8,
+  "goal": {
+    "type": "lethal"
+  },
+  "one": {
+    "hero": "HERO_08",
+    "hand": [
+      "CS2_023",
+      "CS2_029"
+    ],
+    "mana": 7,
+    "deck": [
+      "CS2_120",
+      "CS2_182"
+    ]
+  },
+  "two": {
+    "hero": "HERO_08",
+    "health": 6,
+    "secrets": [
+      "EX1_287"
+    ]
+  }
+}

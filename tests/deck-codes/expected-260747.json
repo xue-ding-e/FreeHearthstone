@@ -1,0 +1,1987 @@
+{
+  "schemaVersion": 1,
+  "sourceBuild": "260747",
+  "decks": [
+    {
+      "key": "mech-paladin",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 671,
+      "heroId": "HERO_04",
+      "mainCopies": 30,
+      "sideboardCopies": 4,
+      "main": [
+        {
+          "dbf": 55047,
+          "id": "DRG_225",
+          "count": 1
+        },
+        {
+          "dbf": 70265,
+          "id": "AV_343",
+          "count": 1
+        },
+        {
+          "dbf": 102983,
+          "id": "TOY_330",
+          "count": 1
+        },
+        {
+          "dbf": 110751,
+          "id": "WORK_002",
+          "count": 1
+        },
+        {
+          "dbf": 113855,
+          "id": "SC_412",
+          "count": 1
+        },
+        {
+          "dbf": 126621,
+          "id": "JAIL_397",
+          "count": 1
+        },
+        {
+          "dbf": 47781,
+          "id": "BOT_021",
+          "count": 2
+        },
+        {
+          "dbf": 72338,
+          "id": "TSC_928",
+          "count": 2
+        },
+        {
+          "dbf": 73428,
+          "id": "TSC_059",
+          "count": 2
+        },
+        {
+          "dbf": 76250,
+          "id": "TSC_079",
+          "count": 2
+        },
+        {
+          "dbf": 86660,
+          "id": "NX2_022",
+          "count": 2
+        },
+        {
+          "dbf": 92249,
+          "id": "ETC_106",
+          "count": 2
+        },
+        {
+          "dbf": 98105,
+          "id": "TTN_860",
+          "count": 2
+        },
+        {
+          "dbf": 112866,
+          "id": "SC_405",
+          "count": 2
+        },
+        {
+          "dbf": 117562,
+          "id": "TLC_438",
+          "count": 2
+        },
+        {
+          "dbf": 129943,
+          "id": "BE_701",
+          "count": 2
+        },
+        {
+          "dbf": 130586,
+          "id": "LEG_TTN_908",
+          "count": 2
+        },
+        {
+          "dbf": 131418,
+          "id": "BE_999",
+          "count": 2
+        }
+      ],
+      "sideboards": [
+        {
+          "ownerDbf": 126621,
+          "ownerId": "JAIL_397",
+          "cards": [
+            {
+              "dbf": 48983,
+              "id": "BOT_907",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "ownerDbf": 102983,
+          "ownerId": "TOY_330",
+          "cards": [
+            {
+              "dbf": 104947,
+              "id": "TOY_330t95",
+              "count": 1
+            },
+            {
+              "dbf": 104950,
+              "id": "TOY_330t98",
+              "count": 1
+            },
+            {
+              "dbf": 110446,
+              "id": "TOY_330t11",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "shadow-priest",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 813,
+      "heroId": "HERO_09",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 59223,
+          "id": "SCH_514",
+          "count": 1
+        },
+        {
+          "dbf": 64419,
+          "id": "SW_444",
+          "count": 1
+        },
+        {
+          "dbf": 64443,
+          "id": "SW_448",
+          "count": 1
+        },
+        {
+          "dbf": 82310,
+          "id": "REV_290",
+          "count": 1
+        },
+        {
+          "dbf": 545,
+          "id": "DS1_233",
+          "count": 2
+        },
+        {
+          "dbf": 56122,
+          "id": "YOD_032",
+          "count": 2
+        },
+        {
+          "dbf": 63732,
+          "id": "SW_012",
+          "count": 2
+        },
+        {
+          "dbf": 64429,
+          "id": "SW_446",
+          "count": 2
+        },
+        {
+          "dbf": 86621,
+          "id": "NX2_019",
+          "count": 2
+        },
+        {
+          "dbf": 100101,
+          "id": "WW_331",
+          "count": 2
+        },
+        {
+          "dbf": 102596,
+          "id": "WON_062",
+          "count": 2
+        },
+        {
+          "dbf": 103492,
+          "id": "TOY_381",
+          "count": 2
+        },
+        {
+          "dbf": 106709,
+          "id": "VAC_419",
+          "count": 2
+        },
+        {
+          "dbf": 111972,
+          "id": "GDB_310",
+          "count": 2
+        },
+        {
+          "dbf": 130401,
+          "id": "BE_221",
+          "count": 2
+        },
+        {
+          "dbf": 130404,
+          "id": "BE_223",
+          "count": 2
+        },
+        {
+          "dbf": 132348,
+          "id": "BE_012",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "miracle-rogue",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 930,
+      "heroId": "HERO_03",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 77556,
+          "id": "REV_938",
+          "count": 1
+        },
+        {
+          "dbf": 102254,
+          "id": "DEEP_014",
+          "count": 1
+        },
+        {
+          "dbf": 104864,
+          "id": "TOY_519",
+          "count": 1
+        },
+        {
+          "dbf": 117697,
+          "id": "TLC_515",
+          "count": 1
+        },
+        {
+          "dbf": 125989,
+          "id": "JAIL_504",
+          "count": 1
+        },
+        {
+          "dbf": 126088,
+          "id": "CORE_RLK_567",
+          "count": 1
+        },
+        {
+          "dbf": 365,
+          "id": "EX1_144",
+          "count": 2
+        },
+        {
+          "dbf": 39426,
+          "id": "KAR_711",
+          "count": 2
+        },
+        {
+          "dbf": 40437,
+          "id": "CFM_630",
+          "count": 2
+        },
+        {
+          "dbf": 61159,
+          "id": "DMF_515",
+          "count": 2
+        },
+        {
+          "dbf": 61171,
+          "id": "DMF_519",
+          "count": 2
+        },
+        {
+          "dbf": 65597,
+          "id": "DED_004",
+          "count": 2
+        },
+        {
+          "dbf": 69623,
+          "id": "CORE_EX1_145",
+          "count": 2
+        },
+        {
+          "dbf": 72119,
+          "id": "TSC_916",
+          "count": 2
+        },
+        {
+          "dbf": 86209,
+          "id": "RLK_573",
+          "count": 2
+        },
+        {
+          "dbf": 90591,
+          "id": "ETC_076",
+          "count": 2
+        },
+        {
+          "dbf": 109324,
+          "id": "VAC_460",
+          "count": 2
+        },
+        {
+          "dbf": 130115,
+          "id": "BE_721",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "boar-warlock",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 893,
+      "heroId": "HERO_07",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 42471,
+          "id": "ICC_041",
+          "count": 1
+        },
+        {
+          "dbf": 71781,
+          "id": "TSC_908",
+          "count": 1
+        },
+        {
+          "dbf": 102646,
+          "id": "WON_103",
+          "count": 1
+        },
+        {
+          "dbf": 121158,
+          "id": "END_016",
+          "count": 1
+        },
+        {
+          "dbf": 127058,
+          "id": "CAP_404",
+          "count": 1
+        },
+        {
+          "dbf": 128389,
+          "id": "BE_017",
+          "count": 1
+        },
+        {
+          "dbf": 2044,
+          "id": "GVG_076",
+          "count": 2
+        },
+        {
+          "dbf": 41869,
+          "id": "UNG_830",
+          "count": 2
+        },
+        {
+          "dbf": 43128,
+          "id": "LOOT_017",
+          "count": 2
+        },
+        {
+          "dbf": 56501,
+          "id": "BT_300",
+          "count": 2
+        },
+        {
+          "dbf": 64723,
+          "id": "SW_075",
+          "count": 2
+        },
+        {
+          "dbf": 89144,
+          "id": "CS3_002",
+          "count": 2
+        },
+        {
+          "dbf": 97619,
+          "id": "TTN_463",
+          "count": 2
+        },
+        {
+          "dbf": 102148,
+          "id": "WW_092",
+          "count": 2
+        },
+        {
+          "dbf": 102903,
+          "id": "WW_441",
+          "count": 2
+        },
+        {
+          "dbf": 104853,
+          "id": "MIS_027",
+          "count": 2
+        },
+        {
+          "dbf": 117892,
+          "id": "TLC_451",
+          "count": 2
+        },
+        {
+          "dbf": 122710,
+          "id": "CATA_490",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "pirate-warrior",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 7,
+      "heroId": "HERO_01",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 40465,
+          "id": "CFM_637",
+          "count": 1
+        },
+        {
+          "dbf": 125803,
+          "id": "JAIL_421",
+          "count": 1
+        },
+        {
+          "dbf": 126002,
+          "id": "JAIL_384",
+          "count": 1
+        },
+        {
+          "dbf": 127015,
+          "id": "CAP_103",
+          "count": 1
+        },
+        {
+          "dbf": 127019,
+          "id": "CAP_106",
+          "count": 1
+        },
+        {
+          "dbf": 127088,
+          "id": "CORE_DRG_024",
+          "count": 1
+        },
+        {
+          "dbf": 2043,
+          "id": "GVG_075",
+          "count": 2
+        },
+        {
+          "dbf": 38914,
+          "id": "OG_312",
+          "count": 2
+        },
+        {
+          "dbf": 55401,
+          "id": "DRG_056",
+          "count": 2
+        },
+        {
+          "dbf": 56100,
+          "id": "YOD_022",
+          "count": 2
+        },
+        {
+          "dbf": 87317,
+          "id": "NX2_050",
+          "count": 2
+        },
+        {
+          "dbf": 92340,
+          "id": "ETC_372",
+          "count": 2
+        },
+        {
+          "dbf": 103548,
+          "id": "TOY_518",
+          "count": 2
+        },
+        {
+          "dbf": 107181,
+          "id": "VAC_938",
+          "count": 2
+        },
+        {
+          "dbf": 127014,
+          "id": "CAP_102",
+          "count": 2
+        },
+        {
+          "dbf": 127016,
+          "id": "CAP_104",
+          "count": 2
+        },
+        {
+          "dbf": 127017,
+          "id": "CAP_105",
+          "count": 2
+        },
+        {
+          "dbf": 127099,
+          "id": "CAP_107",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "hundred-armor-warrior",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 7,
+      "heroId": "HERO_01",
+      "mainCopies": 30,
+      "sideboardCopies": 3,
+      "main": [
+        {
+          "dbf": 344,
+          "id": "CS2_103",
+          "count": 1
+        },
+        {
+          "dbf": 42998,
+          "id": "ICC_281",
+          "count": 1
+        },
+        {
+          "dbf": 59151,
+          "id": "SCH_259",
+          "count": 1
+        },
+        {
+          "dbf": 64197,
+          "id": "DED_527",
+          "count": 1
+        },
+        {
+          "dbf": 64198,
+          "id": "SW_023",
+          "count": 1
+        },
+        {
+          "dbf": 71781,
+          "id": "TSC_908",
+          "count": 1
+        },
+        {
+          "dbf": 90749,
+          "id": "ETC_080",
+          "count": 1
+        },
+        {
+          "dbf": 102175,
+          "id": "DEEP_010",
+          "count": 1
+        },
+        {
+          "dbf": 102407,
+          "id": "TOY_907",
+          "count": 1
+        },
+        {
+          "dbf": 103441,
+          "id": "TOY_605",
+          "count": 1
+        },
+        {
+          "dbf": 111914,
+          "id": "GDB_142",
+          "count": 1
+        },
+        {
+          "dbf": 115139,
+          "id": "EDR_856",
+          "count": 1
+        },
+        {
+          "dbf": 126002,
+          "id": "JAIL_384",
+          "count": 1
+        },
+        {
+          "dbf": 129935,
+          "id": "BE_557",
+          "count": 1
+        },
+        {
+          "dbf": 67193,
+          "id": "AV_108",
+          "count": 2
+        },
+        {
+          "dbf": 72588,
+          "id": "TSC_940",
+          "count": 2
+        },
+        {
+          "dbf": 75631,
+          "id": "TID_714",
+          "count": 2
+        },
+        {
+          "dbf": 76302,
+          "id": "CORE_EX1_606",
+          "count": 2
+        },
+        {
+          "dbf": 100875,
+          "id": "YOG_502",
+          "count": 2
+        },
+        {
+          "dbf": 106382,
+          "id": "VAC_528",
+          "count": 2
+        },
+        {
+          "dbf": 119786,
+          "id": "TIME_873",
+          "count": 2
+        },
+        {
+          "dbf": 120828,
+          "id": "TIME_715",
+          "count": 2
+        }
+      ],
+      "sideboards": [
+        {
+          "ownerDbf": 90749,
+          "ownerId": "ETC_080",
+          "cards": [
+            {
+              "dbf": 344,
+              "id": "CS2_103",
+              "count": 1
+            },
+            {
+              "dbf": 79779,
+              "id": "MAW_032",
+              "count": 1
+            },
+            {
+              "dbf": 90678,
+              "id": "ETC_417",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "miracle-druid",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 274,
+      "heroId": "HERO_06",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 100093,
+          "id": "TTN_955",
+          "count": 1
+        },
+        {
+          "dbf": 105893,
+          "id": "VAC_519",
+          "count": 1
+        },
+        {
+          "dbf": 467,
+          "id": "CS2_008",
+          "count": 2
+        },
+        {
+          "dbf": 47887,
+          "id": "BOT_054",
+          "count": 2
+        },
+        {
+          "dbf": 57184,
+          "id": "BT_724",
+          "count": 2
+        },
+        {
+          "dbf": 60016,
+          "id": "SCH_427",
+          "count": 2
+        },
+        {
+          "dbf": 69550,
+          "id": "CORE_EX1_169",
+          "count": 2
+        },
+        {
+          "dbf": 70320,
+          "id": "AV_295",
+          "count": 2
+        },
+        {
+          "dbf": 73774,
+          "id": "TSC_654",
+          "count": 2
+        },
+        {
+          "dbf": 76117,
+          "id": "TID_001",
+          "count": 2
+        },
+        {
+          "dbf": 76289,
+          "id": "CORE_AT_037",
+          "count": 2
+        },
+        {
+          "dbf": 107776,
+          "id": "VAC_428",
+          "count": 2
+        },
+        {
+          "dbf": 113168,
+          "id": "SC_753",
+          "count": 2
+        },
+        {
+          "dbf": 113173,
+          "id": "SC_755",
+          "count": 2
+        },
+        {
+          "dbf": 120746,
+          "id": "TIME_701",
+          "count": 2
+        },
+        {
+          "dbf": 126210,
+          "id": "JAIL_718",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "quest-big-priest",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 813,
+      "heroId": "HERO_09",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 39941,
+          "id": "KAR_114",
+          "count": 1
+        },
+        {
+          "dbf": 59151,
+          "id": "SCH_259",
+          "count": 1
+        },
+        {
+          "dbf": 64349,
+          "id": "SW_433",
+          "count": 1
+        },
+        {
+          "dbf": 64391,
+          "id": "SW_441",
+          "count": 1
+        },
+        {
+          "dbf": 90959,
+          "id": "ETC_335",
+          "count": 1
+        },
+        {
+          "dbf": 97103,
+          "id": "TTN_429",
+          "count": 1
+        },
+        {
+          "dbf": 127092,
+          "id": "CAP_805",
+          "count": 1
+        },
+        {
+          "dbf": 132339,
+          "id": "BE_013",
+          "count": 1
+        },
+        {
+          "dbf": 41169,
+          "id": "UNG_029",
+          "count": 2
+        },
+        {
+          "dbf": 42597,
+          "id": "ICC_213",
+          "count": 2
+        },
+        {
+          "dbf": 42804,
+          "id": "ICC_235",
+          "count": 2
+        },
+        {
+          "dbf": 58791,
+          "id": "SCH_302",
+          "count": 2
+        },
+        {
+          "dbf": 61282,
+          "id": "DMF_187",
+          "count": 2
+        },
+        {
+          "dbf": 72482,
+          "id": "TSC_210",
+          "count": 2
+        },
+        {
+          "dbf": 102426,
+          "id": "DEEP_026",
+          "count": 2
+        },
+        {
+          "dbf": 109260,
+          "id": "VAC_457",
+          "count": 2
+        },
+        {
+          "dbf": 117317,
+          "id": "TLC_816",
+          "count": 2
+        },
+        {
+          "dbf": 123570,
+          "id": "CATA_308",
+          "count": 2
+        },
+        {
+          "dbf": 130585,
+          "id": "LEG_CS3_028",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "libram-paladin",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 671,
+      "heroId": "HERO_04",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 43127,
+          "id": "ICC_820",
+          "count": 1
+        },
+        {
+          "dbf": 46621,
+          "id": "GIL_203",
+          "count": 1
+        },
+        {
+          "dbf": 62924,
+          "id": "BAR_873",
+          "count": 1
+        },
+        {
+          "dbf": 90808,
+          "id": "ETC_418",
+          "count": 1
+        },
+        {
+          "dbf": 98390,
+          "id": "JAM_006",
+          "count": 1
+        },
+        {
+          "dbf": 105682,
+          "id": "VAC_507",
+          "count": 1
+        },
+        {
+          "dbf": 41944,
+          "id": "UNG_961",
+          "count": 2
+        },
+        {
+          "dbf": 48985,
+          "id": "BOT_909",
+          "count": 2
+        },
+        {
+          "dbf": 56445,
+          "id": "BT_020",
+          "count": 2
+        },
+        {
+          "dbf": 56555,
+          "id": "BT_025",
+          "count": 2
+        },
+        {
+          "dbf": 73427,
+          "id": "TID_098",
+          "count": 2
+        },
+        {
+          "dbf": 76258,
+          "id": "TID_077",
+          "count": 2
+        },
+        {
+          "dbf": 100121,
+          "id": "WW_336",
+          "count": 2
+        },
+        {
+          "dbf": 101109,
+          "id": "WW_051",
+          "count": 2
+        },
+        {
+          "dbf": 110573,
+          "id": "GDB_726",
+          "count": 2
+        },
+        {
+          "dbf": 110610,
+          "id": "GDB_728",
+          "count": 2
+        },
+        {
+          "dbf": 111644,
+          "id": "GDB_137",
+          "count": 2
+        },
+        {
+          "dbf": 111647,
+          "id": "GDB_138",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "shadow-priest-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 813,
+      "heroId": "HERO_09",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 59223,
+          "id": "SCH_514",
+          "count": 1
+        },
+        {
+          "dbf": 64443,
+          "id": "SW_448",
+          "count": 1
+        },
+        {
+          "dbf": 545,
+          "id": "DS1_233",
+          "count": 2
+        },
+        {
+          "dbf": 56122,
+          "id": "YOD_032",
+          "count": 2
+        },
+        {
+          "dbf": 63732,
+          "id": "SW_012",
+          "count": 2
+        },
+        {
+          "dbf": 64419,
+          "id": "SW_444",
+          "count": 2
+        },
+        {
+          "dbf": 64429,
+          "id": "SW_446",
+          "count": 2
+        },
+        {
+          "dbf": 86621,
+          "id": "NX2_019",
+          "count": 2
+        },
+        {
+          "dbf": 100101,
+          "id": "WW_331",
+          "count": 2
+        },
+        {
+          "dbf": 102596,
+          "id": "WON_062",
+          "count": 2
+        },
+        {
+          "dbf": 103492,
+          "id": "TOY_381",
+          "count": 2
+        },
+        {
+          "dbf": 106709,
+          "id": "VAC_419",
+          "count": 2
+        },
+        {
+          "dbf": 111972,
+          "id": "GDB_310",
+          "count": 2
+        },
+        {
+          "dbf": 130401,
+          "id": "BE_221",
+          "count": 2
+        },
+        {
+          "dbf": 130404,
+          "id": "BE_223",
+          "count": 2
+        },
+        {
+          "dbf": 132348,
+          "id": "BE_012",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "token-demon-hunter-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 56550,
+      "heroId": "HERO_10",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 53756,
+          "id": "ULD_003",
+          "count": 1
+        },
+        {
+          "dbf": 64375,
+          "id": "SW_039",
+          "count": 1
+        },
+        {
+          "dbf": 64394,
+          "id": "SW_041",
+          "count": 1
+        },
+        {
+          "dbf": 78117,
+          "id": "REV_507",
+          "count": 1
+        },
+        {
+          "dbf": 79598,
+          "id": "MAW_014",
+          "count": 1
+        },
+        {
+          "dbf": 102254,
+          "id": "DEEP_014",
+          "count": 1
+        },
+        {
+          "dbf": 105540,
+          "id": "VAC_501",
+          "count": 1
+        },
+        {
+          "dbf": 106620,
+          "id": "VAC_933",
+          "count": 1
+        },
+        {
+          "dbf": 111914,
+          "id": "GDB_142",
+          "count": 1
+        },
+        {
+          "dbf": 120074,
+          "id": "TIME_020",
+          "count": 1
+        },
+        {
+          "dbf": 120082,
+          "id": "TIME_020t1",
+          "count": 1
+        },
+        {
+          "dbf": 120083,
+          "id": "TIME_020t2",
+          "count": 1
+        },
+        {
+          "dbf": 56873,
+          "id": "BT_427",
+          "count": 2
+        },
+        {
+          "dbf": 58610,
+          "id": "BT_753",
+          "count": 2
+        },
+        {
+          "dbf": 59726,
+          "id": "SCH_702",
+          "count": 2
+        },
+        {
+          "dbf": 64373,
+          "id": "SW_037",
+          "count": 2
+        },
+        {
+          "dbf": 101660,
+          "id": "YOG_401",
+          "count": 2
+        },
+        {
+          "dbf": 112799,
+          "id": "SC_000",
+          "count": 2
+        },
+        {
+          "dbf": 112867,
+          "id": "SC_010",
+          "count": 2
+        },
+        {
+          "dbf": 122770,
+          "id": "CATA_526",
+          "count": 2
+        },
+        {
+          "dbf": 128019,
+          "id": "JAIL_206",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "odyn-warrior-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 7,
+      "heroId": "HERO_01",
+      "mainCopies": 30,
+      "sideboardCopies": 3,
+      "main": [
+        {
+          "dbf": 59151,
+          "id": "SCH_259",
+          "count": 1
+        },
+        {
+          "dbf": 71781,
+          "id": "TSC_908",
+          "count": 1
+        },
+        {
+          "dbf": 90749,
+          "id": "ETC_080",
+          "count": 1
+        },
+        {
+          "dbf": 97061,
+          "id": "TTN_811",
+          "count": 1
+        },
+        {
+          "dbf": 111914,
+          "id": "GDB_142",
+          "count": 1
+        },
+        {
+          "dbf": 115139,
+          "id": "EDR_856",
+          "count": 1
+        },
+        {
+          "dbf": 126002,
+          "id": "JAIL_384",
+          "count": 1
+        },
+        {
+          "dbf": 129935,
+          "id": "BE_557",
+          "count": 1
+        },
+        {
+          "dbf": 67193,
+          "id": "AV_108",
+          "count": 2
+        },
+        {
+          "dbf": 72588,
+          "id": "TSC_940",
+          "count": 2
+        },
+        {
+          "dbf": 75631,
+          "id": "TID_714",
+          "count": 2
+        },
+        {
+          "dbf": 76302,
+          "id": "CORE_EX1_606",
+          "count": 2
+        },
+        {
+          "dbf": 100875,
+          "id": "YOG_502",
+          "count": 2
+        },
+        {
+          "dbf": 102175,
+          "id": "DEEP_010",
+          "count": 2
+        },
+        {
+          "dbf": 102407,
+          "id": "TOY_907",
+          "count": 2
+        },
+        {
+          "dbf": 103441,
+          "id": "TOY_605",
+          "count": 2
+        },
+        {
+          "dbf": 106382,
+          "id": "VAC_528",
+          "count": 2
+        },
+        {
+          "dbf": 119786,
+          "id": "TIME_873",
+          "count": 2
+        },
+        {
+          "dbf": 120828,
+          "id": "TIME_715",
+          "count": 2
+        }
+      ],
+      "sideboards": [
+        {
+          "ownerDbf": 90749,
+          "ownerId": "ETC_080",
+          "cards": [
+            {
+              "dbf": 344,
+              "id": "CS2_103",
+              "count": 1
+            },
+            {
+              "dbf": 72333,
+              "id": "TSC_926",
+              "count": 1
+            },
+            {
+              "dbf": 79779,
+              "id": "MAW_032",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "nzoth-rogue-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 930,
+      "heroId": "HERO_03",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 51375,
+          "id": "DAL_010",
+          "count": 1
+        },
+        {
+          "dbf": 59151,
+          "id": "SCH_259",
+          "count": 1
+        },
+        {
+          "dbf": 63359,
+          "id": "WC_017",
+          "count": 1
+        },
+        {
+          "dbf": 64033,
+          "id": "SW_412",
+          "count": 1
+        },
+        {
+          "dbf": 65597,
+          "id": "DED_004",
+          "count": 1
+        },
+        {
+          "dbf": 69521,
+          "id": "CORE_CS2_072",
+          "count": 1
+        },
+        {
+          "dbf": 77556,
+          "id": "REV_938",
+          "count": 1
+        },
+        {
+          "dbf": 84385,
+          "id": "RLK_217",
+          "count": 1
+        },
+        {
+          "dbf": 100936,
+          "id": "WW_411",
+          "count": 1
+        },
+        {
+          "dbf": 121242,
+          "id": "END_000",
+          "count": 1
+        },
+        {
+          "dbf": 126088,
+          "id": "CORE_RLK_567",
+          "count": 1
+        },
+        {
+          "dbf": 128389,
+          "id": "BE_017",
+          "count": 1
+        },
+        {
+          "dbf": 40437,
+          "id": "CFM_630",
+          "count": 2
+        },
+        {
+          "dbf": 63955,
+          "id": "SW_405",
+          "count": 2
+        },
+        {
+          "dbf": 69623,
+          "id": "CORE_EX1_145",
+          "count": 2
+        },
+        {
+          "dbf": 72119,
+          "id": "TSC_916",
+          "count": 2
+        },
+        {
+          "dbf": 77557,
+          "id": "REV_939",
+          "count": 2
+        },
+        {
+          "dbf": 79563,
+          "id": "REV_015",
+          "count": 2
+        },
+        {
+          "dbf": 97215,
+          "id": "TTN_922",
+          "count": 2
+        },
+        {
+          "dbf": 117697,
+          "id": "TLC_515",
+          "count": 2
+        },
+        {
+          "dbf": 125571,
+          "id": "JAIL_225",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "boar-warlock-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 893,
+      "heroId": "HERO_07",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 42471,
+          "id": "ICC_041",
+          "count": 1
+        },
+        {
+          "dbf": 63191,
+          "id": "BAR_910",
+          "count": 1
+        },
+        {
+          "dbf": 71781,
+          "id": "TSC_908",
+          "count": 1
+        },
+        {
+          "dbf": 102646,
+          "id": "WON_103",
+          "count": 1
+        },
+        {
+          "dbf": 104853,
+          "id": "MIS_027",
+          "count": 1
+        },
+        {
+          "dbf": 115039,
+          "id": "EDR_485",
+          "count": 1
+        },
+        {
+          "dbf": 127058,
+          "id": "CAP_404",
+          "count": 1
+        },
+        {
+          "dbf": 128389,
+          "id": "BE_017",
+          "count": 1
+        },
+        {
+          "dbf": 2044,
+          "id": "GVG_076",
+          "count": 2
+        },
+        {
+          "dbf": 41869,
+          "id": "UNG_830",
+          "count": 2
+        },
+        {
+          "dbf": 43128,
+          "id": "LOOT_017",
+          "count": 2
+        },
+        {
+          "dbf": 56501,
+          "id": "BT_300",
+          "count": 2
+        },
+        {
+          "dbf": 64723,
+          "id": "SW_075",
+          "count": 2
+        },
+        {
+          "dbf": 89144,
+          "id": "CS3_002",
+          "count": 2
+        },
+        {
+          "dbf": 97619,
+          "id": "TTN_463",
+          "count": 2
+        },
+        {
+          "dbf": 102148,
+          "id": "WW_092",
+          "count": 2
+        },
+        {
+          "dbf": 102903,
+          "id": "WW_441",
+          "count": 2
+        },
+        {
+          "dbf": 117892,
+          "id": "TLC_451",
+          "count": 2
+        },
+        {
+          "dbf": 122710,
+          "id": "CATA_490",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "miracle-rogue-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 930,
+      "heroId": "HERO_03",
+      "mainCopies": 30,
+      "sideboardCopies": 0,
+      "main": [
+        {
+          "dbf": 1914,
+          "id": "FP1_030",
+          "count": 1
+        },
+        {
+          "dbf": 63359,
+          "id": "WC_017",
+          "count": 1
+        },
+        {
+          "dbf": 65597,
+          "id": "DED_004",
+          "count": 1
+        },
+        {
+          "dbf": 102254,
+          "id": "DEEP_014",
+          "count": 1
+        },
+        {
+          "dbf": 103341,
+          "id": "TOY_510",
+          "count": 1
+        },
+        {
+          "dbf": 115088,
+          "id": "EDR_528",
+          "count": 1
+        },
+        {
+          "dbf": 125989,
+          "id": "JAIL_504",
+          "count": 1
+        },
+        {
+          "dbf": 126088,
+          "id": "CORE_RLK_567",
+          "count": 1
+        },
+        {
+          "dbf": 365,
+          "id": "EX1_144",
+          "count": 2
+        },
+        {
+          "dbf": 39426,
+          "id": "KAR_711",
+          "count": 2
+        },
+        {
+          "dbf": 40437,
+          "id": "CFM_630",
+          "count": 2
+        },
+        {
+          "dbf": 61159,
+          "id": "DMF_515",
+          "count": 2
+        },
+        {
+          "dbf": 61171,
+          "id": "DMF_519",
+          "count": 2
+        },
+        {
+          "dbf": 69623,
+          "id": "CORE_EX1_145",
+          "count": 2
+        },
+        {
+          "dbf": 72119,
+          "id": "TSC_916",
+          "count": 2
+        },
+        {
+          "dbf": 86209,
+          "id": "RLK_573",
+          "count": 2
+        },
+        {
+          "dbf": 90591,
+          "id": "ETC_076",
+          "count": 2
+        },
+        {
+          "dbf": 109324,
+          "id": "VAC_460",
+          "count": 2
+        },
+        {
+          "dbf": 130115,
+          "id": "BE_721",
+          "count": 2
+        }
+      ],
+      "sideboards": []
+    },
+    {
+      "key": "hundred-armor-warrior-legend",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 7,
+      "heroId": "HERO_01",
+      "mainCopies": 30,
+      "sideboardCopies": 3,
+      "main": [
+        {
+          "dbf": 344,
+          "id": "CS2_103",
+          "count": 1
+        },
+        {
+          "dbf": 42998,
+          "id": "ICC_281",
+          "count": 1
+        },
+        {
+          "dbf": 59151,
+          "id": "SCH_259",
+          "count": 1
+        },
+        {
+          "dbf": 64197,
+          "id": "DED_527",
+          "count": 1
+        },
+        {
+          "dbf": 64198,
+          "id": "SW_023",
+          "count": 1
+        },
+        {
+          "dbf": 71781,
+          "id": "TSC_908",
+          "count": 1
+        },
+        {
+          "dbf": 90749,
+          "id": "ETC_080",
+          "count": 1
+        },
+        {
+          "dbf": 102175,
+          "id": "DEEP_010",
+          "count": 1
+        },
+        {
+          "dbf": 102407,
+          "id": "TOY_907",
+          "count": 1
+        },
+        {
+          "dbf": 103441,
+          "id": "TOY_605",
+          "count": 1
+        },
+        {
+          "dbf": 111914,
+          "id": "GDB_142",
+          "count": 1
+        },
+        {
+          "dbf": 115139,
+          "id": "EDR_856",
+          "count": 1
+        },
+        {
+          "dbf": 126002,
+          "id": "JAIL_384",
+          "count": 1
+        },
+        {
+          "dbf": 129935,
+          "id": "BE_557",
+          "count": 1
+        },
+        {
+          "dbf": 67193,
+          "id": "AV_108",
+          "count": 2
+        },
+        {
+          "dbf": 72588,
+          "id": "TSC_940",
+          "count": 2
+        },
+        {
+          "dbf": 75631,
+          "id": "TID_714",
+          "count": 2
+        },
+        {
+          "dbf": 76302,
+          "id": "CORE_EX1_606",
+          "count": 2
+        },
+        {
+          "dbf": 100875,
+          "id": "YOG_502",
+          "count": 2
+        },
+        {
+          "dbf": 106382,
+          "id": "VAC_528",
+          "count": 2
+        },
+        {
+          "dbf": 119786,
+          "id": "TIME_873",
+          "count": 2
+        },
+        {
+          "dbf": 120828,
+          "id": "TIME_715",
+          "count": 2
+        }
+      ],
+      "sideboards": [
+        {
+          "ownerDbf": 90749,
+          "ownerId": "ETC_080",
+          "cards": [
+            {
+              "dbf": 344,
+              "id": "CS2_103",
+              "count": 1
+            },
+            {
+              "dbf": 79779,
+              "id": "MAW_032",
+              "count": 1
+            },
+            {
+              "dbf": 90678,
+              "id": "ETC_417",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "40-dragon-druid-backup",
+      "format": 1,
+      "formatName": "WILD",
+      "heroDbf": 274,
+      "heroId": "HERO_06",
+      "mainCopies": 40,
+      "sideboardCopies": 6,
+      "main": [
+        {
+          "dbf": 1914,
+          "id": "FP1_030",
+          "count": 1
+        },
+        {
+          "dbf": 48757,
+          "id": "BOT_434",
+          "count": 1
+        },
+        {
+          "dbf": 66953,
+          "id": "AV_205",
+          "count": 1
+        },
+        {
+          "dbf": 79767,
+          "id": "REV_018",
+          "count": 1
+        },
+        {
+          "dbf": 86507,
+          "id": "NX2_010",
+          "count": 1
+        },
+        {
+          "dbf": 90749,
+          "id": "ETC_080",
+          "count": 1
+        },
+        {
+          "dbf": 96671,
+          "id": "TTN_903",
+          "count": 1
+        },
+        {
+          "dbf": 102426,
+          "id": "DEEP_026",
+          "count": 1
+        },
+        {
+          "dbf": 102531,
+          "id": "WON_012",
+          "count": 1
+        },
+        {
+          "dbf": 102983,
+          "id": "TOY_330",
+          "count": 1
+        },
+        {
+          "dbf": 113184,
+          "id": "LEG_CS3_033",
+          "count": 1
+        },
+        {
+          "dbf": 113321,
+          "id": "EDR_000",
+          "count": 1
+        },
+        {
+          "dbf": 95,
+          "id": "EX1_164",
+          "count": 2
+        },
+        {
+          "dbf": 1124,
+          "id": "CS2_013",
+          "count": 2
+        },
+        {
+          "dbf": 55052,
+          "id": "DRG_318",
+          "count": 2
+        },
+        {
+          "dbf": 56680,
+          "id": "BT_130",
+          "count": 2
+        },
+        {
+          "dbf": 65583,
+          "id": "DED_002",
+          "count": 2
+        },
+        {
+          "dbf": 73774,
+          "id": "TSC_654",
+          "count": 2
+        },
+        {
+          "dbf": 94205,
+          "id": "ETC_376",
+          "count": 2
+        },
+        {
+          "dbf": 95405,
+          "id": "JAM_034",
+          "count": 2
+        },
+        {
+          "dbf": 97352,
+          "id": "TTN_924",
+          "count": 2
+        },
+        {
+          "dbf": 101051,
+          "id": "WW_819",
+          "count": 2
+        },
+        {
+          "dbf": 101978,
+          "id": "WW_826",
+          "count": 2
+        },
+        {
+          "dbf": 102423,
+          "id": "DEEP_025",
+          "count": 2
+        },
+        {
+          "dbf": 102537,
+          "id": "WON_014",
+          "count": 2
+        },
+        {
+          "dbf": 120746,
+          "id": "TIME_701",
+          "count": 2
+        }
+      ],
+      "sideboards": [
+        {
+          "ownerDbf": 90749,
+          "ownerId": "ETC_080",
+          "cards": [
+            {
+              "dbf": 102227,
+              "id": "CORE_UNG_205",
+              "count": 1
+            },
+            {
+              "dbf": 120266,
+              "id": "TIME_024",
+              "count": 1
+            },
+            {
+              "dbf": 132547,
+              "id": "BE_009",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "ownerDbf": 102983,
+          "ownerId": "TOY_330",
+          "cards": [
+            {
+              "dbf": 104949,
+              "id": "TOY_330t97",
+              "count": 1
+            },
+            {
+              "dbf": 104951,
+              "id": "TOY_330t99",
+              "count": 1
+            },
+            {
+              "dbf": 110446,
+              "id": "TOY_330t11",
+              "count": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
