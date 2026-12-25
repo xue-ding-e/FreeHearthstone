@@ -28,7 +28,7 @@ function Test-FreeStep([string]$Step) {
     if ($LASTEXITCODE) {throw "$Step failed ($LASTEXITCODE)"}
 }
 $vars=@('TEMP','TMP','HOU_TESTER_BOARD_KEY','HOU_TESTER_HOST','ArenaCardPool','FreeProjection','FreeCardIndex',
-        'SOLOSTONE_RELEASE_TAG','CARGO_TARGET_DIR','NuGetAudit','TestHooks','SOLOSTONE_PRIVATE_TESTS','HOU_BOARD_SIGNER_PROFILE')
+        'SOLOSTONE_RELEASE_TAG','CARGO_TARGET_DIR','CARGO_ENCODED_RUSTFLAGS','RUSTFLAGS','NuGetAudit','TestHooks','SOLOSTONE_PRIVATE_TESTS','HOU_BOARD_SIGNER_PROFILE')
 $keep=@{}
 foreach($v in $vars){$keep[$v]=[Environment]::GetEnvironmentVariable($v)}
 Push-Location -LiteralPath $root
@@ -69,11 +69,24 @@ try {
     $env:FreeCardIndex="$stageRoot/catalog.tsv"
     & ./installer/Build-PeerProjection.ps1 -Stage "$stageRoot/projection"
     $env:FreeProjection="$stageRoot/projection/peer"
+    # Rust keeps file!() and panic-site paths even after symbols have been stripped.
+    # Preserve useful relative diagnostics without shipping the builder's user profile.
+    $maps=[Collections.Generic.List[string]]::new()
+    foreach ($source in @($env:USERPROFILE,$env:CARGO_HOME,$env:RUSTUP_HOME,$stageRoot,$root,$env:CARGO_TARGET_DIR)) {
+        if (!$source) { continue }
+        $normalized=[IO.Path]::GetFullPath($source)
+        foreach ($path in @($normalized,$normalized.Replace('\','/'),"\\?\$normalized") | Select-Object -Unique) {
+            $maps.Add("--remap-path-prefix=$path=/build")
+        }
+    }
+    $env:CARGO_ENCODED_RUSTFLAGS=$maps -join [char]31
     Push-Location -LiteralPath arena
     try {
         & cargo build --locked --offline --release --jobs 6
         Test-FreeStep 'Rune release'
     } finally { Pop-Location }
+    & python -X utf8 -B ./tools/check_build_paths.py "$env:CARGO_TARGET_DIR/release/solostone-arena.exe"
+    Test-FreeStep 'desktop source paths'
     & ./server/Build-Lab.ps1 -OutDir "$stageRoot/publish"
     & ./server/Pack-Lab.ps1 -OutDir $package -WindowsBuild "$stageRoot/publish"
     [IO.File]::Copy($runtime,"$package/SoloStone-Sandbox-win-x64.zip",$false)
@@ -99,6 +112,8 @@ try {
         }
         [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",(ConvertTo-Json -InputObject $clean -Depth 3))
     } else { [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",'[]') }
+    & python -X utf8 -B ./tools/check_build_paths.py "$public/FreeHearthstone.exe" "$public/fh.exe" "$components/SoloStone.Plugin.dll" "$components/SabberStoneCore.dll" "$stageRoot/publish/player/SoloStone.MatchLab.dll" "$env:FreeProjection/FreeHearthstone.PeerBoard.dll"
+    Test-FreeStep 'distribution binary paths'
     & "$public/fh.exe" info > "$stageRoot/tool-info.json"
     Test-FreeStep 'tool invocation'
     $info=Get-Content "$stageRoot/tool-info.json" -Raw | ConvertFrom-Json
