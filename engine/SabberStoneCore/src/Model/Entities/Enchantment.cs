@@ -220,7 +220,7 @@ namespace SabberStoneCore.Model.Entities
 		{
 			int id = controller.Game.NextId;
             bool turnOnly = card[GameTag.TAG_ONE_TURN_EFFECT] == 1 &&
-                !(controller.Game.LastingLeechingPoison && card.Id == "ICC_221e" && target is Weapon);
+                !Actions.LeechingPoisonRules.StaysOnWeapon(controller.Game, card, target);
 
 			var tags = new EntityData(4);
             // Raptor grants a keyword with no dedicated enchantment definition. Keep the

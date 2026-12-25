@@ -42,8 +42,8 @@ internal static partial class MonsterHuntHeroesProof
                 case "ICC_221":
                     Check(HasAttachment(weapon, "ICC_221e") && game.Process(HeroAttackTask.Any(owner, owner.Opponent.Hero)) && owner.Hero.Damage == 3 &&
                         owner.Opponent.Hero.Damage == 3, "Leeching Poison heals from weapon damage");
-                    Check(game.Process(EndTurnTask.Any(owner)) && !weapon.HasLifeSteal && !HasAttachment(weapon, "ICC_221e"),
-                        "Leeching Poison expires at end of turn");
+                    Check(game.Process(EndTurnTask.Any(owner)) && weapon.HasLifeSteal && HasAttachment(weapon, "ICC_221e"),
+                        "Leeching Poison stays on the equipped weapon after the turn");
                     break;
                 case "ICC_233":
                     Check(enemy.Damage == 3 && owner.Hero.Damage == 6 && owner.Hero.Weapon == null && weapon.Zone == owner.HandZone,

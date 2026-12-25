@@ -206,7 +206,7 @@ namespace SabberStoneCore.Config
 		/// </summary>
 		public long? RandomSeed { get; set; }
         // Frozen on game creation. A rule selection applies only to this match and its clones.
-        public bool LastingLeechingPoison { get; set; }
+        public bool LastingLeechingPoison { get; set; } = Actions.LeechingPoisonRules.DefaultLasting;
 
 		// Only schema-2 replay hosts may select this; MemberwiseClone preserves it.
 		internal bool LegacyPoolReplay { get; set; }

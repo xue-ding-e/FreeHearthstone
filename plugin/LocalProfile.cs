@@ -1719,7 +1719,7 @@ public sealed partial class LocalProfile : IDisposable
         LocalCustomDeck saved = next.CustomDecks.SingleOrDefault(deck => deck.Id == id)
             ?? throw new InvalidOperationException("Saved draft does not exist.");
         if (cosmetics != null) ApplyCosmetics(saved, ValidDeckCosmetics(next, draft.Hero, cosmetics, profileOptions.AllCosmetics));
-        if (saved.PlayTemplate != null) { saved.PickedRecipe = true; saved.LegacyTemplate = false; }
+        if (saved.PlayTemplate != null || saved.LegacyTemplate) { saved.PickedRecipe = true; saved.LegacyTemplate = false; }
         saved.Name = draft.Name; saved.Hero = draft.Hero; saved.Cards = draft.CardIds; saved.SortOrder = sortOrder;
         saved.Sideboards = boards; saved.Format = targetFormat;
         saved.IncompleteImport = targetFormat == WildFormat && LocalDecks.WildNeedsImportedSupport(draft.CardIds, boards);
@@ -1738,7 +1738,7 @@ public sealed partial class LocalProfile : IDisposable
             throw new ArgumentException("Unknown deck format.");
         LocalDeck draft = LedgerDeck(name, saved.Hero, saved.Cards, saved.Sideboards, false, targetFormat);
         if (cosmetics != null) ApplyCosmetics(saved, ValidDeckCosmetics(next, draft.Hero, cosmetics, profileOptions.AllCosmetics));
-        if (saved.PlayTemplate != null) { saved.PickedRecipe = true; saved.LegacyTemplate = false; }
+        if (saved.PlayTemplate != null || saved.LegacyTemplate) { saved.PickedRecipe = true; saved.LegacyTemplate = false; }
         saved.Name = draft.Name; saved.Format = targetFormat;
         Commit(next);
     }
@@ -2026,7 +2026,7 @@ public sealed partial class LocalProfile : IDisposable
         var saved = next.CustomDecks.SingleOrDefault(deck => deck.Id == id)
             ?? throw new InvalidOperationException("Saved draft does not exist.");
         if (cosmetics != null) ApplyCosmetics(saved, ValidDeckCosmetics(next, draft.Hero, cosmetics, profileOptions.AllCosmetics));
-        if (saved.PlayTemplate != null) { saved.PickedRecipe = true; saved.LegacyTemplate = false; }
+        if (saved.PlayTemplate != null || saved.LegacyTemplate) { saved.PickedRecipe = true; saved.LegacyTemplate = false; }
         saved.Name = draft.Name; saved.Hero = draft.Hero; saved.SortOrder = sortOrder;
         saved.CardEntries = entries; saved.Sideboards = boards; saved.Format = targetFormat;
         saved.IncompleteImport = targetFormat == WildFormat && LocalDecks.WildNeedsImportedSupport(draft.CardIds, boards);

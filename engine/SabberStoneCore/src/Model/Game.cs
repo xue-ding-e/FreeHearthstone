@@ -366,7 +366,8 @@ namespace SabberStoneCore.Model
 			Random = new Util.DeepCloneableRandom(Seed);
 			IdEntityDic = new EntityList(75);
 			_gameConfig = gameConfig;
-            LastingLeechingPoison = gameConfig.LastingLeechingPoison;
+            // Pre-versioned journals were recorded with the printed one-turn effect.
+            LastingLeechingPoison = !HistoricalCardReplay && gameConfig.LastingLeechingPoison;
 			EnableCorpses = gameConfig.EnableCorpses;
 			Game = this;
 			Auras = new List<IAura>();

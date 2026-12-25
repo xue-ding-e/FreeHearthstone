@@ -133,8 +133,9 @@ public sealed class PuzzleRun
             Player1StartingHealth=a.MaxHealth,Player2StartingHealth=b.MaxHealth,
             Player1SkipOpeningDraws=true,Player2SkipOpeningDraws=true,SkipCoin=true,StartAtDecision=true,
             SkipMulligan=true,Shuffle=false,ForceFirstPlayer=true,StartPlayer=spec.First,RandomSeed=spec.Seed,
-            PoolFormat=GenerationFormat.Wild,FormatType=FormatType.FT_WILD,History=true,EnableCorpses=true,
-            LastingLeechingPoison=spec.Effects.Contains("lasting-poison")
+            // The legacy "lasting-poison" declaration remains valid. The empty list now
+            // inherits the engine's weapon-bound default instead of disabling it.
+            PoolFormat=GenerationFormat.Wild,FormatType=FormatType.FT_WILD,History=true,EnableCorpses=true
         });
         game.StartGame();
         Require(game.State!=State.COMPLETE && game.Turn==1,"unsupported_opening");
@@ -212,7 +213,7 @@ public sealed class PuzzleRun
         var me=who==1?g.Player1:g.Player2;
         var options=Status=="playing"?state.Actions.Where(m=>m.Kind!=ClientActionKind.Concede).ToArray():[];
         return new(Id,spec.Title,version,Status,Reason,path.Count,spec.Limit,engine.Turn,who,spec.Goal,
-            g.PuzzleRollsUsed,OfficialCatalog.Localize(state.Player),options,Quest(me),Quest(me.Opponent),path.ToArray());
+            g.PuzzleRollsUsed,OfficialCatalog.Localize(state.Player,g.LastingLeechingPoison),options,Quest(me),Quest(me.Opponent),path.ToArray());
     }
     public void Play(int index)
     {

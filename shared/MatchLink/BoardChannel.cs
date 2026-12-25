@@ -9,7 +9,8 @@ namespace SoloStone.MatchLink;
 // The game writes a receipt or a single gesture. Neither file can contain an address, token or seed.
 public sealed record BoardStamp(Guid Binding, Guid Match, int Seat, long Sequence, long Version);
 public sealed record DisplayPacket(int Kind, byte[] Bytes);
-public sealed record BoardDisplay(BoardStamp Stamp, int Format, bool Finished, DisplayPacket[] Packets);
+public sealed record BoardDisplay(BoardStamp Stamp, int Format, bool Finished, DisplayPacket[] Packets,
+    bool LastingPoison = true);
 public sealed record BoardGesture(BoardStamp Stamp, string Kind, int Id, int Index, int Target, int Sub,
     int Position, int[] Picks);
 
@@ -67,6 +68,8 @@ public static partial class SeatChannel
                 writer.Write(packet.Bytes.Length);
                 writer.Write(packet.Bytes);
             }
+            // Local presentation only. Never forward executable text or user configuration.
+            writer.Write(frame.LastingPoison);
         });
     }
 
@@ -85,7 +88,15 @@ public static partial class SeatChannel
             if (bytes.Length != size) throw new EndOfStreamException();
             return new DisplayPacket(kind, bytes);
         });
-        return new BoardDisplay(stamp, format, finished, packets);
+        // Old local views predate the rule bit and used the one-turn client text.
+        bool lasting = false;
+        if (reader.BaseStream.Position < reader.BaseStream.Length)
+        {
+            byte value = reader.ReadByte();
+            if (value > 1) throw new InvalidDataException("bad_board_duration");
+            lasting = value == 1;
+        }
+        return new BoardDisplay(stamp, format, finished, packets, lasting);
     });
 
     public static void Acknowledge(string directory, BoardStamp stamp) =>

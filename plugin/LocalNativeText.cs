@@ -89,9 +89,30 @@ internal static class LocalNativeText
     // from, else the engine's English. `status` says which and why.
     internal static string RawFor(string cardId, string locale) => RawFor(cardId, locale, out _);
 
-    internal static string RawFor(string cardId, string locale, out LocalizedCardText.Status status)
+    internal static string RawFor(string cardId, string locale, out LocalizedCardText.Status status) =>
+        RawFor(cardId, locale, out status, null);
+
+    private static string RawFor(string cardId, string locale, out LocalizedCardText.Status status, bool? lastingPoison)
     {
         status = LocalizedCardText.Status.English;
+#if ENGINE_SOURCE
+        var effectKey = SabberStoneCore.Actions.LeechingPoisonRules.TextSource(cardId,
+            lastingPoison ?? SabberStoneCore.Actions.LeechingPoisonRules.DefaultLasting);
+        if (effectKey != null)
+        {
+            // This is text only. The native ID, cost, art, premium and rule entity stay
+            // on the original card. Avoid caching one room's duration for the next.
+            if (locale == "zhCN")
+            {
+                status = LocalizedCardText.Status.Localized;
+                return SabberStoneCore.Actions.LeechingPoisonRules.ChineseText(cardId,
+                    lastingPoison ?? SabberStoneCore.Actions.LeechingPoisonRules.DefaultLasting);
+            }
+            var template = Cards.FromId(effectKey);
+            status = LocalizedCardText.Lookup(locale, effectKey, template.Text, out string description);
+            return status == LocalizedCardText.Status.Localized ? description : template.Text;
+        }
+#endif
         if (string.IsNullOrEmpty(cardId) || !TextByNativeId.TryGetValue(cardId, out string english)) return null;
         if (locale != null && EngineIdByNativeId.TryGetValue(cardId, out string engineId))
         {
@@ -106,7 +127,7 @@ internal static class LocalNativeText
         && System.Text.RegularExpressions.Regex.IsMatch(text.Trim(), @"^\{0\}\s+\{1\}$");
 
     internal static bool TryGetOverride(bool staged, string cardId, Func<string, string> defaultVariant,
-        string locale, out string text)
+        string locale, out string text, bool? lastingPoison = null)
     {
         text = null;
         if (!staged || string.IsNullOrEmpty(cardId) || defaultVariant == null) return false;
@@ -120,7 +141,7 @@ internal static class LocalNativeText
             if (definition != null && (definition.Tags.ContainsKey(SabberStoneCore.Enums.GameTag.MODULAR_ENTITY_PART_1)
                 || definition.Tags.ContainsKey(SabberStoneCore.Enums.GameTag.MODULAR_ENTITY_PART_2)
                 || IsBuilderTemplate(definition.Text))) return false;
-            string rawText = RawFor(cardId, locale);
+            string rawText = RawFor(cardId, locale, out _, lastingPoison);
             if (string.IsNullOrEmpty(rawText)) return false;
             text = NormalizeRawText(defaultVariant(rawText));
             return !string.IsNullOrEmpty(text);

@@ -11,7 +11,7 @@ using SoloStone.Server.Protocol;
 namespace SoloStone.Server.Rules;
 
 public sealed record FormatConfig(MatchMode Mode, FormatType Format, GenerationFormat Pool, string DataVersion,
-    bool LastingPoison = false, int FirstSeat = 0);
+    bool LastingPoison = LeechingPoisonRules.DefaultLasting, int FirstSeat = 0);
 
 public sealed class RulesetCatalog : IRuleFactory
 {
@@ -40,7 +40,7 @@ public sealed class RulesetCatalog : IRuleFactory
         MatchMode.StandardCasual or MatchMode.StandardRanked =>
             new(mode, FormatType.FT_STANDARD, GenerationFormat.Standard, ConstructedVersion),
         MatchMode.WildRanked => new(mode, FormatType.FT_WILD, GenerationFormat.Wild,
-            OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v3" : ConstructedVersion),
+            OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v4" : ConstructedVersion + "-wild-v4"),
         MatchMode.ClassicCasual when ClassicAvailable.Value =>
             new(mode, FormatType.FT_CLASSIC, GenerationFormat.Classic, "classic-2014"),
         _ => throw new MatchException("ruleset_unavailable")
@@ -160,6 +160,18 @@ public sealed class RulesetCatalog : IRuleFactory
     public IRuleEngine Create(MatchMode mode, long seed, PlayerSeatSetup first, PlayerSeatSetup second)
         => CreateWithRules(mode, seed, first, second, new RoomRulesDto());
 
+    // The same frozen room policy drives the match and the local native text.
+    // A new client may connect to an older host until both players upgrade.
+    public static bool BoardUsesLastingPoison(RoomInfoDto room)
+    {
+        if (room.Mode != "wild_ranked") return LeechingPoisonRules.DefaultLasting;
+        var configured = Configured(MatchMode.WildRanked, room.Rules);
+        if (room.Rules.Tuning?.Effects.Any(e => e.CardId == LeechingPoisonRules.SpellId &&
+            e.Property == "lifesteal_duration") == true) return configured.LastingPoison;
+        return room.CardDataVersion is not ("black-empire-37.2-wild-v1" or "black-empire-37.2-wild-v2"
+            or "black-empire-37.2-wild-v3" or "violet-hold-2026-09") && configured.LastingPoison;
+    }
+
     public static FormatConfig Configured(MatchMode mode, RoomRulesDto policy)
     {
         var format=Format(mode);
@@ -174,9 +186,9 @@ public sealed class RulesetCatalog : IRuleFactory
             // or arbitrary tags. The engine gets a value per match, not a mutable global CardDef.
             format = patch switch
             {
-                { CardId: "ICC_221", Property: "lifesteal_duration", Value: "weapon" }
+                { CardId: LeechingPoisonRules.SpellId, Property: "lifesteal_duration", Value: "weapon" }
                     when mode==MatchMode.WildRanked => format with { LastingPoison = true },
-                { CardId: "ICC_221", Property: "lifesteal_duration", Value: "turn" } => format with { LastingPoison = false },
+                { CardId: LeechingPoisonRules.SpellId, Property: "lifesteal_duration", Value: "turn" } => format with { LastingPoison = false },
                 _ => throw new MatchException("unsupported_effect")
             };
         }

@@ -98,7 +98,36 @@ public sealed partial class LocalProfile
     // Classify only intact rows from a verified batch. Keep all original serialized records.
     internal static void RecognizeLegacyTemplates(LocalProfileData next)
     {
-        if (next.PlayOptions == null || next.CustomDecks == null) return;
+        if (next.CustomDecks == null) return;
+        // The oldest all-decks wizard wrote ordinary-looking purchased decks with
+        // a reserved zero-cost receipt. Only a matching, untouched batch is hidden.
+        // Neither a receipt by itself nor a recipe name is enough to hide a deck.
+        var receipts = (next.Purchases ?? new List<LocalPurchaseReceipt>())
+            .Where(r => r?.Kind == "Deck" && r.Quantity == 1 && r.GoldPaid == 0 && r.PriceBeforeKit == 0 &&
+                r.KitId == null && r.Granted?.DeckId != null && r.Granted.RecipeId != null &&
+                r.RequestId == SandboxDeckRequestPrefix + r.ProductId)
+            .GroupBy(r => r.Granted.DeckId.Value).Where(g => g.Count() == 1)
+            .ToDictionary(g => g.Key, g => g.Single().Granted.RecipeId);
+        if (receipts.Count >= 16)
+        {
+            foreach (var deck in next.CustomDecks)
+            {
+                if (deck == null || deck.PickedRecipe || deck.PlayTemplate != null || deck.Id != deck.SortOrder ||
+                    deck.SourceRecipeId == null || !receipts.TryGetValue(deck.Id, out var source) || source != deck.SourceRecipeId ||
+                    deck.Coin.HasValue || deck.CardBack.HasValue || deck.RandomCardBack || deck.RandomHeroUseFavorite ||
+                    !deck.RandomCoinUseFavorite || !deck.RandomPetUseFavorite || !string.IsNullOrEmpty(deck.HeroSkin) ||
+                    !string.IsNullOrEmpty(deck.PetFamily) || !string.IsNullOrEmpty(deck.PetForm) || deck.IncompleteImport) continue;
+                var recipe = LocalShop.Default.Library.FindRecipe(source);
+                if (recipe == null || recipe.Name != deck.Name || recipe.Hero != deck.Hero ||
+                    (deck.Format ?? StandardFormat) != (recipe.IsClassic ? ClassicFormat : recipe.IsWild ? WildFormat : StandardFormat)) continue;
+                if (deck.Cards.SequenceEqual(recipe.Cards.SelectMany(row => Enumerable.Repeat(row.Id,row.Count))) &&
+                    deck.Sideboards.Count == recipe.Sideboards.Count &&
+                    deck.Sideboards.All(b => recipe.Sideboards.Any(rb => b.Source == rb.Owner &&
+                        b.Cards.SequenceEqual(rb.Cards.SelectMany(row => Enumerable.Repeat(row.Id,row.Count))))))
+                    deck.LegacyTemplate = true;
+            }
+        }
+        if (next.PlayOptions == null) return;
         var possible = next.CustomDecks.Where(d => d != null && d.PlayTemplate != null &&
             !d.PickedRecipe && d.SourceRecipeId == null && d.Id >= FirstAllocatedCustomDeckId).ToArray();
         if (possible.Length < 16) return;

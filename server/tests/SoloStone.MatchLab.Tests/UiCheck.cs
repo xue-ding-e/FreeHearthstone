@@ -24,6 +24,13 @@ internal static class UiCheck
         channel.Enqueue(first, "wild_ranked");
         channel.Enqueue(first with { Sequence = 2, Packets = [] }, "wild_ranked");
         var display = SeatChannel.ReadBoard(path);
+        if (!display.LastingPoison) throw new Exception("default weapon lifetime lost by the board link");
+        try
+        {
+            channel.Enqueue(first with { Sequence=3 }, "wild_ranked", false);
+            throw new Exception("accepted a mid-match display rule change");
+        }
+        catch (InvalidDataException e) when(e.Message=="board_rule_changed") { }
         if (display.Format != 1 || display.Stamp.Sequence != 1) throw new Exception("frame overwritten before ack");
         SeatChannel.Acknowledge(path, display.Stamp with { Seat = 1 });
         channel.PollBoard(null, false);

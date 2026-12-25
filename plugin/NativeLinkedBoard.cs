@@ -172,7 +172,8 @@ internal static partial class ClientBridge
             if (next.Stamp == previous) return; // Awaiting the companion's receipt read.
             if (next.Stamp.Binding != previous.Binding || next.Stamp.Match != previous.Match ||
                 next.Stamp.Seat != previous.Seat || next.Stamp.Sequence != previous.Sequence + 1 ||
-                next.Stamp.Version < previous.Version || next.Format != linkedBoard.Format)
+                next.Stamp.Version < previous.Version || next.Format != linkedBoard.Format ||
+                next.LastingPoison != linkedBoard.LastingPoison)
                 throw new InvalidDataException("board_gap");
             DeliverLinkedBoard(next);
         }

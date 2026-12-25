@@ -56,6 +56,32 @@ internal static class PlaySettingsTests
         byte[] before = File.ReadAllBytes(path);
         string options = Path.Combine(Path.GetDirectoryName(path)!, "profile-options.xml");
         byte[] originalOptions = File.ReadAllBytes(options);
+        var wizard = new ProfileOptions();
+        wizard.SetFullUnlock(true);
+        var playerSlot=ProfileCatalog.CreateForPlayer(original,"Manual sandbox",wizard);
+        using (var player=new LocalProfile(ProfileCatalog.ProfilePathForId(original,playerSlot.Id)))
+        {
+            Check(player.PlaySettings.FullUnlock && player.CustomDeckCount==0 && player.Purchases.Count==0
+                && player.OwnedCount("TTN_922")>=2, "player wizard unlocks cards and recipes without synthetic receipts");
+        }
+        var previousWizard=ProfileCatalog.Create(original,"Old sandbox",wizard,false);
+        var previousPath=ProfileCatalog.ProfilePathForId(original,previousWizard.Id);
+        using (var player=new LocalProfile(previousPath))
+        {
+            Check(player.Purchases.Count>15 && player.CustomDeckCount==0,"verified old wizard receipts stay off the tray");
+            var state=player.PlaySettings;
+            state.ShowLegacyTemplates=true;
+            player.ChangePlaySettings(state);
+            Check(player.CustomDeckCount>15,"old drafts are still accessible");
+            var chosen=player.CustomDecks.First();
+            player.SaveDraft(chosen.Id,"玩家修改",chosen.Hero,chosen.Cards,chosen.SortOrder,
+                chosen.Sideboards,null,chosen.Format);
+            state.ShowLegacyTemplates=false;
+            player.ChangePlaySettings(state);
+            Check(player.CustomDeckCount==1 && player.CustomDecks.Single().Name=="玩家修改","edited legacy receipt deck remains visible");
+        }
+        using(var player=new LocalProfile(previousPath)) Check(player.CustomDeckCount==1 &&
+            player.CustomDecks.Single().PickedRecipe,"manual edit survives restart");
         string legacy = Path.Combine(root, "two-modes", "unlocked", "profile.xml");
         ProfileCatalog.PrepareInstant(legacy);
         string id = ProfileCatalog.SelectedId(legacy);

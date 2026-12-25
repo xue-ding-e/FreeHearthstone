@@ -119,7 +119,10 @@ try
     var display = new BoardDisplay(stamp, 0, false, new[] { new DisplayPacket(19, new byte[] { 1, 2, 3 }) });
     SeatChannel.PublishBoard(bridge, display);
     var board = SeatChannel.ReadBoard(bridge);
-    Check(board.Stamp == stamp && board.Packets.Single().Bytes.SequenceEqual(new byte[] { 1, 2, 3 }), "board frame");
+    Check(board.Stamp == stamp && board.LastingPoison && board.Packets.Single().Bytes.SequenceEqual(new byte[] { 1, 2, 3 }), "board frame");
+    SeatChannel.PublishBoard(bridge, display with { LastingPoison = false });
+    Check(!SeatChannel.ReadBoard(bridge).LastingPoison, "explicit turn-only rule survives board serialization");
+    SeatChannel.PublishBoard(bridge,display);
     SeatChannel.Acknowledge(bridge, board.Stamp);
     Check(SeatChannel.ReadAcknowledgment(bridge) == stamp, "board receipt");
     var gesture = new BoardGesture(stamp, "choice", 5, 0, 0, -1, 0, new[] { 3, 7 });

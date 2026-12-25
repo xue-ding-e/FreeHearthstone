@@ -10,6 +10,7 @@ internal sealed class BoardLink(string directory)
     private long consumed;
     private BoardResult? result;
     private bool returned;
+    private bool? lockedPoison;
     private (long Version,long Due)? clock;
     internal bool OpeningConsumed => delivered != null;
 
@@ -19,6 +20,7 @@ internal sealed class BoardLink(string directory)
         delivered = latest = null;
         result = null;
         returned = false;
+        lockedPoison = null;
         clock = null;
         consumed = 0;
         foreach (string name in new[] { SeatChannel.BoardFile, SeatChannel.BoardReceipt, SeatChannel.BoardAction,
@@ -58,8 +60,16 @@ internal sealed class BoardLink(string directory)
     }
 
     // MatchClient authenticates frames before the UI receives them. A slow game must not cause a gap.
-    internal void Enqueue(BoardFrameDto frame, string mode)
+    internal void Enqueue(BoardFrameDto frame, RoomInfoDto room)
     {
+        var lasting = SoloStone.Server.Rules.RulesetCatalog.BoardUsesLastingPoison(room);
+        Enqueue(frame, room.Mode, lasting);
+    }
+
+    internal void Enqueue(BoardFrameDto frame, string mode, bool lasting = true)
+    {
+        if (lockedPoison.HasValue && lockedPoison.Value != lasting)
+            throw new InvalidDataException("board_rule_changed");
         var stamp = new BoardStamp(Guid.ParseExact(frame.Challenge, "N"), Guid.Parse(frame.Match),
             frame.Seat, frame.Sequence, frame.Version);
         if (queued.Count >= 48 || stamp.Sequence != (latest?.Sequence ?? 0) + 1 ||
@@ -73,8 +83,9 @@ internal sealed class BoardLink(string directory)
             _ => throw new InvalidDataException("unsupported_board_format")
         };
         latest = stamp;
+        lockedPoison = lasting;
         queued.Enqueue(new(stamp, format, frame.Finished,
-            frame.Packets.Select(p => new DisplayPacket(p.Kind, p.Bytes)).ToArray()));
+            frame.Packets.Select(p => new DisplayPacket(p.Kind, p.Bytes)).ToArray(), lasting));
         if (queued.Count == 1) SeatChannel.PublishBoard(directory, queued.Peek());
     }
 

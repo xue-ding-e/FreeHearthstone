@@ -87,7 +87,7 @@ internal sealed partial class SeatForm
     {
         try
         {
-            link!.Board.Enqueue(frame, peer.Room!.Mode);
+            link!.Board.Enqueue(frame, peer.Room!);
             if (frame.Sequence == 1)
             {
                 openingPublished = true;

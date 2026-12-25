@@ -1,6 +1,7 @@
 using System.Text;
 using SabberStoneCore.Model;
 using SabberStoneCore.Loader;
+using SabberStoneCore.Actions;
 
 namespace SoloStone.Server.Rules;
 
@@ -8,6 +9,9 @@ namespace SoloStone.Server.Rules;
 // strings, are wire identifiers. An unverified label must not be silently turned into a translation.
 public sealed record CatalogEntry(int Dbf,string Id,string Name,string Class,int Set,int Flags)
 {
+    public string? RulesText => LeechingPoisonRules.PlainText(Id, LeechingPoisonRules.DefaultLasting);
+    public string? LifestealDuration => LeechingPoisonRules.IsAffected(Id)
+        ? (LeechingPoisonRules.DefaultLasting ? "weapon" : "turn") : null;
     public bool Standard=>(Flags&1)!=0;
     public bool Wild=>(Flags&2)!=0;
     public bool Implemented=>!HeroPortrait && (Flags&8)!=0;
@@ -23,10 +27,11 @@ public static class OfficialCatalog
     public static IEnumerable<CatalogEntry> All=>Loaded.Value.Values;
     public static string Name(string? id) => string.IsNullOrWhiteSpace(id)?"—":
         Loaded.Value.TryGetValue(id,out var record)?record.Name:id;
-    public static SoloStone.Server.Protocol.PlayerViewDto Localize(SoloStone.Server.Protocol.PlayerViewDto input)
+    public static SoloStone.Server.Protocol.PlayerViewDto Localize(SoloStone.Server.Protocol.PlayerViewDto input,
+        bool lastingPoison = LeechingPoisonRules.DefaultLasting)
     {
         SoloStone.Server.Protocol.EntityViewDto Label(SoloStone.Server.Protocol.EntityViewDto entity)=>
-            entity with {Name=Name(entity.CardId),Text=null};
+            entity with {Name=Name(entity.CardId),Text=LeechingPoisonRules.PlainText(entity.CardId,lastingPoison)};
         SoloStone.Server.Protocol.SideDto Side(SoloStone.Server.Protocol.SideDto side)=> side with {
             Hero=Label(side.Hero),Power=Label(side.Power),Weapon=side.Weapon==null?null:Label(side.Weapon),
             Board=side.Board.Select(Label).ToArray()

@@ -47,11 +47,11 @@ internal sealed partial class DeckWorkshop : Form
         public override string ToString() => Id == null ? "主牌库" : "备选 · " + CardName(Id) + $" ({DeckbuildingRules.SlotCount(Id)})";
     }
     private sealed record HeroRow(string Id) { public override string ToString() => Hero(Id); }
-    private sealed record CardRow(Card Card)
+    private sealed record CardRow(Card Card, bool LastingPoison)
     {
         public override string ToString() => $"{Card.Cost,2}  {OfficialCatalog.Name(Card.Id)}   ·   {Card.Id}";
         public string Description => $"{OfficialCatalog.Name(Card.Id)}    {Card.Cost} 费    {Card.Type}    {Card.Rarity}    {Card.Set}    {Card.Id}    " +
-            System.Text.RegularExpressions.Regex.Replace(Card.Text ?? "", "<[^>]*>", "").Replace("[x]", "").Replace("\n", " ");
+            System.Text.RegularExpressions.Regex.Replace(LeechingPoisonRules.PlainText(Card.Id, LastingPoison) ?? Card.Text ?? "", "<[^>]*>", "").Replace("[x]", "").Replace("\n", " ");
         public bool Matches(string query) => query.Length == 0 ||
             Description.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             Card.AssetId.ToString() == query;
@@ -253,9 +253,10 @@ internal sealed partial class DeckWorkshop : Form
             target.Items.Add(new Destination(id));
         target.SelectedItem = target.Items.Cast<Destination>().FirstOrDefault(t => !resetOwner && t.Id == original) ?? target.Items[0];
         refreshing = false;
+        bool lasting = RulesetCatalog.Configured(mode, policy).LastingPoison;
         if (updatePool || original != OwnerId)
         {
-            available = editor.Pool(OwnerId).OrderBy(c => c.Cost).ThenBy(c => OfficialCatalog.Name(c.Id)).Select(c => new CardRow(c)).ToArray();
+            available = editor.Pool(OwnerId).OrderBy(c => c.Cost).ThenBy(c => OfficialCatalog.Name(c.Id)).Select(c => new CardRow(c, lasting)).ToArray();
             Filter();
         }
         var ids = OwnerId == null ? editor.Deck.Cards : editor.Deck.Sideboards?.GetValueOrDefault(OwnerId) ?? [];
@@ -264,7 +265,7 @@ internal sealed partial class DeckWorkshop : Form
         total.ForeColor = ids.Count == limit ? A : B;
         selected.BeginUpdate();
         selected.Items.Clear();
-        foreach (string id in ids) selected.Items.Add(new CardRow(Cards.FromId(id)));
+        foreach (string id in ids) selected.Items.Add(new CardRow(Cards.FromId(id), lasting));
         if (selected.Items.Count > 0) selected.SelectedIndex = Math.Clamp(before, 0, selected.Items.Count - 1);
         selected.EndUpdate();
         Buttons();

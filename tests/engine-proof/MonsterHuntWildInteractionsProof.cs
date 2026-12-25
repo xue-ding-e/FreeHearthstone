@@ -107,15 +107,15 @@ internal static partial class MonsterHuntHeroesProof
             var shuffled = (Weapon)owner.DeckZone.Single(c => c.Card.Id == id);
             Check(shuffled.Durability == 4 && shuffled.AttackDamage == 4 && shuffled.HasLifeSteal,
                 $"Kingsbane shuffles at full durability and retains both buffs exactly once ({shuffled.AttackDamage}/{shuffled.Durability})");
-            Check(game.Process(EndTurnTask.Any(owner)) && !shuffled.HasLifeSteal,
-                "Leeching Poison expires while Kingsbane is in the deck");
+            Check(game.Process(EndTurnTask.Any(owner)) && shuffled.HasLifeSteal,
+                "Leeching Poison persists while Kingsbane is in the deck");
             Check(game.Process(EndTurnTask.Any(enemy)), "the weapon owner starts a new turn");
             if (shuffled.Zone == owner.DeckZone) Generic.Draw(owner, shuffled);
             PlayCard(game, owner, shuffled);
-            Check(owner.Hero.Weapon.AttackDamage == 4 && owner.Hero.Weapon.Durability == 4,
+            Check(owner.Hero.Weapon.AttackDamage == 4 && owner.Hero.Weapon.Durability == 4 && owner.Hero.Weapon.HasLifeSteal,
                 "the shuffled Kingsbane retains both buffs after being equipped");
         }
-        Console.WriteLine("PASS M7 mechanic ICC_233 LOOT_542 NEW1_024 ICC_221: attack and durability across bounce and shuffle, timed Lifesteal expires in deck");
+        Console.WriteLine("PASS M7 mechanic ICC_233 LOOT_542 NEW1_024 ICC_221: attack and durability across bounce and shuffle, weapon-bound Lifesteal survives shuffle");
     }
 
     private static void LurkerSummon()

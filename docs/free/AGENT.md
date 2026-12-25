@@ -1,6 +1,6 @@
 # 给玩家本机 AI 的 FreeHearthstone 操作说明
 
-当前客户端 0.9.0-preview.15，工具协议版本 1。请以本机 `system_info`、MCP `tools/list` 和实际回执为准。玩家希望自己游玩时，协助查卡、设置和定位故障即可。不要擅自选择对手、打牌、认输、停服、删除存档或将个人信息外发。
+当前客户端 0.9.0-preview.16，工具协议版本 1。请以本机 `system_info`、MCP `tools/list` 和实际回执为准。玩家希望自己游玩时，协助查卡、设置和定位故障即可。不要擅自选择对手、打牌、认输、停服、删除存档或将个人信息外发。
 
 ## 1. 确定你拿到的文件
 
@@ -20,7 +20,7 @@
 .\fh.exe call puzzle_list
 ```
 
-预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.15` 格式，常规界面会去掉前缀。应有 21 个工具、8 道内置题目，当前构建的索引包含 18,841 行定义和编号关系。定义总数包括英雄、效果和非构筑卡。不能由此声称全部卡都可用。
+预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.16` 格式，常规界面会去掉前缀。应有 21 个工具、8 道内置题目，当前构建的索引包含 18,841 行定义和编号关系。定义总数包括英雄、效果和非构筑卡。不能由此声称全部卡都可用。
 
 ### 传参不受 PowerShell 引号规则影响的方式
 
@@ -108,6 +108,8 @@ MCP 读 `result.structuredContent` 或同内容的 `result.content[0].text`。�
 `launcher_open` 可用 home、play、library、data、rank、friends、tools、puzzles、connections、updates。切换不代表已完成登录。实时命令只在玩家亲自在桌面「工具 → 本机 AI 接口」开启后接受。权限适用于同一 Windows 账号的本机进程，关闭后会停止接口。使用完建议关闭。不要替玩家点击权限、登录或补卡确认。
 
 ## 5. 先判断缺卡原因
+
+在 FreeHearthstone 0.9.0-preview.16 中，`card_search` 查询 `ICC_221`（42665）或 `CORE_ICC_221`（95721）会返回 `lifesteal_duration=weapon`，`rules_text` 是「使你的武器获得吸血。」查询 `ICC_221e`（42664）显示「拥有吸血。」该卡花费保留 1 点。请勿把编号改成历史乱斗版本。上述字段表示当前程序的默认规则。已锁定的对局使用服务器规则快照。检查实际游戏文字、对战服务器版本和下一回合的真实治疗三个环节。旧客户端需完整退出后从新版目录重新打开。
 
 1. 先用 `card_search` 查精确名称或游戏 ID。简体名称以本构建的官方本地化文本为准。不同版本、重印、效果和衍生物可能同名，必须保留 DBF 和 ID。找不到时索要原代码或截图，不猜一个近似中文名。
 2. 先识别 `hero_portrait`。英雄身份只参与显示与职业识别，`canonical_id` 给出基础英雄。只对普通可收藏卡检查 `wild_collection`、`implemented`、`wild`。等效历史编号 `equivalent_printing` 不独立发卡。遇到 `different_printing` 不许自动转换。普通卡 `implemented=false` 表示缺少规则。出现 `wild=false` 或 `standard=false` 还可能是模式限制。请保留完整原码、职业、模式、最小重现和工具返回的 ID。不要为凑够卡数擅自换卡。

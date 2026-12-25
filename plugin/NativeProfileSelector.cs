@@ -344,7 +344,7 @@ internal static class NativeProfileSelector
         try
         {
             // Not recorded here: the save is recorded once it has opened (startup bind, or the relaunch's CompleteRelaunch).
-            ProfileSlot slot = ProfileCatalog.Create(launch.RootProfilePath, name, options, false);
+            ProfileSlot slot = ProfileCatalog.CreateForPlayer(launch.RootProfilePath, name, options);
             if (startupPending)
             {
                 popup?.ShowLoading();
@@ -749,7 +749,7 @@ internal sealed class NativeProfileMenu : ButtonListMenu
             Toggle(kit, "ProfileFullUnlock", "save.cheat.full-unlock", LocalUiText.Get("save.full-unlock", "Unlock all content"), () => options.FullUnlock, options.SetFullUnlock, rebuild: true);
             Toggle(kit, "ProfileAllCards", "save.cheat.all-cards", LocalUiText.Get("save.cards", "All cards owned"), () => options.AllCards, value => options.AllCards = value, rebuild: true);
             Toggle(kit, "ProfileAllDecks", "save.cheat.all-decks", LocalUiText.Get("save.decks", "All decks"), () => options.AllDecks, value => options.AllDecks = value, rebuild: true);
-            Toggle(kit, "ProfileLegacyRecipes", "save.cheat.show-old-recipes", "显示旧版自动生成的套牌", () => options.ShowLegacyTemplates, value => options.ShowLegacyTemplates = value, rebuild: true);
+            Toggle(kit, "ProfileLegacyRecipes", "save.cheat.show-old-recipes", "显示旧版自动模板和入门套牌", () => options.ShowLegacyTemplates, value => options.ShowLegacyTemplates = value, rebuild: true);
             Toggle(kit, "ProfileAllCosmetics", "save.cheat.all-cosmetics", LocalUiText.Get("save.cosmetics", "All cosmetics"), () => options.AllCosmetics, value => {
                 options.AllCosmetics = value;
                 if (!value) options.PreferGoldenDecks = false;

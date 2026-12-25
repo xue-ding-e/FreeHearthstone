@@ -187,6 +187,17 @@ public static class ProfileCatalog
     public static ProfileSlot Create(string legacy, string name, ProfileOptions options, bool recordIfFirst = true)
         => CreateProfile(legacy, name, options, recordIfFirst, null);
 
+    // The player's "all decks" toggle enables choosing recipes. Legacy receipt
+    // grants are still readable, but the UI never inserts them in the player's tray.
+    internal static ProfileSlot CreateForPlayer(string legacy, string name, ProfileOptions options)
+    {
+        if (options == null || !options.AllDecks) return Create(legacy, name, options, false);
+        var creation = options.Clone();
+        creation.AllDecks = false;
+        creation.AllCards = false;
+        return CreateProfile(legacy, name, creation, false, options);
+    }
+
     // Direct play has its own fixed subdirectory. Only initialize an empty catalog. Existing, incomplete
     // or damaged files are never replaced by a fresh identity behind the user's back.
     internal static void PrepareInstant(string legacy)

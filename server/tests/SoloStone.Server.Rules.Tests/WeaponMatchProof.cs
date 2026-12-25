@@ -30,7 +30,7 @@ internal static class WeaponMatchProof
             return raw;
         }
         string firstCode=Code(rogue),secondCode=Code(mage);
-        RoomRulesDto Policy(string duration) => new(Profile:"duration",Tuning:new("duration",1,"Weapon lifetime",
+        RoomRulesDto Policy(string duration) => duration=="default" ? new RoomRulesDto() : new(Profile:"duration",Tuning:new("duration",1,"Weapon lifetime",
             [new("ICC_221","lifesteal_duration",duration)],new(),FirstSeat:1));
         GameSession Open(long seed,string duration,IMatchLog log=null)
         {
@@ -43,7 +43,7 @@ internal static class WeaponMatchProof
         try
         {
             var record = new MatchJournal(dir.FullName);
-            foreach(var duration in new[]{"turn","weapon"})
+            foreach(var duration in new[]{"default","turn","weapon"})
             {
                 var game=Open(seed,duration,record);
                 StateSnapshotDto Read(int who)=>game.BuildSnapshot(who);
@@ -68,7 +68,10 @@ internal static class WeaponMatchProof
                 Act(2,ClientActionKind.HeroPower,target:Read(2).PlayerView.Opponent.Hero.EntityId);
                 Pass(2);
                 if (life()!=29) throw new Exception("hero must have taken one point of damage");
-                int poison=Read(1).PlayerView.Hand.First(c=>c.CardId=="ICC_221").EntityId;
+                var spell=Read(1).PlayerView.Hand.First(c=>c.CardId=="ICC_221");
+                if (spell.Cost!=1 || spell.Text!=(duration=="turn"?"在本回合中，你的武器获得吸血。":"使你的武器获得吸血。"))
+                    throw new Exception("authority sent incorrect cost or text: "+spell.Text);
+                int poison=spell.EntityId;
                 Act(1,ClientActionKind.PlayCard,poison);
                 Pass(1);
                 Act(2,ClientActionKind.HeroPower,target:Read(2).PlayerView.Opponent.Hero.EntityId);
@@ -76,7 +79,7 @@ internal static class WeaponMatchProof
                 if(life()!=28)throw new Exception("unexpected pre-attack health");
                 Act(1,ClientActionKind.Attack,target:Read(1).PlayerView.Opponent.Hero.EntityId);
                 int healed=life();
-                if(healed!=(duration=="weapon"?29:28))throw new Exception($"wrong cross-turn healing {duration} life {healed}");
+                if(healed!=(duration=="turn"?28:29))throw new Exception($"wrong cross-turn healing {duration} life {healed}");
                 Act(1,ClientActionKind.HeroPower);
                 if(Read(1).PlayerView.Own.Weapon is not { } replacement || replacement.EntityId==weapon)
                     throw new Exception("dagger was not replaced");

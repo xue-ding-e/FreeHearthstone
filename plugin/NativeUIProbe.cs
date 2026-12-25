@@ -536,11 +536,15 @@ internal static partial class NativeUIProbe
             && NativeUIProjection.LoadTestLoanerGroup(NativeUIProjection.TestLoanerGroupPath, message => { }) != "11")
             log.LogWarning("TEST_LOANER_GROUP ignored: test decks need a Sandbox save.");
 #endif
+        var playOptions=Profile.PlaySettings;
+        if (testLoanerGroup != null || !playOptions.AllDecks || playOptions.ShowLegacyTemplates)
         foreach (string key in NativeUIProjection.VisibleLoanerKeys(
             NativeUIProjection.ProjectedLoanerKeys(decks.Count, testLoanerGroup)
                 .Concat(LocalDecks.ClassicStarters.Select(deck => deck.Id)),
             Profile.HiddenLoaners))
             decks.Add(NativeUIProjection.DeckId(key), LocalDecks.Get(key));
+        log.LogInfo("DECK_TRAY personal=" + Profile.CustomDecks.Count + " visible=" + decks.Count +
+            " templates=" + playOptions.ShowLegacyTemplates);
 #if !SOLOSTONE_RELEASE
         AuditCards();
 #endif

@@ -1,4 +1,5 @@
 using SabberStoneCore.Config;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Decisions;
@@ -87,7 +88,7 @@ public sealed class SabberStoneRuleEngine : IRuleEngine
                 p is Weapon weapon ? weapon.Durability : 0,
             p is ICharacter creature ? creature.BaseHealth : 0, p.Cost, p.IsExhausted,
             p is Minion { HasTaunt: true }, p is Minion { HasDivineShield: true },
-            p is Hero hero ? hero.Armor : 0, p.Card.Text);
+            p is Hero hero ? hero.Armor : 0, LeechingPoisonRules.PlainText(p.Card.Id,p.Game.LastingLeechingPoison) ?? p.Card.Text);
 
     private static SideDto VisibleSide(Controller p) => new(p.PlayerId, p.Name, Entity(p.Hero, "hero"),
         Entity(p.Hero.HeroPower, "hero_power"), p.Hero.Weapon == null ? null : Entity(p.Hero.Weapon, "weapon"),

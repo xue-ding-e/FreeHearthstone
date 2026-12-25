@@ -474,7 +474,7 @@ namespace SabberStoneCore.Actions
 
 			DarkGifts.TrackKeywordGrants(target, enchantmentCard);
 			//	no indicator enchantment entities when History option is off
-            if (g.LastingLeechingPoison && enchantmentCard.Id == "ICC_221e" && target is Weapon)
+            if (LeechingPoisonRules.StaysOnWeapon(g, enchantmentCard, target))
                 new Enchant(power.Enchant.Effects).ActivateBoundTo(target, num1, num2, costEnchantmentId, false);
             else
                 power.Enchant?.ActivateBoundTo(target, num1, num2, costEnchantmentId, enchantmentCard[GameTag.TAG_ONE_TURN_EFFECT] == 1);

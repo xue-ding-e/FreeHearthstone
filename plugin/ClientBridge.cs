@@ -1283,7 +1283,13 @@ internal static partial class ClientBridge
         if (CoopNativeText(__0)) return true;
         // The installed Classic printing provides the native text in the active client locale.
         if (__0 != null && __0.StartsWith("VAN_", StringComparison.Ordinal)) return true;
-        if (!LocalNativeText.TryGetOverride(staged || NativeUIProbe.Active, __0, TextUtils.GetDefaultTextVariant, out string text))
+        bool? lasting = null;
+#if ENGINE_SOURCE
+        if (SabberStoneCore.Actions.LeechingPoisonRules.IsAffected(__0))
+            lasting = linkedBoard?.LastingPoison ?? CurrentMatch?.Game?.LastingLeechingPoison;
+#endif
+        if (!LocalNativeText.TryGetOverride(staged || NativeUIProbe.Active, __0, TextUtils.GetDefaultTextVariant,
+                LocalNativeText.ClientLocale(), out string text, lasting))
             return true;
         __result = text;
         return false;

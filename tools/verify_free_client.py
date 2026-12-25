@@ -70,6 +70,11 @@ def rpc(cli):
             check((entry['id'],entry['dbf'],entry['name'],entry['wild'],entry['standard'])==
                   (card,dbf,label,True,False),'official name or legality')
         check(tool('deck_check',{'mode':'wild_ranked','code':'invalid'},False)=='invalid_deck_code','bad deck')
+        for card,expected in [('ICC_221','使你的武器获得吸血。'),('CORE_ICC_221','使你的武器获得吸血。'),
+                              ('ICC_221e','拥有吸血。')]:
+            rule=tool('card_search',{'query':card})['cards'][0]
+            check(rule['id']==card and rule['rules_text']==expected and rule['lifesteal_duration']=='weapon','weapon duration/text')
+        print("PASS release MCP weapon-bound duration, base card, Core printing and enchantment text")
         skin=tool('card_search',{'query':'121643'})['cards'][0]
         check(skin['id']=='HERO_03bg' and skin['name']=='苔丝·格雷迈恩' and skin['hero_portrait']
               and skin['canonical_id']=='HERO_03' and not skin['wild'],'portrait identity')

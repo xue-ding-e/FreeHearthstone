@@ -21,8 +21,24 @@ if (args.Length == 2)
         throw new InvalidDataException("Use the pinned 258741 zhCN cards.json.");
     using var json = JsonDocument.Parse(data);
     foreach (var row in json.RootElement.EnumerateArray())
+    {
+        var id = row.GetProperty("id").GetString()!;
+        if (id is "ICC_221" or "ICC_221e" or "CORE_ICC_221" or "FB_Champs_ICC_221" or "FB_Champs_ICC_221e")
+        {
+            bool original=id.StartsWith("FB_Champs_",StringComparison.Ordinal);
+            string rulesId=id.EndsWith("e",StringComparison.Ordinal)?LeechingPoisonRules.EnchantmentId:LeechingPoisonRules.SpellId;
+            int expected=id switch {
+                "FB_Champs_ICC_221"=>55784, "FB_Champs_ICC_221e"=>55783,
+                "CORE_ICC_221"=>LeechingPoisonRules.ReprintDbf,
+                "ICC_221"=>LeechingPoisonRules.SpellDbf, _=>LeechingPoisonRules.EnchantmentDbf
+            };
+            if (row.GetProperty("dbfId").GetInt32()!=expected ||
+                row.GetProperty("text").GetString()!=LeechingPoisonRules.ChineseText(rulesId,original))
+                throw new InvalidDataException("Check poison text "+id);
+        }
         if (row.TryGetProperty("name",out var label) && label.GetString() is { Length: > 0 } title)
             names.Add((row.GetProperty("dbfId").GetInt32(),row.GetProperty("id").GetString()!),title);
+    }
 }
 var meta = OfflinePoolPolicy.Load();
 meta.ValidateRegistration();

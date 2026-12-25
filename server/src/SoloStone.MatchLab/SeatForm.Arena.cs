@@ -105,7 +105,9 @@ internal sealed partial class SeatForm
         if (view==null || !connected || saved==null) ArenaWire.SendRaw("player-view","null");
         else
         {
-            var visible=OfficialCatalog.Localize(view);
+            var visible=client?.Room is { } lockedRoom
+                ? OfficialCatalog.Localize(view, RulesetCatalog.BoardUsesLastingPoison(lockedRoom))
+                : OfficialCatalog.Localize(view);
             ArenaWire.Send("player-view",new {
                 stage,turn=state!.Turn,version=state.Version,seat=visible.Seat,active_seat=state.ActiveSeat,
                 own=visible.Own with {DisplayName=""},opponent=visible.Opponent with {DisplayName=""},
