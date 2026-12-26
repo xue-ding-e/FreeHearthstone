@@ -8,6 +8,7 @@
     <ApplicationManifest>../SoloStone.ClientSetup/asInvoker.manifest</ApplicationManifest>
     <ApplicationIcon>../assets/freehearthstone.ico</ApplicationIcon>
     <Prefer32Bit>false</Prefer32Bit>
+    <DefineConstants>$(DefineConstants);QUICK_PLAY</DefineConstants>
     <DebugType>none</DebugType>
     <Deterministic>true</Deterministic>
     <Product>FreeHearthstone</Product>
@@ -24,6 +25,7 @@
     <Compile Include="../SoloStone.ClientSetup/BundleInstall.cs" Link="BundleInstall.cs" />
     <Compile Include="../SoloStone.ClientSetup/ReleaseNotice.cs" Link="ReleaseNotice.cs" />
     <Compile Include="../SoloStone.ClientSetup/SignedUpdates.cs" Link="SignedUpdates.cs" />
+    <Compile Include="../SoloStone.ClientSetup/UpdateInstall.cs" Link="UpdateInstall.cs" />
     <AssemblyMetadata Include="ProgramTag" Value="platform-v$(PortableVersion)" />
     <AssemblyMetadata Include="PackageSha256" Value="$(PackageSha256)" />
     <EmbeddedResource Include="$(PackageZip)" LogicalName="FreeHearthstone.Package.zip" Condition="Exists('$(PackageZip)')" />

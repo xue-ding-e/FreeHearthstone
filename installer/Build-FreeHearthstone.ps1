@@ -117,20 +117,28 @@ try {
             $maps.Add("--remap-path-prefix=$path=/build")
         }
     }
+    # A clean Windows installation may have no Visual C++ redistributable. Limit static
+    # CRT linkage to the player target so build scripts and procedural macros still work.
+    $target='x86_64-pc-windows-msvc'
+    $arenaExe=Join-Path $env:CARGO_TARGET_DIR "$target/release/solostone-arena.exe"
+    $maps.Add('-Ctarget-feature=+crt-static')
     $env:CARGO_ENCODED_RUSTFLAGS=$maps -join [char]31
     Push-Location -LiteralPath arena
     try {
-        & cargo build --locked --offline --release --jobs 6
+        & cargo build --locked --offline --release --target $target --jobs 6
         Test-FreeStep 'Rune release'
     } finally { Pop-Location }
-    & python -X utf8 -B ./tools/check_build_paths.py "$env:CARGO_TARGET_DIR/release/solostone-arena.exe"
+    & python -X utf8 -B ./tools/check_build_paths.py $arenaExe
     Test-FreeStep 'desktop source paths'
+    if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($arenaExe)) -match '(?:vcruntime|msvcp)14\d(?:_\w+)?\.dll') {
+        throw 'The Windows desktop still requires an external Visual C++ runtime.'
+    }
     & ./server/Build-Lab.ps1 -OutDir "$stageRoot/publish"
     & ./server/Pack-Lab.ps1 -OutDir $package -WindowsBuild "$stageRoot/publish"
     [IO.File]::Copy($runtime,"$package/SoloStone-Sandbox-win-x64.zip",$false)
     $programDigest=(Get-FileHash -LiteralPath $runtime).Hash.ToLowerInvariant()
     [IO.File]::AppendAllText("$package/SHA256SUMS.txt","$programDigest  SoloStone-Sandbox-win-x64.zip"+[Environment]::NewLine,[Text.Encoding]::ASCII)
-    & ./installer/Build-ClientSetup.ps1 -Directory $package -Role play -Endpoint '127.0.0.1:17890' -ArenaBundle "$env:CARGO_TARGET_DIR/release/solostone-arena.exe" -ArenaCardIndex $env:FreeCardIndex
+    & ./installer/Build-ClientSetup.ps1 -Directory $package -Role play -Endpoint '127.0.0.1:17890' -ArenaBundle $arenaExe -ArenaCardIndex $env:FreeCardIndex
     [IO.File]::Copy("$package/SoloStone-Play.exe","$public/FreeHearthstone.exe",$false)
     [IO.File]::Copy("$build/bin/FreeHearthstone.Cli/release/fh.exe","$public/fh.exe",$false)
     if($serverPath) {

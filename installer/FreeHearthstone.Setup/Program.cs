@@ -14,13 +14,20 @@ namespace FreeHearthstone.Setup;
 internal sealed class SetupWindow : Form
 {
     private static string VersionLabel => UpdateInstall.Display(ReleaseNotice.Current);
-    private static string Extract(string directory, Action<int>? progress, CancellationToken token)
+    private static string Extract(string directory, Action<int>? progress, CancellationToken token, string? installHome = null)
     {
         var assembly = Assembly.GetExecutingAssembly();
         string digest = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Single(a => a.Key == "PackageSha256").Value!.ToLowerInvariant();
         using var source = assembly.GetManifestResourceStream("FreeHearthstone.Package.zip")
             ?? throw new InvalidDataException("安装包不完整。");
+        var release = UpdateInstall.ReadEmbeddedReceipt(assembly, digest, source.Length);
+        if (installHome != null && release != null)
+        {
+            if (!UpdateInstall.SamePath(directory, UpdateInstall.VersionDirectory(UpdateInstall.Installed, installHome, VersionLabel)))
+                throw new InvalidDataException("安装位置和版本不一致。");
+            return UpdateInstall.InstallFirstRelease(installHome, release, UpdateInstall.Installed, source, progress, token);
+        }
         return UpdateInstall.InstallEmbedded(source, digest, directory, progress, token);
     }
 
@@ -32,9 +39,11 @@ internal sealed class SetupWindow : Form
             string root = Path.Combine(Path.GetTempPath(), "fh-setup-" + Guid.NewGuid().ToString("N"));
             try
             {
-                var exe = Extract(root, null, default);
-                return File.Exists(exe) && File.Exists(Path.Combine(root, "fh.exe")) &&
-                    File.Exists(Path.Combine(root, "FreeHearthstone.servers.json")) && VersionLabel.Length > 0 ? 0 : 1;
+                var target = UpdateInstall.VersionDirectory(UpdateInstall.Installed, root, VersionLabel);
+                var exe = Extract(target, null, default, root);
+                var portable = Extract(Path.Combine(root, "extracted"), null, default);
+                return File.Exists(exe) && File.Exists(portable) && File.Exists(Path.Combine(target, "fh.exe")) &&
+                    File.Exists(Path.Combine(target, "FreeHearthstone.servers.json")) && VersionLabel.Length > 0 ? 0 : 1;
             }
             catch (Exception e) when (e is not OutOfMemoryException) { return 2; }
             finally
@@ -227,7 +236,8 @@ internal sealed class SetupWindow : Form
         {
             status.Text = "正在核对安装包并准备文件…";
             IProgress<int> progress = new Progress<int>(value => { if (busy) meter.Value = value; });
-            prepared = await Task.Run(() => Extract(target, progress.Report, lifetime.Token));
+            prepared = await Task.Run(() => Extract(target, progress.Report, lifetime.Token,
+                mode == UpdateInstall.Installed ? ConnectionProfiles.Home : null));
             var settings = ConnectionProfiles.Load(target, ConnectionProfiles.Home);
             if (settings.Notice.Length != 0) throw new InvalidDataException("保留了原有设置。请启动后检查安装方式。");
             settings.SetInstallMode(mode);

@@ -4,12 +4,14 @@ param(
     [Parameter(Mandatory)][string]$Archive,
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+(-preview\.[1-9]\d*)?$')][string]$Version,
     [Parameter(Mandatory)][string]$Output,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedSha256
+    [Parameter(Mandatory)][ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$ExpectedSha256,
+    [string]$SignedFeed
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Build and test the Windows installer on Windows.' }
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot/..").Path
 $inputZip = (Get-Item -LiteralPath $Archive)
+$receipt = if ($SignedFeed) { (Resolve-Path -LiteralPath $SignedFeed).Path } else { '' }
 $stage = [IO.Path]::GetFullPath($Output)
 if ((Test-Path -LiteralPath $stage) -or $stage.StartsWith($root + '\',[StringComparison]::OrdinalIgnoreCase)) {
     throw 'Choose a fresh private stage outside the repository.'
@@ -30,7 +32,7 @@ Push-Location -LiteralPath $root
 try {
     $env:TEMP = $env:TMP = $stage
     & dotnet build "$PSScriptRoot/FreeHearthstone.Setup" -c Release --artifacts-path "$stage/private" -v:q -p:NuGetAudit=false `
-        "-p:PathMap=$root=/_/" "-p:PackageZip=$($inputZip.FullName)" "-p:DistributionTag=platform-v$Version" "-p:PackageSha256=$ExpectedSha256"
+        "-p:PathMap=$root=/_/" "-p:PackageZip=$($inputZip.FullName)" "-p:DistributionTag=platform-v$Version" "-p:PackageSha256=$ExpectedSha256" "-p:SignedFeed=$receipt"
     if ($LASTEXITCODE) { throw 'Installer build failed.' }
     $exe = Join-Path $stage 'private/bin/FreeHearthstone.Setup/release/FreeHearthstone-Setup.exe'
     $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru -Wait -WindowStyle Hidden

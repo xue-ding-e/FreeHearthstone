@@ -125,7 +125,8 @@ internal sealed class ConnectionProfiles
                 settings.InstallMode = UpdateInstall.NormalizeMode(settings.InstallMode);
                 settings.Selected.Validate();
             }
-            else if (presets.Length>0) settings.Selected=presets[0];
+            // A packaged address offers a server. Only an explicit player choice opts in.
+            // A fresh profile can enter offline play without first supplying a ticket.
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {

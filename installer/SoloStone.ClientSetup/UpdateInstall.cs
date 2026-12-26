@@ -318,6 +318,71 @@ internal static class UpdateInstall
         return (main.Length, main.Sha256);
     }
 
+    // A first installation must be eligible for the same verified offline rollback as an
+    // upgrade. The publisher's receipt stays outside the ZIP to avoid signing itself.
+    internal static SignedUpdates? ReadEmbeddedReceipt(System.Reflection.Assembly assembly, string digest, long size)
+    {
+        using var receipt = assembly.GetManifestResourceStream("FreeHearthstone.Receipt");
+        if (receipt == null) return null;
+        if (receipt.Length is <= 0 or > 2048) throw new StagingException("版本凭据无效。");
+        using var reader = new BinaryReader(receipt);
+        var release = SignedUpdates.Verify(reader.ReadBytes((int)receipt.Length));
+        if (release.Tag != ReleaseNotice.Current || release.Digest != digest || release.Size != size)
+            throw new StagingException("版本凭据和程序不一致。");
+        return release;
+    }
+
+    internal static string InstallFirstRelease(string home, SignedUpdates release, string mode, Stream embedded,
+        Action<int>? progress = null, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Path.IsPathRooted(home) || !embedded.CanSeek || embedded.Length != release.Size ||
+            mode is not (Installed or Portable)) throw new StagingException("免安装包或安装位置无效。");
+        embedded.Position = 0;
+        if (BundleInstall.Hash(embedded) != release.Digest) throw new StagingException("程序包摘要不匹配。");
+        var archive = ArchivePath(home, release.Display);
+        var parent = Path.GetDirectoryName(archive)!;
+        BundleInstall.RequireOrdinaryPath(parent);
+        Directory.CreateDirectory(parent);
+        BundleInstall.RequireOrdinaryPath(parent);
+        string gate = Path.Combine(parent, ".prepare.lock");
+        if (File.Exists(gate) && (File.GetAttributes(gate) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("缓存目录存在重定向。");
+        using var lease = new FileStream(gate, FileMode.OpenOrCreate, FileAccess.Read, FileShare.None);
+        var previous = VerifiedForStart(home, mode, release.Display, release);
+        if (previous != null) { progress?.Invoke(100); return previous.Executable; }
+        string destination = VersionDirectory(mode, home, release.Display);
+        // Preserve a pre-existing directory that isn't managed by this version.
+        if (Directory.Exists(destination))
+        {
+            var record = ReadJson<StagedUpdate>(StatePath(home, release.Display, mode), MaximumStateBytes);
+            if (record == null || record.Mode != mode || !record.Matches(release) || !SamePath(record.Directory, destination))
+                throw new IOException("已有同名目录，已保留原文件。");
+        }
+        bool cached = File.Exists(archive);
+        if (cached && (File.GetAttributes(archive) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("程序包路径无效。");
+        if (!cached || new FileInfo(archive).Length != release.Size || HashFile(archive) != release.Digest)
+        {
+            var tmp = archive + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
+            {
+                embedded.Position = 0;
+                using (var target = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    embedded.CopyTo(target);
+                    target.Flush(true);
+                }
+                token.ThrowIfCancellationRequested();
+                if (HashFile(tmp) != release.Digest) throw new StagingException("未能保存完整程序包。");
+                if (cached) File.Replace(tmp, archive, archive + ".replaced-" + Guid.NewGuid().ToString("N"));
+                else File.Move(tmp, archive);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+        return Stage(home, release, mode, archive, progress, token).Executable;
+    }
+
     // Extracts and verifies the signed release ZIP into its version directory and writes the
     // staged marker. Returns the verified state, or throws InvalidDataException/OperationCanceled.
     internal static StagedUpdate Stage(string home, SignedUpdates release, string mode, string archivePath,

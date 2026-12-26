@@ -32,7 +32,9 @@ static class DistributionTests
             File.WriteAllText(Path.Combine(root,"FreeHearthstone.servers.json"),
                 $$"""[{"mode":"gateway","address":"https://Example.org/","boardPublicKey":"{{pin}}"}]""");
             var settings=ConnectionProfiles.Load(root,app);
-            Check(settings.Selected.Address=="example.org" && settings.AutomaticUpdates && !settings.Automation);
+            Check(settings.Selected.Mode=="offline" && settings.Selected.Address=="" && settings.Selected.Pin=="" &&
+                settings.Presets.Single().Address=="example.org" && settings.AutomaticUpdates && !settings.Automation,
+                "a fresh install must offer the gateway without requiring a ticket for first play");
             Reject(()=>settings.Choice("gateway","https://other.example",""));
             foreach(var bad in new[]{"http://a.org","https://@invalid.org","a.b:99999","a.org/-","wss://a.org?x","abc.example:0","127.0.0.1","a..net"})
                 Reject(()=>ConnectionChoice.Site(bad));
@@ -55,8 +57,8 @@ static class DistributionTests
                 $$"""[{"mode":"gateway","address":"hub.example","boardPublicKey":"{{pin}}"},{"mode":"gateway","address":"alt.example:18443","boardPublicKey":"{{pin2}}"}]""");
             var presets=ConnectionProfiles.Load(defaultsRoot,defaultsHome);
             Check(presets.Presets.Length==2 && presets.Builtin.Length==2 && presets.IsBuiltin("hub.example") &&
-                !presets.IsBuiltin("custom.example") && presets.Selected.Address=="hub.example" && presets.InstallMode=="portable");
-            presets.Save(presets.Selected,true,false);
+                !presets.IsBuiltin("custom.example") && presets.Selected.Mode=="offline" && presets.InstallMode=="portable");
+            presets.Save(presets.Choice("gateway","hub.example",""),true,false);
             presets.RemovePreset("hub.example");
             Check(presets.Presets.Length==1 && presets.Presets[0].Address=="alt.example:18443" &&
                 !presets.IsBuiltin("hub.example") && presets.IsBuiltin("alt.example:18443"));

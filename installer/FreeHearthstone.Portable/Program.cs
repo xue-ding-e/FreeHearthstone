@@ -18,16 +18,12 @@ internal static class Program
             .Single(item => item.Key == "PackageSha256").Value!.ToLowerInvariant();
         using var zip = assembly.GetManifestResourceStream("FreeHearthstone.Package.zip")
             ?? throw new InvalidDataException();
-        // Backfilling an existing release can use its original signed ZIP receipt. Fresh
-        // candidates are built before the publisher signs the update channel.
-        using var receipt = assembly.GetManifestResourceStream("FreeHearthstone.Receipt");
-        if (receipt != null)
+        var release = UpdateInstall.ReadEmbeddedReceipt(assembly, digest, zip.Length);
+        if (release != null)
         {
-            if (receipt.Length > 2048) throw new InvalidDataException();
-            using var input = new BinaryReader(receipt);
-            var release = SignedUpdates.Verify(input.ReadBytes((int)receipt.Length));
-            if (release.Tag != ReleaseNotice.Current || release.Size != zip.Length || release.Digest != digest)
-                throw new InvalidDataException();
+            using var archive = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Read, leaveOpen:true);
+            BundleInstall.CheckPortableContents(archive, out _);
+            return UpdateInstall.InstallFirstRelease(home, release, UpdateInstall.Portable, zip);
         }
         return BundleInstall.PreparePortable(zip, digest, home);
     }

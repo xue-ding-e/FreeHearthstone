@@ -13,6 +13,8 @@
     <Deterministic>true</Deterministic>
     <Product>FreeHearthstone</Product>
     <AssemblyTitle>FreeHearthstone Windows 安装程序</AssemblyTitle>
+    <Version Condition="'$(DistributionTag)' != ''">$(DistributionTag.Replace('platform-v',''))</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
@@ -31,6 +33,7 @@
     <AssemblyMetadata Include="ProgramTag" Value="$(DistributionTag)" />
     <AssemblyMetadata Include="PackageSha256" Value="$(PackageSha256)" />
     <EmbeddedResource Condition="Exists('$(PackageZip)')" Include="$(PackageZip)" LogicalName="FreeHearthstone.Package.zip" />
+    <EmbeddedResource Condition="'$(SignedFeed)' != ''" Include="$(SignedFeed)" LogicalName="FreeHearthstone.Receipt" />
   </ItemGroup>
   <Target Name="VerifyOfflineInput" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
     <Error Condition="!Exists('$(PackageZip)') Or '$(PackageSha256)' == '' Or '$(DistributionTag)' == ''"

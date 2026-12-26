@@ -216,6 +216,37 @@ internal static class UpdateChecks
         string home = Path.Combine(temp, "update-home");
         byte[] good = GoodZip();
         var release = WriteArchive(home, Release(good, rsa), good);
+        foreach (string mode in new[] { UpdateInstall.Portable, UpdateInstall.Installed })
+        {
+            string fresh = Path.Combine(temp, "signed-" + mode);
+            using var embedded = new MemoryStream(good);
+            string exe = UpdateInstall.InstallFirstRelease(fresh, release, mode, embedded);
+            string cached = UpdateInstall.ArchivePath(fresh, release.Display);
+            Check(UpdateInstall.VerifiedForStart(fresh, mode, release.Display, release)?.Executable == exe &&
+                File.ReadAllBytes(cached).SequenceEqual(good), "first install remembers verified rollback input");
+            Check(UpdateInstall.PreviousVersion(mode, fresh, "1.4.0-preview.7") == release.Display,
+                "original version remains available after the first upgrade");
+            Check(UpdateInstall.InstallFirstRelease(fresh, release, mode, embedded) == exe,
+                "reopening the signed installer reuses the same package");
+            File.WriteAllBytes(cached, Array.Empty<byte>());
+            File.Delete(exe);
+            Check(UpdateInstall.InstallFirstRelease(fresh, release, mode, embedded) == exe &&
+                UpdateInstall.VerifiedForStart(fresh, mode, release.Display, release) != null,
+                "reopening repairs truncated cache and missing application");
+            var modifiedSeed = (byte[])good.Clone();
+            modifiedSeed[^1] ^= 1;
+            Reject(() => UpdateInstall.InstallFirstRelease(fresh, release, mode, new MemoryStream(modifiedSeed)));
+            Check(UpdateInstall.VerifiedForStart(fresh, mode, release.Display, release) != null,
+                "modified embedded ZIP cannot replace the working application");
+            string unrelated = Path.Combine(temp, "foreign-" + mode);
+            string occupied = UpdateInstall.VersionDirectory(mode, unrelated, release.Display);
+            Directory.CreateDirectory(occupied);
+            string keep = Path.Combine(occupied, "other.txt");
+            File.WriteAllText(keep, "original");
+            Reject(() => UpdateInstall.InstallFirstRelease(unrelated, release, mode, embedded));
+            Check(File.ReadAllText(keep) == "original", "foreign directory retained");
+        }
+        Console.WriteLine("PASS first signed install: portable and installed, verified rollback, reuse, recovery, tamper and directory collision");
         Check(UpdateInstall.Display(release.Tag) == "1.4.0-preview.6", "display from signed tag");
         Check(UpdateInstall.SafeDisplay("1.4.0-preview.6") == "1.4.0-preview.6", "safe display");
         foreach (string bad in new[] { "", "../x", "a/b", "a\\b", "1.0.0..", "x y" }) Reject(() => UpdateInstall.SafeDisplay(bad));

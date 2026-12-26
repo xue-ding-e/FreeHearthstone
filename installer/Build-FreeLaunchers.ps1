@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$Stage,
     [Parameter(Mandatory)][string]$Version,
-    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Revision
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Revision,
+    [string]$SignedFeed
 )
 $ErrorActionPreference = 'Stop'
 $stageRoot = (Resolve-Path -LiteralPath $Stage).Path
@@ -21,6 +22,7 @@ foreach ($name in @($programs.Values) + 'SHA256SUMS.txt') {
     if (Test-Path -LiteralPath (Join-Path $delivery $name)) { throw "Refusing to replace $name" }
 }
 $inputs = @{ Archive = $archive; Version = $Version; ExpectedSha256 = $receipt.sha256 }
+if ($SignedFeed) { $inputs.SignedFeed = (Resolve-Path -LiteralPath $SignedFeed).Path }
 & "$PSScriptRoot/Build-FreePortable.ps1" @inputs -Output "$stageRoot/portable"
 & "$PSScriptRoot/Build-FreeSetup.ps1" @inputs -Output "$stageRoot/setup"
 $sums = "$($receipt.sha256)  $zipName" + [char]10

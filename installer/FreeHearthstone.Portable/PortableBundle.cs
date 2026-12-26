@@ -25,9 +25,16 @@ internal static partial class BundleInstall
         if (Hash(bundle) != digest) throw new InvalidDataException("免安装包摘要不匹配。");
         bundle.Position = 0;
         using var archive = new ZipArchive(bundle, ZipArchiveMode.Read, leaveOpen: true);
+        var files = CheckPortableContents(archive, out long size);
+        return CacheValidatedFiles(Path.Combine(home, "Portable"), null, digest, EntryPoint,
+            files, size, _ => { }, default, null);
+    }
+
+    internal static List<(ZipArchiveEntry Entry, string Relative)> CheckPortableContents(ZipArchive archive, out long size)
+    {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var files = new List<(ZipArchiveEntry Entry, string Relative)>();
-        long size = 0;
+        size = 0;
         foreach (var entry in archive.Entries)
         {
             string key = entry.FullName;
@@ -47,8 +54,7 @@ internal static partial class BundleInstall
         using (var main = archive.GetEntry(EntryPoint)!.Open())
             if (main.ReadByte() != 'M' || main.ReadByte() != 'Z')
                 throw new InvalidDataException("免安装包中的主程序无效。");
-        return CacheValidatedFiles(Path.Combine(home, "Portable"), null, digest, EntryPoint,
-            files, size, _ => { }, default, null);
+        return files;
     }
 
     private static bool IsDocument(string path)
