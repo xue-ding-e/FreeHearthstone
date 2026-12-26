@@ -25,7 +25,7 @@ Security problems go to [SECURITY.md](SECURITY.md), not here.
 4. Check the files you changed against the public rules before you push:
    `python3 tools/release_scan.py --source . --skip-git --allow-no-private-config --strict --trust-public-rules --public-rules tools/release_scan.public.json`.
    Maintainers verify the source and run [LAN CI](../docs/LAN-CI.md) in an isolated environment. Changes to release infrastructure also require review ([CODEOWNERS](CODEOWNERS)).
-5. A maintainer reviews it, and it is squash-merged into `main`.
+5. After review and CI, advance `main` by fast-forward to the tested single-parent commits. Keep the two mirrors identical and remove finished topic branches.
 
 Do not include Hearthstone files, libraries, art, sound or decompiled code, in any form. A pull request that does is
 closed, and the files must be removed from your branch history.
