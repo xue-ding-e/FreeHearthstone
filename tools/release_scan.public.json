@@ -25,8 +25,8 @@
       "path": "updates/windows-x64.txt",
       "rule": "encoded-blob",
       "count": 1,
-      "sha256": "979d57e3d12489fff053a9402e8877b9b3f60a5344621e01d01518ac1e08ae7d",
-      "reason": "Public five-line channel for preview.17. Exact file and RSA signature verified against the release zip and both mirrors."
+      "sha256": "ddd1c11a0130c29fc21280db815ba0ddae59e0c7b04c9374e1333c6ff9d6c052",
+      "reason": "Public five-line channel for preview.18. Exact file and RSA signature verified against the release zip and both mirrors."
     },
     {
       "path": "arena/assets/tavern.png",
