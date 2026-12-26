@@ -233,7 +233,9 @@ try
         string html = await web.GetStringAsync("/hs/", ct);
         Check(html.Contains("0.9.0-preview.18") && html.Contains(portable) && html.Contains(setup) &&
               html.Contains(releaseSettings.release_digest) && !html.Contains(ticket) && !html.Contains("{SHA256}") &&
-              html.Contains("FreeHearthstone-Portable.exe") && html.Contains("离线游玩"), "Windows quick start");
+              html.Contains("FreeHearthstone-Portable.exe") && html.Contains("离线游玩") &&
+              html.Contains("37.2.0.258741") && html.Contains("准备并进入游戏") && html.IndexOf("准备并进入游戏", StringComparison.Ordinal) <
+              html.IndexOf("其他下载方式", StringComparison.Ordinal), "Windows quick start");
         const string one = "FreeHearthstone-Portable.exe", wizard = "FreeHearthstone-Setup.exe",
             zipName = "FreeHearthstone-Windows-x64.zip";
         var links = new Dictionary<string,string> {

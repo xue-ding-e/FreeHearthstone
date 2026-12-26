@@ -20,7 +20,8 @@ section{position:relative;isolation:isolate;flex-wrap:wrap;gap:32px;margin:26px 
 .eyebrow{display:flex;align-items:center;gap:10px;color:var(--gold);font-size:14px;letter-spacing:.06em}
 .eyebrow:before{content:"";width:28px;height:1px;background:var(--gold)}
 h1,h2,p{margin:0}
-h1{font-size:clamp(29px,5vw,44px);line-height:1.25;margin:13px 0;font-weight:750;letter-spacing:-.035em}
+h1{font-size:clamp(26px,4.6vw,40px);line-height:1.25;margin:13px 0;font-weight:750;letter-spacing:-.035em;text-wrap:balance}
+h1 span{display:inline-block}
 h2{font-size:19px;margin:0 0 10px}
 p,small,footer{color:var(--muted)}
 small{font-size:14px;display:block}
@@ -54,7 +55,7 @@ footer a{margin-right:14px;color:#cbd9e5}
 <section>
   <div class="hero">
     <div class="eyebrow">Windows 10 / 11 · 64 位</div>
-    <h1>下载后，双击就能打开</h1>
+    <h1><span>下载后，</span><span>双击启动</span></h1>
     <p>推荐单文件免安装版。自带预设站点，无需解压。离线游玩和好友直连无需玩家码。</p>
     <a class="cta" href="/hs/download?file=portable"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载免安装版 · CNB 国内</a>
     <p class="alternate"><a href="/hs/download?file=portable&amp;mirror=github">GitHub 海外下载</a>　两个站点任选一个</p>
@@ -62,9 +63,9 @@ footer a{margin-right:14px;color:#cbd9e5}
   <div class="steps">
     <h2>第一次玩</h2>
     <ol>
-      <li>双击 <code>FreeHearthstone-Portable.exe</code>。想先试试平台，可以直接打开「谜题」。</li>
-      <li>进入游戏需自备匹配版本的《炉石传说》。退出游戏和战网，选择「离线游玩」。</li>
-      <li>点「准备并进入游戏」，确认原版目录和副本位置，预留 15 GiB 空间。原版目录保持只读。</li>
+      <li>双击 <code>FreeHearthstone-Portable.exe</code>，可先在平台的「谜题」里练习。</li>
+      <li>进入游戏需自备《炉石传说》。本版验证的游戏构建为 37.2.0.258741。</li>
+      <li>退出游戏和战网，点「准备并进入游戏」。确认原版目录和副本位置，建议预留 15 GiB 空间。</li>
     </ol>
   </div>
 </section>
