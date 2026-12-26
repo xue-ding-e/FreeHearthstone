@@ -1243,6 +1243,8 @@ internal static class NativeUIProjection
     // The native picker's ranked/Casual choice (NativeFormatLock.StandardMode keeps it; boot restores the save's
     // LocalProfile.PrefersCasual). IN_RANKED_PLAY_MODE reads its inverse, so the client renders Casual natively.
     internal static bool CasualPlayMode;
+    // A linked choice owns just the open tray. It never writes the save's play preference.
+    internal static bool? LinkedRanked;
     // True between the picker switch's prefix and postfix (NativeFormatLock.StandardMode/StandardModeDone).
     internal static bool PickerSwitchActive;
     // The value Options.SetInRankedPlayMode stores: a picker switch adopts the request (once); anything else keeps the mode.
@@ -1305,7 +1307,7 @@ internal static class NativeUIProjection
                 value = seenRemoveCardTip;
                 return true;
             case "IN_RANKED_PLAY_MODE":
-                value = !CasualPlayMode;
+                value = LinkedRanked ?? !CasualPlayMode;
                 return true;
             default:
                 return false;

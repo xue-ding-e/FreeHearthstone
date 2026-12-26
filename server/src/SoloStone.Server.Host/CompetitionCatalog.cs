@@ -43,14 +43,14 @@ public sealed class CompetitionCatalog
         foreach(var p in doc.Presets)
         {
             if(!GameSession.ValidId(p.Id)||p.Id.Length>40||p.Id=="default"||string.IsNullOrWhiteSpace(p.Title)||
-                p.Title.Length>36||p.Title.Any(char.IsControl)||p.Modes is not {Length:>=1 and <=3}||
+                p.Title.Length>36||p.Title.Any(char.IsControl)||p.Modes is not {Length:>=1 and <=4}||
                 p.Modes.Distinct().Count()!=p.Modes.Length||p.Effects is not {Length:<=32}||p.Clock==null)
                 throw new MatchException("invalid_rule_profile");
             foreach(int n in new[]{p.Clock.MulliganSeconds,p.Clock.TurnSeconds,p.Clock.ChoiceSeconds})
                 if(n!=0&&(n<5||n>3600)) throw new MatchException("invalid_action_clock");
             foreach(var id in p.Modes)
             {
-                if(id is not ("standard_casual" or "standard_ranked" or "wild_ranked"))throw new MatchException("unsupported_mode");
+                if(id is not ("standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual"))throw new MatchException("unsupported_mode");
                 var mode=MatchModeCodec.Parse(id);
                 var rule=RoomPolicy.Normalize(new RoomRulesDto(p.AdditionalBans,p.BannedHeroes,Profile:p.Id,
                     Tuning:new(p.Id,doc.Revision,p.Title,p.Effects,p.Clock,p.CountsForRank)));

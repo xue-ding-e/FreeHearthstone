@@ -52,7 +52,7 @@ foreach (var mode in Enum.GetValues<MatchMode>())
     {
         var selectable = RulesetCatalog.Heroes(mode).ToArray();
         Check(selectable.Length == 11 && modern.All(selectable.Contains), "modern classes missing from hero draft");
-        if (mode != MatchMode.WildRanked)
+        if (!RulesetCatalog.IsWild(mode))
             Check(decks.Any(d => d.Id == "npc-recipe-egg-death-knight"), "first unlocked collection deck must work online");
         foreach (string hero in modern)
         {

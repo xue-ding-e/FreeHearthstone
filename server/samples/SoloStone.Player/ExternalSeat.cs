@@ -22,7 +22,7 @@ internal static class ExternalSeat
 
     public static async Task Run(string[] args)
     {
-        bool practice = args is ["--practice", _, _] or ["--practice", _, _, "standard_casual" or "classic_casual"];
+        bool practice = args is ["--practice", _, _] or ["--practice", _, _, "standard_casual" or "wild_casual" or "classic_casual"];
         if (practice) args = ["--seat", "A", args[1], Guid.NewGuid().ToString("N"), "1", args[2],
             args.Length == 4 ? args[3] : "standard_casual"];
         bool secure = args.Length > 0 && args[0] is "--secure-seat" or "--arranged-seat";

@@ -67,10 +67,14 @@ internal static class NativeVersusIntro
         var front = GameState.Get();
         bool hunt = ClientBridge.OwnsLiveMatch && NativeRunModes.OwnsMonsterHuntFight
             && front?.GetFriendlyEntityChoices()?.ChoiceType == CHOICE_TYPE.MULLIGAN;
-        if (!hunt && !ClientBridge.OwnsClassicMatch) return true;
+        bool puzzle = false;
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        puzzle = ClientBridge.OwnsLiveMatch && NativePuzzleMode.OwnsMatch(ClientBridge.CurrentMatch);
+#endif
+        if (!puzzle && !hunt && !ClientBridge.OwnsClassicMatch) return true;
         var scene = SceneMgr.Get();
         if (scene == null || scene.IsTransitioning() || scene.GetMode() != SceneMgr.Mode.GAMEPLAY
-            || NativeMatchmaking.Visible || front?.GetResponseMode() != GameState.ResponseMode.CHOICE)
+            || NativeMatchmaking.Visible || front == null || (!puzzle && front.GetResponseMode() != GameState.ResponseMode.CHOICE))
         {
             waits.Remove(intro);
             return true;
@@ -84,7 +88,7 @@ internal static class NativeVersusIntro
             wait.Since = now;
         }
         if (now - wait.Since < MaxWaitSeconds) return true;
-        log.LogWarning((hunt ? "Monster Hunt" : "Classic") + " versus intro continued after a stalled "
+        log.LogWarning((puzzle ? "Puzzle" : hunt ? "Monster Hunt" : "Classic") + " versus intro continued after a stalled "
             + (cue == 0 ? "scene reveal" : "announcer cue " + cue));
         return false;
     }

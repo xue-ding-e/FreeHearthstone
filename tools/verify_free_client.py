@@ -64,12 +64,20 @@ def rpc(cli):
         check(request('ping')['result']=={},'ping')
         check(request('not/a/method')['error']['code']==-32601,'unknown method')
         check(tool('unknown',ok=False)=='unknown_tool','unknown tool')
+        check({'game_puzzle_status','game_puzzle_action'} <= set(info['tools']), 'live puzzle controls missing')
+        check(tool('game_puzzle_action',{'action':'act','revision':'not-a-revision','option':0},False)=='invalid_arguments',
+              'stale live puzzle command')
+        check(tool('game_puzzle_action',{'action':'invite','revision':'f'*32},False)=='invalid_arguments',
+              'live puzzles must never send invitations')
+        check(tool('game_puzzle_action',{'action':'start','key':'../outside','revision':'f'*32},False)=='invalid_arguments',
+              'live command must not accept paths')
         check(tool('launcher_open',{'page':'x','src':'test'},False)=='invalid_arguments','arbitrary arguments')
         for q,card,dbf,label in [('日蚀','DMF_058',61450,'日蚀'),('ICC_221','ICC_221',42665,'吸血药膏')]:
             entry=tool('card_search',{'query':q})['cards'][0]
             check((entry['id'],entry['dbf'],entry['name'],entry['wild'],entry['standard'])==
                   (card,dbf,label,True,False),'official name or legality')
         check(tool('deck_check',{'mode':'wild_ranked','code':'invalid'},False)=='invalid_deck_code','bad deck')
+        check(tool('deck_check',{'mode':'wild_casual','code':'invalid'},False)=='invalid_deck_code','Wild casual accepts deck checks')
         for card,expected in [('ICC_221','使你的武器获得吸血。'),('CORE_ICC_221','使你的武器获得吸血。'),
                               ('ICC_221e','拥有吸血。')]:
             rule=tool('card_search',{'query':card})['cards'][0]
@@ -112,7 +120,7 @@ def rpc(cli):
                   and report['hero_dbf']==121643 and len(report['cards'])==20,'reported Wild deck')
             print("PASS release MCP 30/30, 20 card IDs, no pending effects, portrait 121643")
         items=tool('puzzle_list')['items']
-        check(len(items)>=8,'example library')
+        check(len(items)==14 and sum(r['goal']=='survive' for r in items)==5,'example library')
         doc=tool('puzzle_template',{'key':'01-sunrise'})['document']
         export=tool('puzzle_export',{'document':doc})
         state=tool('puzzle_validate',{'document':export['share']})
@@ -149,7 +157,7 @@ def main():
     cli=folder/'fh.exe'
     check(not subprocess.run([str(exe),'--self-test'],timeout=100).returncode,'setup bundle')
     info=direct(cli,'info')['result']
-    check(info['cards']>17000 and info['puzzles']>=8,'bad runtime')
+    check(info['cards']>17000 and info['puzzles']==14,'bad runtime')
     check(direct(cli,'card','日蚀')['result']['cards'][0]['id']=='DMF_058','CLI unicode')
     check(direct(cli,'call','card_search','--stdin',stdin='{"query":"吸血药膏"}')['result']['cards'][0]['id']=='ICC_221','stdin')
     print(f'PASS Windows setup, CLI, {info["version"]}, cards={info["cards"]}, engine={info["engine"]}')

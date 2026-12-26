@@ -83,7 +83,8 @@ fn task(g: &Value) -> String {
         "lethal" => "击败对方英雄".into(),
         "mirror" => "使双方随从的排列、身材和状态相同".into(),
         "clear" => "清空双方场上的随从".into(),
-        "survive" => format!("存活至期限，保留至少 {} 点生命", num(g, "min_health")),
+        "survive" => format!("双方回合分别计数，保留至少 {} 点生命{}", num(g, "min_health"),
+            if crate::model::flag(g,"include_armor") { "（含护甲）" } else { "" }),
         _ => {
             let mut parts = Vec::new();
             for (name, desc) in [

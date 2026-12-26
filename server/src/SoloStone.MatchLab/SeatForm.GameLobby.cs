@@ -110,7 +110,7 @@ internal sealed partial class SeatForm
         var selected = (deck.SelectedItem as DeckItem)?.Deck;
         string title = Drafting ? "进房后禁选" : selected?.Name ?? "请选择套牌";
         if (InvitedBoard && selected?.Id != "linked" && !Drafting)
-            title = "左右选收藏套牌，按 D 应用";
+            title = "选择一套本次对战使用的套牌";
         string prompt = invitation == null ? "" : InvitationLabel + "  " + Rival!.Name + "  ·  " + Rival.Id;
         if (invitation?.Rules.Tuning is { } tuning) prompt = "【" + tuning.Title + "】" + prompt;
         if (invitation==null && SelectedProfile!=null) title=SelectedProfile.Title+" · "+title;

@@ -445,7 +445,7 @@ internal sealed partial class SeatForm : Form
         bool idle = connected && pending == null;
         bool inLobby = idle && saved == null && invitation == null && loginRequest == null && nonceRequest == null;
         bool choosing = inLobby || idle && saved == null && Receiving;
-        bool casual = Mode?.Id is "standard_casual" or "classic_casual";
+        bool casual = Mode?.Id is "standard_casual" or "wild_casual" or "classic_casual";
         if (offline) practice.Checked = true;
         else if (!casual || Drafting || joining) practice.Checked = false;
         practice.Enabled = !offline && inLobby && casual && !Drafting && !joining;

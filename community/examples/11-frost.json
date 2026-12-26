@@ -1,0 +1,41 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "再守一轮",
+  "seed": 951,
+  "first": 1,
+  "solver": 1,
+  "limit": 10,
+  "goal": {
+    "type": "survive",
+    "turns": 4,
+    "min_health": 3
+  },
+  "one": {
+    "hero": "HERO_08",
+    "mana": 3,
+    "health": 3,
+    "deck": [
+      "CS2_029",
+      "CS2_120",
+      "CS2_182"
+    ],
+    "hand": [
+      "CS2_026",
+      "CS2_025"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "mana": 0,
+    "deck": [
+      "CS2_182",
+      "CS2_182",
+      "CS2_182"
+    ],
+    "board": [
+      {
+        "card": "CS2_182"
+      }
+    ]
+  }
+}

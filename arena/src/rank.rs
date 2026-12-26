@@ -433,8 +433,9 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
         heading = heading.child(muted("  上次同步"));
     }
     let mut totals = bar().gap(15.).w_full();
-    for (i, (mode, name)) in MODES.iter().enumerate() {
-        let ranked = i != 0;
+    for i in MODE_ORDER {
+        let (mode, name) = MODES[i];
+        let ranked = is_ranked(i);
         // Normal matches keep their own W/L record; they never borrow a ranked row or rating.
         let info = if ranked {
             s.personal(mode)
@@ -473,7 +474,7 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
             )
         } else if placement.is_some() {
             format!(
-                "定级赛进行中 · 完成 {} 场后显示排名",
+                "定级赛进行中 · 共 {} 场",
                 num(placement.unwrap(), "required")
             )
         } else {
@@ -482,9 +483,9 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
         totals = totals.child(
             active(
                 panel()
-                    .w((w - 110.) / 3.)
+                    .w((w - 125.) / 4.)
                     .h(152.)
-                    .padding(18.)
+                    .padding(if w < 1200. { 12. } else { 16. })
                     .gap(12.)
                     .key(format!("stats-{i}")),
             )
@@ -492,7 +493,7 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
                 bar()
                     .w_full()
                     .justify_between()
-                    .child(t(*name, 17., 640., INK))
+                    .child(t(name, 16., 640., INK))
                     .child(t(score, 13., 520., GOLD)),
             )
             .child(
@@ -506,8 +507,9 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
             )
             .child(t(wl, 14., 500., MUTED))
             .on_press(move |s: &mut State| {
-                if i == 0 {
-                    s.notice("普通匹配不计入排名，战绩保留在个人数据中。");
+                if !ranked {
+                    s.history_mode = i + 1;
+                    s.notice(format!("{}不计入排名，下方显示对应战绩。", MODES[i].1));
                 } else {
                     s.mode = i;
                     s.jump(Page::Rank);
@@ -521,10 +523,8 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
         .gap(4.)
         .child(section("最近对局", ""))
         .child(fill());
-    for (i, label) in ["全部", "普通匹配", "标准天梯", "狂野天梯"]
-        .into_iter()
-        .enumerate()
-    {
+    for i in std::iter::once(0).chain(MODE_ORDER.map(|index| index + 1)) {
+        let label = if i == 0 { "全部" } else { MODES[i - 1].1 };
         filter = filter.child(tab(
             label,
             &format!("hist-mode-{i}"),

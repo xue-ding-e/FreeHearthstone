@@ -23,15 +23,15 @@ def main():
         return run(args.dotnet, args.workshop, "--workshop", lines="\n".join(commands) + "\n")
 
     items = json.loads(request(["list"])[0].split("\t", 1)[1])["items"]
-    assert len(items) == 8
+    assert len(items) == 14
     commands = []
     for index, item in enumerate(items):
         commands.extend(["open\t" + item["key"], "game\t" + str(index), "game\t" + str(index + 1)])
-    commands.extend(["edit\t1\t25\t5\t1", "game\t8", "game\t9"])
+    commands.extend(["edit\t1\t25\t5\t1", f"game\t{len(items)}", f"game\t{len(items)+1}"])
     replies = request(commands)
     assert len(replies) == len(commands)
     with tempfile.TemporaryDirectory(prefix="fh-puzzles-") as stage:
-        for i in range(9):
+        for i in range(len(items) + 1):
             view, stale, offer = replies[i * 3:i * 3 + 3]
             assert view.startswith("view\t") and stale == "error\tstale_puzzle"
             assert offer.startswith("game\t")
@@ -45,8 +45,8 @@ def main():
                 assert spec["one"]["health"] == 25 and spec["one"]["mana"] == 5
             Path(stage, f"{i}.json").write_bytes(payload)
         output = run(args.dotnet, args.native, "--workshop-documents", stage)
-        assert output[-1] == "PASS workshop native openings 9", output[-1:]
-        print("PASS workshop -> native: 8 bundled puzzles, 1 edited opening, 9 stale selections refused")
+        assert output[-1] == f"PASS workshop native openings {len(items)+1}", output[-1:]
+        print(f"PASS workshop -> native: {len(items)} bundled puzzles, 1 edited opening, {len(items)+1} stale selections refused")
 
 
 if __name__ == "__main__":

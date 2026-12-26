@@ -1,0 +1,52 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "一线生机",
+  "seed": 952,
+  "first": 1,
+  "solver": 1,
+  "limit": 10,
+  "goal": {
+    "type": "survive",
+    "turns": 2,
+    "min_health": 1
+  },
+  "one": {
+    "hero": "HERO_04",
+    "mana": 2,
+    "health": 22,
+    "deck": [
+      "CS2_120",
+      "CS2_182"
+    ],
+    "hand": [
+      "CS2_089",
+      "CS2_120"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "mana": 0,
+    "deck": [
+      "CS2_182",
+      "CS2_182",
+      "CS2_182"
+    ],
+    "board": [
+      {
+        "card": "EX1_620"
+      },
+      {
+        "card": "EX1_620"
+      },
+      {
+        "card": "EX1_620"
+      },
+      {
+        "card": "CS2_179"
+      },
+      {
+        "card": "CS2_120"
+      }
+    ]
+  }
+}

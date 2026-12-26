@@ -54,9 +54,18 @@ namespace SoloStone
                 +(source==null?"":" --source "+FirewallPlan.Quote(source))+(acceptWarning?" --accept-warning":"");
         internal static Options Parse(string[] args) {
             var o=new Options(); int i=0;
+#if ISOLATED_VALIDATION
+            bool isolated = false;
+#endif
             Func<string,string> value=name=>{ if(++i>=args.Length) throw new InvalidOperationException(name+" needs a value."); return args[i]; };
             if(args.Length>0 && !args[0].StartsWith("--")) { o.Command=args[0]; i=1; }
             for(;i<args.Length;i++) switch(args[i]) {
+#if ISOLATED_VALIDATION
+                case "--isolated-validation":
+                    if (isolated) throw new InvalidOperationException("Repeated validation selector.");
+                    isolated = true;
+                    break;
+#endif
                 case Diagnostics.BoardPaths.Flag:
                     if (o.BoardAscii) throw new InvalidOperationException("Repeated board profile selector.");
                     o.BoardAscii=true;
@@ -141,10 +150,27 @@ namespace SoloStone
                 if (!new[]{"setup","launch","recover","uninstall","refresh-sandbox"}.Contains(o.Command)
                     || args.Contains("--root") || o.ClientPath != null || o.Inno || o.DeleteSaves || o.AfterHelper)
                     throw new InvalidOperationException("Preview modes use their own copy and saves. Use setup, launch, recover or uninstall without custom paths.");
+#if ISOLATED_VALIDATION
+                if (!isolated || o.BoardAscii || o.PrivateKit || o.Sandbox != SandboxIdentity.Mods ||
+                    !new[]{"setup","launch","refresh-sandbox","recover"}.Contains(o.Command) ||
+                    o.AcceptWarning || o.Command == "setup" && o.Source == null)
+                    throw new InvalidOperationException("Use --modded --isolated-validation with a dedicated app and copy directory.");
+                var app = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+                if (app.Name != "app" || app.Parent == null) throw new InvalidOperationException("Missing validation app directory.");
+                var lab = Safety.Child(app.Parent.FullName, "copy");
+                if (!Directory.Exists(lab) || Diagnostics.BoardPaths.SameBase(lab, Diagnostics.BoardPaths.Base))
+                    throw new InvalidOperationException("An isolated validation copy must be separate from the active installation.");
+                Diagnostics.BoardPaths.CheckBase(lab, o.Command == "setup");
+                o.Root = Diagnostics.BoardPaths.RootAt(lab);
+#else
                 if (o.BoardAscii) Diagnostics.BoardPaths.Check(o.Command=="setup");
                 o.Root = o.BoardAscii ? Diagnostics.BoardPaths.Root :
                     o.PrivateKit ? KitRoot(AppDomain.CurrentDomain.BaseDirectory) : PreviewRoot(o.Sandbox);
+#endif
             }
+#if ISOLATED_VALIDATION
+            else throw new InvalidOperationException("This launcher is only for isolated validation.");
+#endif
             o.Root=Safety.Canonical(o.Root);
             if (o.Sandbox == null && Path.DirectorySeparatorChar=='\\' && new[]{SandboxIdentity.Trial,SandboxIdentity.Mods}.Any(name =>
                 Safety.Within(o.Root, PreviewRoot(name))))

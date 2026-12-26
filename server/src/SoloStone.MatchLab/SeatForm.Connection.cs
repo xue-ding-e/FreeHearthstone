@@ -98,7 +98,7 @@ internal sealed partial class SeatForm : Form
                         binding = true;
                         mode.Items.Clear();
                         var all = ModeChoice.Modes.Where(m => connection.Hello.RulesetIds.Contains(m.Ruleset)
-                            && (!offline || m.Id is "standard_casual" or "classic_casual")).ToArray();
+                            && (!offline || m.Id is "standard_casual" or "wild_casual" or "classic_casual")).ToArray();
                         mode.Items.AddRange(all);
                         mode.SelectedItem = all.FirstOrDefault(m => m.Id == desiredMode) ?? all[0];
                         binding = false;

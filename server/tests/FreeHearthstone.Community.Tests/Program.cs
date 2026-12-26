@@ -16,7 +16,7 @@ void Reject(Action action,string label)
 string Save(PuzzleView state)=>JsonSerializer.Serialize(state,PuzzleDocument.Json);
 PuzzleSpec Open(int n)=>PuzzleDocument.Read(File.ReadAllText(Directory.GetFiles(
     Path.Combine(AppContext.BaseDirectory,"examples"),n.ToString("00")+"-*.json").Single()));
-for(int i=1;i<=8;i++)
+for(int i=1;i<=14;i++)
 {
     var doc=Open(i);
     var run=PuzzleRun.Create(doc);
@@ -27,7 +27,7 @@ for(int i=1;i<=8;i++)
     int Move(string? card=null,bool mine=false,ClientActionKind kind=ClientActionKind.PlayCard)
     {
         var view=run.View();
-        int source=card==null?0:view.Player.Hand.Single(c=>c.CardId==card).EntityId;
+        int source=card==null?0:view.Player.Hand.First(c=>c.CardId==card).EntityId;
         int target=mine?view.Player.Own.Hero.EntityId:view.Player.Opponent.Hero.EntityId;
         var index=Array.FindIndex(view.Options,m=>m.Kind==kind && (source==0 || m.SourceEntityId==source) &&
             (m.TargetEntityId==target || m.TargetEntityId==0));
@@ -50,8 +50,31 @@ for(int i=1;i<=8;i++)
             Verify(first.Player.Opponent.SecretCount==1 && !Save(first).Contains("EX1_287"),"only own perspective");
             Move("CS2_023");Move("CS2_029");break;
         case 8:Move("CS2_029");break;
+        case 9:case 12:
+            Move("CS2_089");
+            Verify(run.Status=="playing","wait for the attack after healing");
+            Move(null,false,ClientActionKind.EndTurn);break;
+        case 10:
+            Move("EX1_606"); Move(null,false,ClientActionKind.HeroPower);
+            Move(null,false,ClientActionKind.EndTurn);break;
+        case 11:
+            Move("CS2_026"); Move(null,false,ClientActionKind.EndTurn);
+            Verify(run.Status=="playing","survive both waves");
+            var middle=run.View();
+            run.Play(Array.FindIndex(middle.Options,m=>m.Kind==ClientActionKind.PlayCard &&
+                m.SourceEntityId==middle.Player.Hand.Single(x=>x.CardId=="CS2_029").EntityId &&
+                m.TargetEntityId==middle.Player.Opponent.Board.Single().EntityId));
+            Move(null,false,ClientActionKind.EndTurn);break;
+        case 13:Move("CS2_025");Move("CS2_025");break;
+        case 14:Move("CS2_120");break;
     }
     Verify(run.Status=="solved", $"wrong verdict: {i} {run.Reason} hp={run.View().Player.Opponent.Hero.Health}");
+    if (doc.Goal.Type == "survive")
+    {
+        var idle = PuzzleRun.Create(doc);
+        idle.Play(Array.FindIndex(idle.View().Options, m => m.Kind == ClientActionKind.EndTurn));
+        Verify(idle.Status == "failed", "passing loses to the visible enemy board");
+    }
     var final=run.View();
     string code=run.Share();
     var opened=PuzzleDocument.Read(code);

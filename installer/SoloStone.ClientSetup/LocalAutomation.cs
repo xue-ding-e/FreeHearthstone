@@ -11,17 +11,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using SoloStone.Diagnostics;
+using SoloStone.MatchLink;
 
 namespace SoloStone.ClientSetup;
 
 internal sealed partial class BoardSetupForm
 {
     private CancellationTokenSource? automation;
+    private Guid puzzleConsent;
     private string? playerView;
     private readonly Dictionary<string,DateTime> requests=new(StringComparer.Ordinal);
     private static readonly Regex CardId=new(@"\A[A-Za-z0-9_]{1,64}\z",RegexOptions.CultureInvariant);
     private void SetAutomation()
     {
+        puzzleConsent=Guid.Empty;
         automation?.Cancel();
         automation?.Dispose();
         automation=null;
@@ -63,11 +66,13 @@ internal sealed partial class BoardSetupForm
                         timeout.CancelAfter(TimeSpan.FromSeconds(90));
                         var reply=new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
                         using var abandoned=timeout.Token.Register(()=>reply.TrySetCanceled());
-                        Dispatch(()=>{
+                        Dispatch(async ()=>{
                             try
                             {
                                 if(stop.IsCancellationRequested||reply.Task.IsCompleted)return;
-                                reply.TrySetResult(AutomationCall(input));
+                                string answer = input[0] is "game_puzzle_status" or "game_puzzle_action"
+                                    ? await RunPuzzleCommand(input, timeout.Token) : AutomationCall(input);
+                                reply.TrySetResult(answer);
                             }
                             catch(Exception e) when(e is not OutOfMemoryException){ reply.TrySetResult(Failure("operation_refused")); }
                         });
@@ -87,6 +92,50 @@ internal sealed partial class BoardSetupForm
     }
     private static string Failure(string code)=>"{\"error\":\""+code+"\"}";
     private static string Answer(string code)=>"{\"status\":\""+code+"\"}";
+    private async Task<string> RunPuzzleCommand(string[] args, CancellationToken token)
+    {
+        var game = boundGame;
+        bool Online() => profiles.Selected.Mode != "offline" || linkedPlayer != null;
+        if (game == null || game.Ended.IsCancellationRequested || Online()) return Failure("offline_game_required");
+        if (!profiles.Automation || token.IsCancellationRequested) return Failure("automation_disabled");
+        string command;
+        if (args.Length == 1 && args[0] == "game_puzzle_status") command = "status";
+        else if (args.Length == 4 && args[0] == "game_puzzle_action" &&
+            args[1] is string action && args[2] is string revision && args[3] is string value &&
+            action is "open" or "start" or "act" or "undo" or "restart" or "next" or "exit" &&
+            Guid.TryParseExact(revision, "N", out var stamp) && stamp != Guid.Empty &&
+            value.Length is > 0 and <= 64 && Regex.IsMatch(value, @"\A[A-Za-z0-9_:-]+\z", RegexOptions.CultureInvariant))
+        {
+            if (puzzleConsent != game.Run)
+            {
+                if (MessageBox.Show(DialogOwner, "允许本机 AI 操作这次启动的离线谜题吗？可选择题目、出牌、撤销和退出谜题。不会登录、操作联机对局或修改个人套牌。关闭本机 AI 接口或退出游戏即撤销。",
+                    "FreeHearthstone · 离线谜题授权", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2) != DialogResult.Yes) return Answer("declined");
+                if (token.IsCancellationRequested || game != boundGame || game.Ended.IsCancellationRequested ||
+                    !profiles.Automation || Online()) return Failure("session_changed");
+                puzzleConsent = game.Run;
+            }
+            command = action + "|" + revision + "|" + value;
+        }
+        else return Failure("invalid_arguments");
+        string reports = Path.Combine(ClientSetup.Mods, "reports");
+        PuzzleTransfer.ClearCommand(reports, game.Run, Guid.Empty, DateTime.UtcNow);
+        var nonce = PuzzleTransfer.Submit(reports, game.Run, command, DateTime.UtcNow);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token, game.Ended);
+            deadline.CancelAfter(TimeSpan.FromSeconds(4));
+            while (!deadline.IsCancellationRequested && game == boundGame && profiles.Automation && !Online())
+            {
+                var reply = PuzzleTransfer.ReadAnswer(reports, game.Run, nonce);
+                if (reply != null) return reply;
+                await Task.Delay(75, deadline.Token);
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally { PuzzleTransfer.ClearCommand(reports, game.Run, nonce, DateTime.UtcNow); }
+        return Failure("puzzle_client_unavailable");
+    }
     private string AutomationCall(string[] args)
     {
         if (!profiles.Automation || automation==null || args.Length==0 || automation.IsCancellationRequested)

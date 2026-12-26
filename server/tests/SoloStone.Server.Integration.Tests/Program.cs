@@ -41,7 +41,7 @@ using var server = new GameServer(new(IPAddress.Loopback, 0, dir.FullName, Recon
 var endpoint = server.Start();
 var runner = server.RunAsync(ct);
 var journal = new MatchJournal(dir.FullName);
-var modes = new List<string> { "standard_casual", "standard_ranked", "wild_ranked" };
+var modes = new List<string> { "standard_casual", "standard_ranked", "wild_ranked", "wild_casual" };
 if (server.Rulesets.Contains(RulesetIdentity.Classic)) modes.Add("classic_casual");
 int actions = 0;
 var kinds = new HashSet<ClientActionKind>();
@@ -71,7 +71,7 @@ async Task<MatchClient[]> Open(string mode, bool draft = false, int rotation = -
             Console.WriteLine($"MATRIX {mode} rotation={rotation} {a.Id} vs {b.Id}");
         }
         var banned = decks.Last(d => d.Id != a.Id && d.Id != b.Id);
-        var ruleset = mode switch { "wild_ranked" => RulesetIdentity.Wild, "classic_casual" => RulesetIdentity.Classic, _ => RulesetIdentity.Standard };
+        var ruleset = PlayerFormats.RulesetFor(mode);
         await one.SendAsync(CreateMatch, new CreateMatchRequestDto(mode, "p1", "A", a.HeroId, a.Cards, ruleset,
             new(BannedDecks: [banned.Id], BanPick: draft), a.Sideboards), ct);
         await Expect(one, MatchReady, ct);

@@ -66,6 +66,7 @@ internal static class NativeRematchUI
 
     private static void Tick(DeckPickerTrayDisplay tray)
     {
+        if (NativeChallengeLobby.Picking) { Retire(); return; }
         if (tray != null && SceneMgr.Get().IsTransitioning()) tray = null;
         UIBButton back = tray != null ? tray.m_backButton : null;
         string reason = back == null || !back.gameObject.activeInHierarchy ? "no picker"

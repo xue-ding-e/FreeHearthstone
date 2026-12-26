@@ -125,6 +125,7 @@ public sealed class PuzzleRun
         var first=Cards.FromId(a.Hero);var second=Cards.FromId(b.Hero);
         Id=Convert.ToHexStringLower(SHA256.HashData(PuzzleDocument.Bytes(spec with{Engine=version})));
         var game=new Game(new GameConfig {
+            ConstructedBuild=SabberStoneCore.CardSets.Client.ConstructedPrintings.Build,
             Player1Name="A",Player2Name="B",Player1HeroClass=first.Class,Player2HeroClass=second.Class,
             Player1HeroCard=first,Player2HeroCard=second,
             Player1Deck=a.Deck.Select(Cards.FromId).ToList(), Player2Deck=b.Deck.Select(Cards.FromId).ToList(),

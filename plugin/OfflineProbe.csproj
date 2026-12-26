@@ -34,6 +34,9 @@
   <PropertyGroup Condition="'$(Installer)' == 'true'">
     <AssemblyName>SoloStone.Plugin</AssemblyName>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(IsolatedValidation)' == 'true'">
+    <DefineConstants>$(DefineConstants);ISOLATED_VALIDATION</DefineConstants>
+  </PropertyGroup>
   <ItemGroup Condition="'$(Installer)' == 'true'">
     <Compile Include="../installer/SoloStone.Launcher/Core.cs" Link="InstallerCore.cs" />
     <Compile Include="../installer/SoloStone.Launcher/RuntimeProtection.cs" Link="InstallerRuntimeProtection.cs" />

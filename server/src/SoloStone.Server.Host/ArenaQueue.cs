@@ -46,7 +46,7 @@ internal readonly record struct QueueCandidate(double Rating, double Deviation, 
 // Quick-match pairing is MMR proximity with wait-time widening:
 //   gap = |ratingA - ratingB| <= min(WindowAt(a), WindowAt(b))
 // Among eligible candidates the smallest rating gap wins; ties go to the earliest queue Order.
-// The same rules apply to every queue mode; standard_casual uses its hidden casual rating pool taken
+// The same rules apply to every queue mode; each casual format uses its own hidden rating pool taken
 // from ArenaIndex.MatchRating at join time, never ranked MMR. There is no rank/tier matching.
 internal sealed partial class MatchRegistry
 {
@@ -137,7 +137,7 @@ internal sealed partial class MatchRegistry
     private static string Ruleset(string mode) => mode switch
     {
         "standard_casual" or "standard_ranked" => RulesetIdentity.Standard,
-        "wild_ranked" => RulesetIdentity.Wild,
+        "wild_ranked" or "wild_casual" => RulesetIdentity.Wild,
         _ => ""
     };
 
@@ -173,7 +173,7 @@ internal sealed partial class MatchRegistry
         }
         SweepQueue(now, null);
         if (!Accepting) throw new MatchException("admissions_paused");
-        if (q.Mode is not ("standard_casual" or "standard_ranked" or "wild_ranked"))
+        if (q.Mode is not ("standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual"))
             throw new MatchException("unsupported_mode");
         if (offers.ContainsKey(peer)) throw new MatchException("challenge_pending");
         if (waiting.TryGetValue(peer,out var previous))

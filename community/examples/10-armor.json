@@ -1,0 +1,45 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "最后一道防线",
+  "seed": 950,
+  "first": 1,
+  "solver": 1,
+  "limit": 10,
+  "goal": {
+    "type": "survive",
+    "turns": 2,
+    "min_health": 2,
+    "include_armor": true
+  },
+  "one": {
+    "hero": "HERO_01",
+    "mana": 4,
+    "health": 3,
+    "deck": [
+      "CS2_120",
+      "CS2_182",
+      "CS2_182"
+    ],
+    "hand": [
+      "EX1_606",
+      "CS2_120"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "mana": 0,
+    "deck": [
+      "CS2_182",
+      "CS2_182",
+      "CS2_182"
+    ],
+    "board": [
+      {
+        "card": "CS2_182"
+      },
+      {
+        "card": "CS2_182"
+      }
+    ]
+  }
+}

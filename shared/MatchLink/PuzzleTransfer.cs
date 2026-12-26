@@ -116,4 +116,73 @@ internal static class PuzzleTransfer
                 File.Delete(path);
         }
     }
+
+    // One request at a time, on a separate channel from workshop imports. Public
+    // callers go through the opt-in local launcher pipe and the bound game instance.
+    private const int Control = 0x46484301, Answer = 0x46484101;
+    private static string CommandFile(string reports, Guid run, bool reply) =>
+        FileFor(reports, run, reply) + ".control";
+
+    internal static Guid Submit(string reports, Guid run, string command, DateTime now)
+    {
+        if (command.Length is < 1 or > 224 || command.IndexOfAny(new[] { '\n', '\r', '\0' }) >= 0)
+            throw new InvalidDataException("invalid_puzzle_command");
+        var nonce = Guid.NewGuid();
+        Write(CommandFile(reports, run, false), Control, nonce, w =>
+        {
+            w.Write(run.ToByteArray());
+            w.Write(now.ToUniversalTime().Ticks);
+            w.Write(Encoding.UTF8.GetBytes(command));
+        });
+        return nonce;
+    }
+
+    internal static string? Take(string reports, Guid run, DateTime now, ref Guid last)
+    {
+        var path = CommandFile(reports, run, false);
+        if (!File.Exists(path)) return null;
+        using var input = Open(path);
+        if (input.BaseStream.Length is < 45 or > 268 || input.ReadInt32() != Control) return null;
+        var nonce = new Guid(input.ReadBytes(16));
+        if (nonce == Guid.Empty || nonce == last || new Guid(input.ReadBytes(16)) != run) return null;
+        long issued = input.ReadInt64(), ticks = now.ToUniversalTime().Ticks;
+        if (issued < ticks - TimeSpan.TicksPerSecond * 4 || issued > ticks + TimeSpan.TicksPerSecond) return null;
+        var command = new UTF8Encoding(false, true).GetString(input.ReadBytes(225));
+        if (command.IndexOfAny(new[] { '\n', '\r', '\0' }) >= 0) return null;
+        last = nonce;
+        return command;
+    }
+
+    internal static void Respond(string reports, Guid run, Guid nonce, string json)
+    {
+        var bytes = Encoding.UTF8.GetBytes(json);
+        if (bytes.Length > MaxBytes) bytes = Encoding.ASCII.GetBytes("{\"error\":\"puzzle_view_too_large\"}");
+        Write(CommandFile(reports, run, true), Answer, nonce, w => w.Write(bytes));
+    }
+
+    internal static string? ReadAnswer(string reports, Guid run, Guid nonce)
+    {
+        var path = CommandFile(reports, run, true);
+        if (!File.Exists(path)) return null;
+        using var input = Open(path);
+        if (input.ReadInt32() != Answer || new Guid(input.ReadBytes(16)) != nonce) return null;
+        return new UTF8Encoding(false, true).GetString(input.ReadBytes(MaxBytes));
+    }
+
+    // Delete only this exchange. A late reply from a timed-out request is cleared
+    // before the next request, never interpreted as its result.
+    internal static void ClearCommand(string reports, Guid run, Guid nonce, DateTime now)
+    {
+        foreach (bool reply in new[] { false, true })
+        {
+            var path = CommandFile(reports, run, reply);
+            if (!File.Exists(path)) continue;
+            using var input = Open(path);
+            if (input.ReadInt32() != (reply ? Answer : Control)) continue;
+            var owner = new Guid(input.ReadBytes(16));
+            if (owner == nonce || (nonce == Guid.Empty && (reply ||
+                File.GetLastWriteTimeUtc(path) < now.ToUniversalTime().AddSeconds(-6))))
+                File.Delete(path);
+        }
+    }
 }

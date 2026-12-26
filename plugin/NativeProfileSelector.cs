@@ -1658,35 +1658,8 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         });
     }
 
-    // Native LayoutMenuBackground sizes the board from mesh bounds only; caption slices are sized by their text rects,
-    // so a form stack can run past the board's bottom. Grow the board downward until it covers every row.
-    private void CoverContent(Camera camera)
-    {
-        var frame = DeckLayout.ScreenRect(m_menu.m_background.gameObject, camera);
-        Rect? content = null;
-        foreach (var slice in slices)
-        {
-            if (slice.Object == null) continue;
-            Rect one = DeckLayout.ScreenRect(slice.Object, camera);
-            if (one.width <= 0 && one.height <= 0) continue;
-            content = content.HasValue ? Rect.MinMaxRect(Math.Min(content.Value.xMin, one.xMin), Math.Min(content.Value.yMin, one.yMin),
-                Math.Max(content.Value.xMax, one.xMax), Math.Max(content.Value.yMax, one.yMax)) : one;
-        }
-        if (!content.HasValue || frame.height <= 0 || unitPlank == null) return;
-        float unit = DeckLayout.ScreenRect(unitPlank.gameObject, camera).height / unitScale;
-        float missing = frame.yMin - (content.Value.yMin - unit * .45f);   // screen y grows upward
-        if (missing <= 0) return;
-        Vector3 at = camera.WorldToScreenPoint(m_menu.m_background.transform.position);
-        float worldPerPixel = (camera.ScreenToWorldPoint(at + Vector3.up) - camera.ScreenToWorldPoint(at)).magnitude;
-        OrientedBounds bounds = TransformUtil.ComputeOrientedWorldBounds(m_menu.m_buttonContainer.gameObject, default, default, null, true, true, true);
-        float width = bounds.Extents[0].magnitude * 2f, height = bounds.Extents[2].magnitude * 2f + missing * worldPerPixel;
-        m_menu.m_background.SetSize(width, height);
-        m_menu.m_border.SetSize(width, height);
-        // Keep the board's top (and the header on it) where it was: only the bottom grows.
-        float shift = frame.yMax - DeckLayout.ScreenRect(m_menu.m_background.gameObject, camera).yMax;
-        Vector3 move = camera.ScreenToWorldPoint(at + Vector3.up * shift) - camera.ScreenToWorldPoint(at);
-        m_menu.m_background.transform.position += move; m_menu.m_border.transform.position += move;
-    }
+    private void CoverContent(Camera camera) =>
+        ProfileFormKit.CoverContent(m_menu, camera, slices.Select(row => row.Object), unitPlank, unitScale);
 
     private static IEnumerable<Vector3> Corners(Bounds bounds)
     {

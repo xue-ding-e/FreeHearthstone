@@ -614,8 +614,8 @@ fn playstyle(s: &State, w: f32) -> El {
 
 /// Read-only path box used by the preparation dialog and tools: long paths stay on one line
 /// and are elided inside the box instead of stretching the card.
-fn path_box(text: String, placeholder: bool, height: f32) -> El {
-    bar()
+fn path_box(text: String, placeholder: bool, height: f32, scope: &'static str) -> El {
+    let line = bar()
         .w_full()
         .min_w(0.)
         .h(height)
@@ -637,7 +637,17 @@ fn path_box(text: String, placeholder: bool, height: f32) -> El {
             )
             .grow(1.)
             .min_w(0.),
-        )
+        );
+    if placeholder {
+        return line;
+    }
+    let command = move |action: &'static str| move |_: &mut State| {
+        // The launcher resolves the selected directory. Do not send an elided
+        // path from the label or accept arbitrary Explorer arguments.
+        send(&format!("location\t{scope}\t{action}"));
+    };
+    line.child(key("复制路径", &format!("{scope}-copy-path"), false, command("copy")).h(27.).px(9.))
+        .child(key("打开文件夹", &format!("{scope}-open-folder"), false, command("open")).h(27.).px(9.))
 }
 
 fn lock_notice(s: &mut State) -> bool {
@@ -689,7 +699,7 @@ fn prepare_modal(mut body: El, s: &State) -> El {
                         .child(fill())
                         .child(t("只读 · 不会被修改", 12., 500., MUTED)),
                 )
-                .child(path_box(source_text, s.source.is_empty(), 36.))
+                .child(path_box(source_text, s.source.is_empty(), 39., "source"))
                 .child(
                     bar()
                         .gap(8.)
@@ -734,7 +744,7 @@ fn prepare_modal(mut body: El, s: &State) -> El {
                             if s.copy_custom { AMBER } else { MUTED },
                         )),
                 )
-                .child(path_box(location_text, s.copy_root.is_empty(), 36.))
+                .child(path_box(location_text, s.copy_root.is_empty(), 39., "copy"))
                 .child({
                     let mut row = bar().gap(8.).child(
                         key("更改位置…", "prepare-location", false, |s| {
@@ -1054,7 +1064,13 @@ fn tools(s: &State, w: f32, h: f32) -> El {
                                 if s.copy_custom { AMBER } else { MUTED },
                             )),
                     )
-                    .child(path_box(s.copy_root.clone(), false, 36.)),
+                    .child(path_box(s.copy_root.clone(), false, 42., "copy"))
+                    .child(
+                        bar().gap(9.)
+                            .child(key("游戏目录", "open-client", false, |_| send("location\tclient\topen")).h(29.).px(12.))
+                            .child(key("存档目录", "open-saves", false, |_| send("location\tsaves\topen")).h(29.).px(12.))
+                            .child(key("备份目录", "open-backups", false, |_| send("location\tbackups\topen")).h(29.).px(12.)),
+                    ),
             );
         }
         card = card
@@ -1097,7 +1113,8 @@ fn tools(s: &State, w: f32, h: f32) -> El {
                     s.source.clone()
                 },
                 s.source.is_empty(),
-                36.,
+                39.,
+                "source",
             ))
             .child(
                 col()
@@ -1120,7 +1137,7 @@ fn tools(s: &State, w: f32, h: f32) -> El {
                                 if s.copy_custom { AMBER } else { MUTED },
                             )),
                     )
-                    .child(path_box(copy, s.copy_root.is_empty(), 36.))
+                    .child(path_box(copy, s.copy_root.is_empty(), 39., "copy"))
                     .child(place),
             )
             .child(muted(

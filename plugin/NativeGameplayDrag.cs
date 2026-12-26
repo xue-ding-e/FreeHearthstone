@@ -1,4 +1,4 @@
-#if !SOLOSTONE_RELEASE
+#if !SOLOSTONE_RELEASE || ISOLATED_VALIDATION
 using System;
 using System.Reflection;
 using HarmonyLib;
@@ -145,26 +145,38 @@ internal static class NativeGameplayDrag
             throw new InvalidOperationException("Board position covered");
         return pixel;
     }
+#if !SOLOSTONE_RELEASE
     internal static void Begin(ControlRequest request, JsonNode detail)
+    {
+        bool choice = request.Command == "choice-click";
+        BeginGesture(request.Text("matchId"), choice, request.Command == "entity-drag" && request.Has("click"),
+            choice ? request.EntityIds("entityIds")[0] : request.Integer("entityId"),
+            request.Has("target") ? request.Integer("target") : 0, request.Has("position") ? request.Integer("position") : 1,
+            request.Has("opposing"), detail);
+    }
+#endif
+    internal static void BeginGesture(string matchId, bool choice, bool clickingEntity, int entityId,
+        int target, int position, bool opposing, JsonNode detail)
     {
         if (!available || running) throw new InvalidOperationException("Native gameplay drag unavailable or busy");
         CleanupFailure = null;
         var input = InputManager.Get(); var universal = UniversalInputManager.Get();
         var game = GameState.Get(); var scene = SceneMgr.Get();
         if (game?.GetGameEntity() == null || scene?.GetMode() != SceneMgr.Mode.GAMEPLAY
-            || request.Text("matchId") != ClientBridge.DiagnosticMatchId)
+            || matchId != ClientBridge.DiagnosticMatchId)
             throw new InvalidOperationException("Native gameplay context changed");
         if (input == null || universal == null || !input.IsInputEnabled() || !input.PermitDecisionMakingInput()
-            || universal.IsDialogActive() || universal.IsTouchMode() || input.GetHeldCard() != null || (game.IsInTargetMode() && request.Command != "choice-click"))
+            || universal.IsDialogActive() || universal.IsTouchMode() || input.GetHeldCard() != null || (game.IsInTargetMode() && !choice))
             throw new InvalidOperationException("Native gameplay input blocked (requires mouse mode)");
-        clickingChoice = request.Command == "choice-click";
-        from = clickingChoice ? ChoicePoint(request.EntityIds("entityIds")[0]) : EntityPoint(request.Integer("entityId"));
-        bool clickingEntity = request.Command == "entity-drag" && request.Has("click");
-        to = clickingChoice || clickingEntity ? from : request.Has("target") ? EntityPoint(request.Integer("target"))
-            : BoardPoint(request.Integer("position"), request.Has("opposing"));
+        clickingChoice = choice;
+        from = clickingChoice ? ChoicePoint(entityId) : EntityPoint(entityId);
+        to = clickingChoice || clickingEntity ? from : target != 0 ? EntityPoint(target)
+            : BoardPoint(position, opposing);
+#if !SOLOSTONE_RELEASE
         detail["from"] = TestControlProtocol.List(new object[] { from.x, from.y });
         detail["to"] = TestControlProtocol.List(new object[] { to.x, to.y });
         detail["screen"] = TestControlProtocol.List(new object[] { Screen.width, Screen.height });
+#endif
         detail["inputKind"] = clickingChoice ? "native-choice-click" : clickingEntity ? "native-entity-click" : "native-gameplay-drag";
         detail["clickable"] = true; detail["clickAccepted"] = false;
         detail["dragAccepted"] = false; detail["released"] = false;

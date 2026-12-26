@@ -181,7 +181,7 @@ internal static class ClientSetup
         ReadRelease(Path.Combine(Path.GetDirectoryName(exe)!, "release.json")).Version;
 
     private static string LaunchArgs(bool unlocked) => (unlocked && Sandbox ? Args + " --unlocked" : Args) + ProfileArg;
-    internal static Process StartTracked(string exe, bool unlocked, string? retainedVersion = null)
+    internal static Process StartTracked(string exe, bool unlocked, string? retainedVersion = null, bool puzzleTools = false)
     {
         string args = LaunchArgs(unlocked);
 #if QUICK_PLAY
@@ -196,6 +196,9 @@ internal static class ClientSetup
         };
 #if QUICK_PLAY
         start.EnvironmentVariables.Remove(WindowsLoader.ContinueVariable);
+        start.EnvironmentVariables.Remove("FH_OFFLINE_PUZZLES");
+        if (puzzleTools && UseBoardAscii && unlocked && retainedVersion == null)
+            start.EnvironmentVariables["FH_OFFLINE_PUZZLES"] = "1";
         if (retainedVersion != null && UseBoardAscii && unlocked)
             start.EnvironmentVariables[WindowsLoader.ContinueVariable] = retainedVersion;
 #endif

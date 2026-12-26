@@ -464,6 +464,47 @@ internal static class MatchmakingChecks
         Console.WriteLine("PASS normal queue uses hidden casual pool; ranked queue uses ranked pool; no state mutation without settlement");
     }
 
+    private static async Task WildCasualChecks()
+    {
+        using var folder = new TempDirectory("solostone-wild-casual-");
+        using var first = NewKey(); using var second = NewKey();
+        var when = DateTimeOffset.UtcNow.AddMinutes(-1);
+        WriteGame(folder.Path, "wild_casual", first, second, 1, when, "A", "B");
+        WriteGame(folder.Path, "wild_casual", first, second, null, when.AddSeconds(5), "A", "B");
+        var index = new ArenaIndex(folder.Path);
+        string me = Id(first);
+        var casual = index.MatchRating("wild_casual", me);
+        Check(casual.Games == 2 && casual.Rating > 1500 && !casual.Provisional, "Wild casual has its own hidden MMR");
+        Check(new[] { "wild_ranked", "standard_ranked", "standard_casual" }.All(mode =>
+            index.MatchRating(mode, me).Games == 0), "Wild casual leaves all other pools untouched");
+        var summary = index.For(me, "all");
+        Check(summary.Unranked is [{ Mode: "wild_casual", Wins: 1, Losses: 0, Ties: 1 }] &&
+            summary.History.Length == 2 && summary.History.All(h => h.Mode == "wild_casual") &&
+            summary.Ranks.Length == 0 && summary.Placements is { Length: 0 } &&
+            new MatchJournal(folder.Path).Standings().Count == 0, "Wild casual is history, never a player or operator rank");
+        await WithServer(folder.Path, async (server, endpoint, ct) =>
+        {
+            await using var a = await Join(server, endpoint, first, "A", ct);
+            await using var b = await Join(server, endpoint, second, "B", ct);
+            await a.SendAsync(ArenaSummary, new ArenaQueryDto("all", 1), ct);
+            var wire = (await Expect(a, ArenaSummary, ct)).Read<ArenaSummaryDto>();
+            Check(wire.Unranked is [{ Mode: "wild_casual", Wins: 1, Ties: 1 }] && wire.Ranks.Length == 0,
+                "Wild casual personal history survives protocol validation");
+            await Queue(a, "wild_casual", true, "queued", ct);
+            await Queue(b, "wild_ranked", true, "queued", ct);
+            await Queue(b, "wild_ranked", false, "cancelled", ct);
+            await Queue(b, "wild_casual", true, "matched", ct);
+            var joined = (await Expect(a, ArenaQueue, ct)).Read<QueueStateDto>();
+            var offer = (await Expect(a, ChallengeNotice, ct)).Read<ChallengeNoticeDto>();
+            var peer = (await Expect(b, ChallengeNotice, ct)).Read<ChallengeNoticeDto>();
+            Check(joined.Mode == "wild_casual" && joined.Status == "matched" && offer.Mode == "wild_casual" &&
+                offer.RulesetId == RulesetIdentity.Wild && peer.Id == offer.Id, "separate queue shares the Wild rule set");
+            await Decline(a, b, offer, ct);
+        });
+        Check(new ArenaIndex(folder.Path).MatchRating("wild_casual", me) == casual, "decline must not mutate an MMR");
+        Console.WriteLine("PASS Wild casual: separate queue, hidden rating, private history and zero ranked changes");
+    }
+
     internal static async Task Run()
     {
         QueueWindowChecks();
@@ -473,6 +514,7 @@ internal static class MatchmakingChecks
         await WindowWideningChecks();
         await PlacementFallbackChecks();
         await ModePoolIsolationChecks();
+        await WildCasualChecks();
         Console.WriteLine("MATCHMAKING_TESTS PASS MMR proximity, sweeper widening, placement fallback and unranked isolation");
     }
 

@@ -1,0 +1,46 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "左侧的空位",
+  "seed": 954,
+  "first": 1,
+  "solver": 1,
+  "limit": 10,
+  "goal": {
+    "type": "mirror"
+  },
+  "one": {
+    "hero": "HERO_08",
+    "mana": 2,
+    "health": 30,
+    "deck": [
+      "CS2_120",
+      "CS2_182"
+    ],
+    "hand": [
+      "CS2_120",
+      "CS2_121"
+    ],
+    "board": [
+      {
+        "card": "CS2_182"
+      }
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "mana": 0,
+    "deck": [
+      "CS2_182",
+      "CS2_182",
+      "CS2_182"
+    ],
+    "board": [
+      {
+        "card": "CS2_120"
+      },
+      {
+        "card": "CS2_182"
+      }
+    ]
+  }
+}

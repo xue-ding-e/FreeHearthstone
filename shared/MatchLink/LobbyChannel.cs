@@ -19,14 +19,14 @@ public sealed record LobbyInput(Guid Nonce, LobbyIntent Intent, int Index, strin
 // public protocol are independent of this small local extension.
 public static class GameFormats
 {
-    public const int Count = 3;
+    public const int Count = 4;
     public static string Id(int index) => index switch
     {
-        0 => "standard_casual", 1 => "standard_ranked", 2 => "wild_ranked", _ => ""
+        0 => "standard_casual", 1 => "standard_ranked", 2 => "wild_ranked", 3 => "wild_casual", _ => ""
     };
     public static string Name(int index) => index switch
     {
-        0 => "普通匹配", 1 => "标准天梯", 2 => "狂野天梯", _ => ""
+        0 => "标准普通", 1 => "标准天梯", 2 => "狂野天梯", 3 => "狂野普通", _ => ""
     };
     public static bool CanChange(LobbyFrame frame, int index) => frame.Page == LobbyPage.Friends &&
         frame.Ready && frame.Invitation.Length == 0 && index >= 0 && index < Count &&
@@ -77,7 +77,7 @@ public static partial class SeatChannel
     {
         if (v.Nonce == Guid.Empty || v.Targets.Length > 512 || v.Targets.Any(t => string.IsNullOrWhiteSpace(t) ||
             t.Length > 100 || t.Any(char.IsControl)) || v.Incoming && v.Invitation.Length == 0 ||
-            (byte)v.Page > (byte)LobbyPage.Queued || v.Formats > 7 ||
+            (byte)v.Page > (byte)LobbyPage.Queued || v.Formats >= 1 << GameFormats.Count ||
             v.SelectedBy != Guid.Empty && !v.DeckSelected ||
             v.CanQueue && (v.Page != LobbyPage.Friends || v.Invitation.Length != 0) ||
             v.Matched && (v.Page != LobbyPage.Friends || v.Invitation.Length == 0) ||

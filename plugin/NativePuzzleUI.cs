@@ -11,7 +11,7 @@ using EngineCards = SabberStoneCore.Model.Cards;
 // IMGUI for the in-game puzzle mode: the Home library (select a puzzle, read its goal and opening) and the in-match HUD
 // (title, goal, steps/turns, verdict, Restart / Undo / Exit, Play again / Next / Undo last step / Back to home).
 // The HUD only reads NativePuzzleMode and the live NativeMatch session; it never touches the engine or the board.
-internal static class NativePuzzleUI
+internal static partial class NativePuzzleUI
 {
     private static ManualLogSource log;
     private static bool open;
@@ -40,6 +40,7 @@ internal static class NativePuzzleUI
     {
         selected = 0;
         Open();
+        if (!fallback) InspectPuzzle(0);
     }
 
     internal static void Open()
@@ -50,18 +51,23 @@ internal static class NativePuzzleUI
         detailScroll.Reset();
         cardNames.Clear();
         open = true;
-        EnsureBlocker();
+        category = null;
+        listPage = 0;
+        inspecting = false;
+        fallback = false;
+        ShowLibrary();
     }
 
     internal static void Close(string why)
     {
+        NativePlayerPanel.Dispose(ref menu);
         if (!open) { DestroyBlocker(); return; }
         open = false;
         DestroyBlocker();
         log?.LogInfo("PUZZLE library closed (" + why + ")");
     }
 
-    internal static void SetError(string message) { error = message ?? ""; }
+    internal static void SetError(string message) { error = message ?? ""; if (open && !fallback) ShowLibrary(); }
 
     private static string L(string key, string fallback) => LocalUiText.Get(key, fallback);
     private static string F(string key, string fallback, params object[] args) => LocalUiText.Format(key, fallback, args);
@@ -101,6 +107,14 @@ internal static class NativePuzzleUI
         if (open)
         {
             if (!SceneMgr.IsInitialized() || SceneMgr.Get().GetMode() != SceneMgr.Mode.HUB) { Close("left home"); return; }
+            if (!fallback)
+            {
+                if (menu != null && menu.Tick()) return;
+                if (Input.GetKeyDown(KeyCode.Escape)) { LibraryBack(); return; }
+                if (HandleListKeys()) return;
+                if (menu == null) ShowLibrary();
+                return;
+            }
             EnsureBlocker();
             if (Input.GetKeyDown(KeyCode.Escape)) { Close("escape"); return; }
             if (PuzzleCatalog.All.Count > 0)
@@ -116,16 +130,23 @@ internal static class NativePuzzleUI
         if (inPuzzle)
         {
             NativeMatch match = ClientBridge.CurrentMatch;
-            if (!ReferenceEquals(lastHudMatch, match)) { lastHudMatch = match; hudVisible = true; }
+            if (!ReferenceEquals(lastHudMatch, match))
+            {
+                lastHudMatch = match;
+                hudVisible = true;
+                hudFallback = false;
+                hudKey = null;
+            }
+            TickPuzzlePanel(match);
         }
-        else lastHudMatch = null;
+        else { lastHudMatch = null; NativePlayerPanel.Dispose(ref hud); }
     }
 
     internal static void Draw()
     {
-        if (open) DrawLibrary();
+        if (open && fallback) DrawLibrary();
         NativeMatch match = ClientBridge.CurrentMatch;
-        if (hudVisible && NativePuzzleMode.OwnsMatch(match) && match != null) DrawHud(match);
+        if (hudFallback && hudVisible && NativePuzzleMode.OwnsMatch(match) && match != null) DrawHud(match);
     }
 
     // ---- styles and primitives ------------------------------------------------------------------------------------
@@ -437,6 +458,7 @@ internal static class NativePuzzleUI
         bool stopped = session.Stopped;
         bool solved = session.Status == "solved";
         string statusShort = stopped ? (solved ? PuzzleText.Status("solved", zh) : PuzzleText.Status("failed", zh))
+            : !NativePuzzleMode.BoardPresented ? L("puzzle.starting", "Loading the puzzle board...")
             : game.CurrentPlayer.PlayerId == 2 ? L("puzzle.status.opponent", "Opponent is acting...") : L("puzzle.status.playing", "Your move");
         string statusDetail = stopped ? (solved ? F("puzzle.solved-detail", "Goal complete: {0}", GoalShort(setup.Opening.Goal, zh)) : PuzzleText.Reason(session.Reason, zh)) : "";
         string goal = PuzzleText.Goal(setup.Spec.Goal, zh);

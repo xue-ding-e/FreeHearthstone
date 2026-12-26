@@ -20,7 +20,7 @@
 .\fh.exe call puzzle_list
 ```
 
-预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.18` 格式，常规界面会去掉前缀。本版应有 21 个工具、8 道内置题目。索引包括英雄、效果和非构筑卡。构筑卡的支持情况以包内覆盖核对表、原始 ID 和 DBF 为准，主牌和副牌数量以实际套牌检查为准。
+预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.18` 格式，常规界面会去掉前缀。本版应有 23 个工具、14 道内置题目。索引包括英雄、效果和非构筑卡。构筑卡的支持情况以包内覆盖核对表、原始 ID 和 DBF 为准，主牌和副牌数量以实际套牌检查为准。
 
 ### 传参不受 PowerShell 引号规则影响的方式
 
@@ -113,7 +113,7 @@ MCP 读 `result.structuredContent` 或同内容的 `result.content[0].text`。�
 
 1. 先用 `card_search` 查精确名称或游戏 ID。简体名称以本构建的官方本地化文本为准。不同版本、重印、效果和衍生物可能同名，必须保留 DBF 和 ID。找不到时索要原代码或截图，不猜一个近似中文名。
 2. 先识别 `hero_portrait`。英雄身份只参与显示与职业识别，`canonical_id` 给出基础英雄。只对普通可收藏卡检查 `wild_collection`、`implemented`、`wild`。等效历史编号 `equivalent_printing` 不独立发卡。遇到 `different_printing` 不许自动转换。普通卡 `implemented=false` 表示缺少规则。出现 `wild=false` 或 `standard=false` 还可能是模式限制。请保留完整原码、职业、模式、最小重现和工具返回的 ID。不要为凑够卡数擅自换卡。
-3. 先用 `deck_diagnose` 查看具体原因，再用 `deck_check` 验证模式和整副牌。`standard_casual`、`standard_ranked`、`wild_ranked` 分开测试。返回合法不等于玩家当前拥有。提及「日蚀」时必须核对 `DMF_058` 和 `61450`。它是狂野构筑卡。
+3. 先用 `deck_diagnose` 查看具体原因，再用 `deck_check` 验证模式和整副牌。`standard_casual`、`standard_ranked`、`wild_casual`、`wild_ranked` 分开测试。返回合法不等于玩家当前拥有。提及「日蚀」时必须核对 `DMF_058` 和 `61450`。它是狂野构筑卡。
 4. 如果是想给某道题加牌，优先使用 `puzzle_add_card`。它只改传入的题目副本，不影响任何存档。
 5. 确认玩家要求补个人收藏时，请玩家选择「离线」，从新版启动器进入独立副本并停在游戏主页。确认玩家当前使用的是想改的那个存档。先查 `launcher_status` 中 `mode=offline`、`game=true`。仅本机普通可制作的收藏卡适用。补卡与允许参战分开。请求目标数量 1 或 2，传说牌最大为 1。游戏内需要本人看到卡名和目标数量后点击「备份并补齐」。
 6. `collection_request` 返回 `waiting_for_player` 只表示请求已交给本机插件。两分钟内可查询 `collection_result`。`granted` 表示已写入，`already_owned` 表示无需补，`declined`、`not_eligible`、`missing_definition`、`refused`、`expired` 分别为拒绝、规则限制、客户端无定义、无法安全写入和超时。存档重载后确认。不要改 XML 或用不明 DLL 代替这个流程。

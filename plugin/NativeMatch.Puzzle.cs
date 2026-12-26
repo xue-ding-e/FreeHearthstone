@@ -73,8 +73,8 @@ public sealed partial class NativeMatch
         opponentStartingIds = new HashSet<int>(game.Player2.DeckZone.Concat(game.Player2.HandZone).Where(card => card.Card.Id != "GAME_005").Select(card => card.Id));
         opponentDealtIds = new HashSet<int>(game.Player2.HandZone.Select(card => card.Id));
         opponentCoinId = 0;
-        // Puzzle turns are untimed and the opponent is the deterministic puzzle pilot, never the NPC runner or its
-        // opening-synchronisation probes (they wait for a native mulligan that a puzzle never shows).
+        // Puzzles have no replacement choice. The client still plays its versus
+        // presentation, completed independently by NativePuzzleMode.FinishOpening.
         NativeNpcTurnSynchronized = null;
         NativeNpcIdle = null;
         NativeNpcBusyReason = null;

@@ -21,10 +21,15 @@ internal static class NativePuzzleMode
     private static string workshopReports;
     private static Guid workshopRun, lastOffer;
     private static float nextOfferCheck;
+    private static bool toolsEnabled;
 
     internal static void BindWorkshop(string reports, string run)
     {
-        if (Guid.TryParse(run, out workshopRun)) workshopReports = reports;
+        if (Guid.TryParse(run, out workshopRun))
+        {
+            workshopReports = reports;
+            toolsEnabled = Environment.GetEnvironmentVariable("FH_OFFLINE_PUZZLES") == "1";
+        }
     }
 
     private static void CheckWorkshop()
@@ -57,6 +62,7 @@ internal static class NativePuzzleMode
         }
     }
     private static NativeMatch owner;
+    private static bool openingFinished, skipSeen;
     private static string currentId;
     private static bool starting;
     private static string pendingId;
@@ -72,6 +78,9 @@ internal static class NativePuzzleMode
     internal static bool LibraryOpen => NativePuzzleUI.IsOpen;
     internal static bool Busy => wantStart || starting || owner != null || ClientBridge.CurrentMatch != null;
     internal static NativeMatch Active => owner;
+    internal static bool BoardPresented => openingFinished;
+    internal static bool CanInteract => owner != null && openingFinished && TurnInput.Ready(owner);
+    internal static string CurrentEntry => currentId;
 
     internal static void Install(Harmony harmony, ManualLogSource logger, string reports)
     {
@@ -84,6 +93,38 @@ internal static class NativePuzzleMode
         PuzzleCatalog.Refresh(extra);
         log?.LogInfo("PUZZLE catalog=" + PuzzleCatalog.All.Count + " errors=" + PuzzleCatalog.Errors.Count);
         InstallEndScreen(harmony);
+        harmony.Patch(AccessTools.Method(typeof(MulliganManager), "SkipMulligan", Type.EmptyTypes),
+            prefix: new HarmonyMethod(typeof(NativePuzzleMode), nameof(ObserveSkip)));
+    }
+
+    private static void ObserveSkip()
+    {
+        if (InPuzzleMatch) skipSeen = true;
+    }
+
+    // StartAtDecision deals exact puzzle hands. There is no replacement choice
+    // or answer packet to finish the client's normal versus presentation. The
+    // option packet alone can already report ready with DragPlane still disabled.
+    private static void FinishOpening()
+    {
+        if (openingFinished || owner?.Game == null || !ClientBridge.OwnsLiveMatch || !InPuzzleMatch ||
+            SceneMgr.Get().IsTransitionNowOrPending() || GameState.Get() == null) return;
+        var manager = MulliganManager.Get();
+        var board = Board.Get();
+        if (manager == null || board == null || manager.IsMulliganIntroActive() ||
+            manager.IsMulliganIntroRunning() || manager.IsCustomIntroActive()) return;
+        var plane = board.FindCollider("DragPlane");
+        if (plane == null || InputManager.Get() == null || EndTurnButton.Get() == null) return;
+        if (!skipSeen)
+        {
+            if (GameState.Get().GetFriendlyEntityChoices()?.ChoiceType == CHOICE_TYPE.MULLIGAN) return;
+            skipSeen = true;
+            log?.LogInfo("PUZZLE finishing versus presentation, plane=" + plane.enabled);
+            manager.SkipMulligan();
+        }
+        if (!plane.enabled || GameState.Get().IsMulliganManagerActive()) return;
+        openingFinished = true;
+        log?.LogInfo("PUZZLE board presented");
     }
 
     // The client's own victory/defeat screen for a puzzle that ends the game (lethal/game_over). It has no rewards, no XP,
@@ -309,6 +350,10 @@ internal static class NativePuzzleMode
             CheckWorkshop();
             NativePuzzleUI.Tick(InPuzzleMatch && ClientBridge.CurrentMatch?.Game != null);
             TickFlow();
+            FinishOpening();
+#if SOLOSTONE_INSTALLER
+            if (toolsEnabled) NativePuzzleControl.Tick(workshopReports, workshopRun);
+#endif
         }
         catch (Exception error) { log?.LogWarning("PUZZLE tick failed: " + error.Message); }
     }
@@ -374,6 +419,7 @@ internal static class NativePuzzleMode
             if (missing != null) throw new PuzzleException("missing_client_card:" + missing);
             NativeMatch prepared = ClientBridge.PreparePuzzleMatch(setup);
             owner = prepared;
+            openingFinished = skipSeen = false;
             currentId = entry.Id;
             starting = false;
             departingScreen = null;
@@ -411,6 +457,7 @@ internal static class NativePuzzleMode
     internal static void Leave(NativeMatch match)
     {
         if (!OwnsMatch(match)) return;
+        openingFinished = skipSeen = false;
         owner = null;
         currentId = null;
         starting = false;

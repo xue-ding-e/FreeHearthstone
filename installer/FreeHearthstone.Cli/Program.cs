@@ -25,7 +25,7 @@ internal static class Program
             Console.OutputEncoding=Utf8;
             if(args.Length==0 || args[0] is "help" or "--help")
             {
-                Console.WriteLine("FreeHearthstone | Windows x64\nfh info  •  fh card 日蚀  •  fh puzzles\nfh call <tool> [JSON]  |  fh call <tool> --file <arguments.json>  |  fh call <tool> --stdin\nfh mcp  •  fh jsonl\n请阅读同目录的 AI 指引。无需安装 Python 或 .NET SDK。");
+                Console.WriteLine("FreeHearthstone | Windows x64\nfh info  •  fh card 日蚀  •  fh puzzles\nfh live status  •  fh live start <revision> <key>  •  fh live act <revision> <option>\nfh live open|undo|restart|next|exit <revision>\nfh call <tool> [JSON]  |  fh call <tool> --file <arguments.json>  |  fh call <tool> --stdin\nfh mcp  •  fh jsonl\n请阅读同目录的 AI 指引。无需安装 Python 或 .NET SDK。");
                 return 0;
             }
             string? request=null;
@@ -35,6 +35,18 @@ internal static class Program
                 case "info" when args.Length==1:request="{\"name\":\"system_info\"}";break;
                 case "card" when args.Length==2:request="{\"name\":\"card_search\",\"arguments\":{\"query\":"+Quote(args[1])+"}}";break;
                 case "puzzles" when args.Length==1:request="{\"name\":\"puzzle_list\"}";break;
+                case "live" when args.Length == 2 && args[1] == "status":
+                    request="{\"name\":\"game_puzzle_status\"}";break;
+                case "live" when args.Length is 3 or 4:
+                    if (!Guid.TryParseExact(args[2], "N", out var stamp) || stamp == Guid.Empty) return 64;
+                    string extra;
+                    if (args.Length == 4 && args[1] == "start") extra=",\"key\":"+Quote(args[3]);
+                    else if (args.Length == 4 && args[1] == "act" && ushort.TryParse(args[3], out var at)) extra=",\"option\":"+at;
+                    else if (args.Length == 3 && args[1] is "open" or "undo" or "restart" or "next" or "exit") extra="";
+                    else return 64;
+                    request="{\"name\":\"game_puzzle_action\",\"arguments\":{\"action\":"+Quote(args[1])+
+                        ",\"revision\":"+Quote(args[2])+extra+"}}";
+                    break;
                 case "call" when args.Length>=2 && args.Length<=4 && Regex.IsMatch(args[1],@"\A[a-z_]{1,60}\z"):
                 {
                     string json;

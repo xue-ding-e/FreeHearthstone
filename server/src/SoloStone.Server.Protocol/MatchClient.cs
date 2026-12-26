@@ -107,7 +107,7 @@ public sealed class MatchClient : IAsyncDisposable
                 case ProtocolMessageTypes.Pong: break;
                 case ProtocolMessageTypes.ArenaQueue when Ready == null:
                     var q = message.Read<QueueStateDto>();
-                    if (q.Mode is not ("standard_casual" or "standard_ranked" or "wild_ranked" or "") ||
+                    if (q.Mode is not ("standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual" or "") ||
                         q.Status is not ("queued" or "matched" or "expired" or "cancelled" or "policy_changed" or "idle") ||
                         q.Queued != (q.Status == "queued")) throw new InvalidDataException("invalid_queue_state");
                     break;
@@ -217,9 +217,9 @@ public sealed class MatchClient : IAsyncDisposable
     }
 
     // Ladder modes. Ranked rows only carry standard_ranked / wild_ranked; Unranked only non-ranked modes.
-    private static bool KnownMode(string? mode) => mode is "standard_casual" or "standard_ranked" or "wild_ranked" or "classic_casual";
+    private static bool KnownMode(string? mode) => mode is "standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual" or "classic_casual";
     private static bool RankedMode(string? mode) => mode is "standard_ranked" or "wild_ranked";
-    private static bool UnrankedMode(string? mode) => mode is "standard_casual" or "classic_casual";
+    private static bool UnrankedMode(string? mode) => mode is "standard_casual" or "wild_casual" or "classic_casual";
 
     public ValueTask DisposeAsync()
     {

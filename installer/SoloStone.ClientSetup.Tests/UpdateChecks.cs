@@ -70,6 +70,7 @@ internal static class UpdateChecks
         await Probes(temp);
         Prompt();
         Bundles(temp);
+        PreviousPayload(temp);
         Staging(temp);
         Console.WriteLine("PASS gateway reachability probe: real /hs/play endpoint, HTTP/TLS/DNS/timeout classification and latency format");
         Console.WriteLine("PASS component update prompt wording: versions, preserved data, backup, and what declining does in both states");
@@ -158,6 +159,7 @@ internal static class UpdateChecks
         Check(keep.Contains("SoloStone.Plugin.dll") && !keep.Contains("引擎") && keep.Contains("存档") && keep.Contains("原版游戏") &&
             keep.Contains("保持不变") && keep.Contains("backups") && keep.Contains("回退"), "only the actual change is advertised");
         Check(keep.Contains("沿用旧版离线玩") && !keep.Contains("不启动游戏"), "prompt explains continuing with old components");
+        Check(keep.Contains("随启动器提供") && keep.Contains("无需单独下载"), "component source must be explained");
         Check(!keep.Contains('\t') && !keep.Contains('\n') && !keep.Contains('\r'), "prompt must be one transport line");
         string cancel = ComponentUpdate.Prompt("0.9.0-preview.16", "0.9.0-preview.17", false, false);
         Check(cancel.Contains("取消启动") && cancel.Contains("不启动游戏") && !cancel.Contains("沿用旧版离线玩"),
@@ -170,6 +172,35 @@ internal static class UpdateChecks
             "required component message explains the selected activity");
         string unknown = ComponentUpdate.Prompt("bad\nrow", "", false, true);
         Check(unknown.Contains("旧版本") && unknown.Contains("新版本") && !unknown.Contains('\n'), "bad metadata is never sent to the UI");
+    }
+
+    // Local release check. The prior runtime is kept outside both source
+    // repositories and never executed or extracted over a real installation.
+    private static void PreviousPayload(string temp)
+    {
+        string? path = Environment.GetEnvironmentVariable("FREE_TEST_PREVIOUS_PAYLOAD");
+        if (string.IsNullOrEmpty(path)) return;
+        using var zip = ZipFile.OpenRead(path);
+        var dir = Directory.CreateDirectory(Path.Combine(temp, "previous-release")).FullName;
+        var entry = zip.GetEntry("app/payload.json") ?? throw new InvalidDataException("missing manifest");
+        Check(entry.Length <= 1048576, "manifest too large");
+        using var file = new StreamReader(entry.Open(), Encoding.UTF8);
+        File.WriteAllText(Path.Combine(dir, "install.json"), "{\"schema\":2,\"releaseVersion\":\"0.9.0-preview.18\",\"payload\":" + file.ReadToEnd() + "}");
+        var info = InstalledCopyInfo.Read(dir) ?? throw new InvalidDataException("missing release receipt");
+        Check(SoloStone.WindowsLoader.Reviewed(info.Release, info.Revision, info.Plugin, info.Engine, info.Files),
+            "the reviewed previous release must be eligible for offline play");
+        foreach (var pair in info.Files)
+        {
+            var component = zip.GetEntry("app/payload/" + pair.Key) ?? throw new InvalidDataException("missing component");
+            var target = Path.Combine(dir, "client", pair.Key);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Check(component.Length is >= 0 and <= 512L * 1024 * 1024, "component too large");
+            component.ExtractToFile(target);
+        }
+        Check(info.Intact(dir), "verified copy must survive offline upgrade deferral");
+        File.AppendAllText(Path.Combine(dir, "client", "BepInEx", "plugins", "SoloStone.Plugin.dll"), "changed");
+        Check(!info.Intact(dir), "modified old plugin must never run");
+        Console.WriteLine("PASS previous payload, offline continuation and changed plugin rejection");
     }
 
     private static void Bundles(string temp)

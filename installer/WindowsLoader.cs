@@ -29,6 +29,7 @@ internal static class WindowsLoader
             "0.9.0-preview.15" => "6cf82bf83ab54afa90ac4835f840834648d2a2f62d0252e40f098e74a48b70ea",
             "0.9.0-preview.16" => "3444a8f97393cec45966f62752a8cf94bff8768179623c987ab35b9183535d0e",
             "0.9.0-preview.17" => "975bc0dc692d324b2b910316fdca668fbef2222c18400298922fd7a958248ad1",
+            "0.9.0-preview.18" => "29c8d28311a9bb5bf214559f576f8087a22c864cd05e3bea5271272760455fdf",
             _ => null
         };
         if (expected == null || files == null || revision == null || plugin == null || engine == null) return false;

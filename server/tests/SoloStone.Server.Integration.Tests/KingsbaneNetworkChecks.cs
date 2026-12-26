@@ -13,9 +13,14 @@ internal static class KingsbaneNetworkChecks
     // and alternate physical printings through the actual two TCP endpoints.
     internal static async Task Run()
     {
-        const string mode = "wild_ranked";
+        await CheckMode("wild_ranked", MatchMode.WildRanked);
+        await CheckMode("wild_casual", MatchMode.WildCasual);
+    }
+
+    private static async Task CheckMode(string mode, MatchMode format)
+    {
         var codes = new[] { KingsbaneFixture.Code, KingsbaneFixture.HistoricalCode };
-        var decks = codes.Select(code => DeckCodes.Decode(MatchMode.WildRanked, code)).ToArray();
+        var decks = codes.Select(code => DeckCodes.Decode(format, code)).ToArray();
         var directory = Directory.CreateTempSubdirectory("fh-wild-");
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = stop.Token;
@@ -52,7 +57,7 @@ internal static class KingsbaneNetworkChecks
                 var player = submissions[i];
                 var roundTrip = new PresetDto("", "Wild", player.HeroId, player.DeckCardIds, player.Sideboards);
                 Check(player.DeckCardIds.Count == 40 && player.Sideboards is { Count: 1 } &&
-                    player.Sideboards["ETC_080"].Length == 3 && DeckCodes.Encode(MatchMode.WildRanked, roundTrip) == codes[i],
+                    player.Sideboards["ETC_080"].Length == 3 && DeckCodes.Encode(format, roundTrip) == codes[i],
                     "TCP submission changed a printing, copy count or band owner");
             }
             await Task.WhenAll(pair.Select(seat => seat.SendAsync(ProtocolMessageTypes.Action, new ClientActionDto
@@ -75,7 +80,7 @@ internal static class KingsbaneNetworkChecks
                 Check(restored.PublicHash == seat.State!.PublicHash &&
                     restored.PlayerView!.Hand.SequenceEqual(seat.State.PlayerView!.Hand), "opening replay differs on this seat");
             }
-            Console.WriteLine("PASS TCP Kingsbane: both 40+3 submissions, 40 Health, replace one, private views and opening replay");
+            Console.WriteLine($"PASS TCP Kingsbane {mode}: both 40+3 submissions, 40 Health, replace one, private views and opening replay");
         }
         finally
         {

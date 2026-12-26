@@ -131,6 +131,38 @@ internal sealed partial class BoardSetupForm
         try { return BoardPaths.Root; } catch (Exception e) when (e is not OutOfMemoryException) { return ""; }
     }
 
+    private void LocationAction(string item, string action)
+    {
+        try
+        {
+            string path = BoardLocation.Resolve(item, source.Text, DisplayRoot());
+            if (action == "copy")
+            {
+                Clipboard.SetText(path, TextDataFormat.UnicodeText);
+                ArenaSend("info", item == "source" ? "已复制原版游戏目录。" : "已复制独立副本的完整路径。");
+                return;
+            }
+            if (action != "open") return;
+            string? folder = BoardLocation.Folder(item, path, item == "copy" ? BoardPaths.Base : "");
+            if (folder == null)
+            {
+                ArenaSend("info", item switch
+                {
+                    "saves" => "还没有存档目录。首次进入游戏后再试。",
+                    "backups" => "还没有副本备份。更新组件后再试。",
+                    _ => "文件夹不存在或当前无法访问，请检查磁盘和路径。"
+                });
+                return;
+            }
+            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })?.Dispose();
+            if (folder != path) ArenaSend("info", "副本尚未创建，已打开所选的上级目录。");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            ArenaSend("info", action == "copy" ? "无法复制路径，请检查目录或剪贴板后重试。" : "无法打开目录，请检查所选位置。");
+        }
+    }
+
     // True when the resolved base is currently unusable (for example the chosen drive is not
     // connected). The fallback window explains how to recover instead of silently moving the copy.
     private static bool BaseUnavailable()
@@ -558,6 +590,9 @@ internal sealed partial class BoardSetupForm
                     return;
                 case "copy-location-reset":
                     ResetCopyLocation();
+                    return;
+                case "location" when args.Length == 3:
+                    LocationAction(args[1], args[2]);
                     return;
                 case "logs":
                     if (log.Location is string file)

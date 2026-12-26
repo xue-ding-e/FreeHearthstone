@@ -102,7 +102,7 @@ internal sealed class BoardLink(string directory)
         int format = mode switch
         {
             "standard_casual" or "standard_ranked" => 0,
-            "wild_ranked" => 1, "classic_casual" => 2,
+            "wild_ranked" or "wild_casual" => 1, "classic_casual" => 2,
             _ => throw new InvalidDataException("unsupported_board_format")
         };
         latest = stamp;

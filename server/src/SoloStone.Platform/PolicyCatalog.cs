@@ -16,7 +16,7 @@ public sealed partial class PlatformService
         lock (gate) supported = Get(id).Settings.Rulesets;
         if (kind is not ("hero" or "card" or "deck") || query?.Length > 80) throw new MatchException("invalid_search");
         string text = query?.Trim() ?? "";
-        var modes = Enum.GetValues<MatchMode>().Where(m => m != MatchMode.StandardRanked &&
+        var modes = Enum.GetValues<MatchMode>().Where(m => m is not (MatchMode.StandardRanked or MatchMode.WildCasual) &&
             supported.Contains(RulesetIdentity.IdFor(m)));
         return modes.SelectMany(mode => items.GetOrAdd((mode, kind), key =>
         {

@@ -347,6 +347,9 @@ public sealed class OfflineProbe : BaseUnityPlugin
         NativeLinkedSeat.Initialize(Logger);
 #if SOLOSTONE_PUZZLES && SOLOSTONE_INSTALLER
         NativePuzzleMode.BindWorkshop(Reports, launch.RunId);
+#if ISOLATED_VALIDATION
+        NativePuzzleControl.InstallGestures();
+#endif
 #endif
 #endif
         NativeDeckInferenceOption.Initialize(Logger, Config);

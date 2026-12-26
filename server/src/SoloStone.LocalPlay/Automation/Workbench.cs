@@ -20,7 +20,7 @@ internal static class Workbench
         new("system_info","列出版本、接口和实际加载的规则。",""),
         new("card_search","按官方卡名、卡牌 ID 或 DBF 查询。返回精确名称、规则实现状态和构筑范围。","query:s,limit:n","query"),
         new("deck_diagnose","只读检查整副套牌、英雄外观、印刷版本和每个未支持的主副牌编号。","mode:s,code:s","mode,code"),
-        new("deck_check","校验本机提供的套牌代码。模式为 standard_casual、standard_ranked 或 wild_ranked，不保存。","mode:s,code:s","mode,code"),
+        new("deck_check","校验本机提供的套牌代码。模式为 standard_casual、standard_ranked、wild_casual 或 wild_ranked，不保存。","mode:s,code:s","mode,code"),
         new("puzzle_list","列出内置谜题。",""),
         new("puzzle_template","读取可编辑的原始模板，包括起始牌序。只对内置公开题目开放。","key:s","key"),
         new("puzzle_validate","校验 JSON 或 FHP1 分享码，返回题目、当前引擎、起始可见状态和可用动作。","document:d","document"),
@@ -36,6 +36,8 @@ internal static class Workbench
         new("game_show","让已关联的游戏回到前台。","","",true),
         new("game_start","请求用户确认从当前平台启动游戏。联机凭证必须由本人输入。","","",true),
         new("game_view","只读本机玩家可见的对局信息。须先在工具中启用本机 AI。",""),
+        new("game_puzzle_status","读取已启动离线游戏的题库、真实棋盘状态、输入就绪标志、当前操作序号与 revision。与独立解题引擎的 puzzle_view 分开。",""),
+        new("game_puzzle_action","在本人授权的本次离线游戏中操作谜题。action 为 open、start、act、undo、restart、next 或 exit。每次须传最新 revision。start 另传题目 key，act 另传当前 options 的零基 option。提交后须重读状态。","action:s,revision:s,key:s,option:n","action,revision",true),
         new("collection_request","离线游戏主页请求玩家确认，把一种已支持的普通卡补到目标总数。必须在游戏内亲自确认。","card:s,count:n","card,count",true),
         new("collection_result","查询本次请求状态。仅接受当前游戏发出的请求编号。","request:s","request")
     ];
@@ -115,7 +117,7 @@ internal static class Workbench
             case "deck_check":
             {
                 var mode=S(p,"mode") switch {
-                    "wild_ranked"=>MatchMode.WildRanked,"standard_ranked"=>MatchMode.StandardRanked,
+                    "wild_casual"=>MatchMode.WildCasual,"wild_ranked"=>MatchMode.WildRanked,"standard_ranked"=>MatchMode.StandardRanked,
                     "standard_casual"=>MatchMode.StandardCasual,_=>throw new MatchException("unknown_mode")};
                 if (name=="deck_diagnose") return DeckInspection.Inspect(mode,S(p,"code"));
                 var deck=DeckCodes.Decode(mode,S(p,"code"));
@@ -170,6 +172,21 @@ internal static class Workbench
 
 internal static class LauncherPort
 {
+    internal static string[] PuzzleArguments(JsonElement p)
+    {
+        var action = p.GetProperty("action").GetString()!;
+        var stamp = p.GetProperty("revision").GetString()!;
+        if (!Guid.TryParseExact(stamp,"N",out var parsed) || parsed == Guid.Empty)
+            throw new MatchException("invalid_arguments");
+        bool hasKey = p.TryGetProperty("key",out var key), hasOption = p.TryGetProperty("option",out var option);
+        if (action is not ("open" or "start" or "act" or "undo" or "restart" or "next" or "exit") ||
+            (action=="start")!=hasKey || (action=="act")!=hasOption) throw new MatchException("invalid_arguments");
+        var value = hasKey ? key.GetString()! : hasOption ? option.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture) : "-";
+        if (value.Length is < 1 or > 64 || value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or ':')))
+            throw new MatchException("invalid_arguments");
+        return [action, stamp, value];
+    }
+
     internal static async Task<object> Call(string name,JsonElement p,CancellationToken ct)
     {
         var args=name switch
@@ -177,20 +194,24 @@ internal static class LauncherPort
             "collection_request"=>new[]{p.GetProperty("card").GetString()!,p.GetProperty("count").GetInt32().ToString()},
             "collection_result"=>new[]{p.GetProperty("request").GetString()!},
             "launcher_open"=>new[]{p.GetProperty("page").GetString()!},
+            "game_puzzle_action"=>PuzzleArguments(p),
             _=>Array.Empty<string>()
         };
-        if(args.Any(s=>s.Length>64 || s.Any(c=>!char.IsAsciiLetterOrDigit(c) && c!='_')))throw new MatchException("invalid_arguments");
+        if(name!="game_puzzle_action" && args.Any(s=>s.Length>64 || s.Any(c=>!char.IsAsciiLetterOrDigit(c) && c!='_')))
+            throw new MatchException("invalid_arguments");
         string sid=WindowsIdentity.GetCurrent().User?.Value??throw new MatchException("no_windows_account");
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(name=="game_start"?90:6));
+        deadline.CancelAfter(TimeSpan.FromSeconds(name is "game_start" or "game_puzzle_action" ? 90 : 8));
         using var pipe=new NamedPipeClientStream(".","FreeHearthstone.Local.v1."+sid,PipeDirection.InOut,
             PipeOptions.Asynchronous|PipeOptions.CurrentUserOnly,TokenImpersonationLevel.Identification);
         try {await pipe.ConnectAsync(1600,deadline.Token);}
         catch(Exception e) when(e is TimeoutException or IOException or OperationCanceledException)
         {throw new MatchException("launcher_not_running_or_access_disabled");}
-        using var writer=new StreamWriter(pipe,new UTF8Encoding(false),leaveOpen:true){AutoFlush=true};
-        await writer.WriteLineAsync(string.Join('\t',new[]{name}.Concat(args)).AsMemory(),deadline.Token);
-        using var reader=new StreamReader(pipe,new UTF8Encoding(false,true));
+        // One request per pipe. A StreamWriter disposed after a StreamReader
+        // can flush a closed handle and turn a successful action into an error.
+        var bytes=Encoding.UTF8.GetBytes(string.Join('\t',new[]{name}.Concat(args))+"\n");
+        await pipe.WriteAsync(bytes.AsMemory(),deadline.Token);
+        using var reader=new StreamReader(pipe,new UTF8Encoding(false,true),leaveOpen:true);
         var line=await reader.ReadLineAsync(deadline.Token);
         if(line is not {Length:>0 and <=65536})throw new MatchException("launcher_response_error");
         var reply=JsonSerializer.Deserialize<JsonElement>(line,Workbench.Json);

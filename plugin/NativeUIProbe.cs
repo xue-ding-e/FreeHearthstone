@@ -1506,7 +1506,7 @@ internal static partial class NativeUIProbe
             + "|" + SideboardSignature(ReadSideboards(native));
     }
 
-    private static LocalDeck ValidateNative(CollectionDeck native)
+    internal static LocalDeck ValidateNative(CollectionDeck native)
     {
         if (native == null || !decks.TryGetValue(native.ID, out LocalDeck local) || !native.NetworkContentsLoaded())
             throw new InvalidOperationException("Unmapped/unloaded native deck");
@@ -1533,6 +1533,7 @@ internal static partial class NativeUIProbe
             ? UnityEngine.Object.FindFirstObjectByType<DeckPickerTrayDisplay>() : null;
         selected = "";
         var button = Field(tray, "m_playButton");
+        NativeChallengeLobby.BindPickerLabel(tray, button as PlayButton);
         if (button == null) boundButton = null;
         if (button != null && button != boundButton)
         {
@@ -1563,6 +1564,7 @@ internal static partial class NativeUIProbe
     {
         try
         {
+            if (NativeChallengeLobby.BlockLocalPlay(rematch)) return;
             if (!PickerCanStart) return;
             var tray = UnityEngine.Object.FindFirstObjectByType<DeckPickerTrayDisplay>();
             var native = tray?.GetSelectedCollectionDeck();

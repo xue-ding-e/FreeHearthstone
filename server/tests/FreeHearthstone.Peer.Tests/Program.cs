@@ -50,7 +50,7 @@ async Task ReadBoard(MatchClient c)
 try
 {
     foreach(string mode in string.IsNullOrEmpty(testCode)
-        ? new[]{"standard_casual","wild_ranked","standard_ranked"} : new[]{"wild_ranked"})
+        ? new[]{"standard_casual","wild_ranked","standard_ranked","wild_casual"} : new[]{"wild_ranked"})
     {
         if(game.ConnectionCount!=0)
             for(int n=0;n<120 && game.ConnectionCount!=0;n++)await Task.Delay(25,ct);
@@ -66,7 +66,7 @@ try
             two=one with { PortraitId="HERO_03ch" };
         }
         await a.SendAsync(CreateMatch,new CreateMatchRequestDto(mode,"peer-a","A",one.HeroId,one.Cards,
-            mode=="wild_ranked"?RulesetIdentity.Wild:RulesetIdentity.Standard,Sideboards:one.Sideboards) {PortraitId=one.PortraitId},ct);
+            mode is "wild_ranked" or "wild_casual" ?RulesetIdentity.Wild:RulesetIdentity.Standard,Sideboards:one.Sideboards) {PortraitId=one.PortraitId},ct);
         await Until(a,StateSnapshot);
         await b.SendAsync(JoinMatch,new JoinMatchRequestDto(a.Ready!.MatchId,"peer-b","B",two.HeroId,two.Cards,two.Sideboards,mode) {PortraitId=two.PortraitId},ct);
         foreach(var client in new[]{a,b})

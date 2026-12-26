@@ -28,7 +28,7 @@ internal static class PuzzleText
                 string turns = goal.Turns.ToString();
                 string health = goal.MinHealth.ToString();
                 if (chinese)
-                    return "存活 " + turns + " 个回合，并至少保留 " + health + " 点生命值" + (goal.IncludeArmor ? "（含护甲）" : "") + "。";
+                    return "撑过 " + turns + " 个回合（双方分别计数），至少保留 " + health + " 点生命值" + (goal.IncludeArmor ? "（含护甲）" : "") + "。";
                 return "Survive " + turns + " turn(s) and keep at least " + health + " Health" + (goal.IncludeArmor ? " including Armor" : "") + ".";
             }
             case "position": {

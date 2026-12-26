@@ -318,6 +318,8 @@ internal static class NativePlaytest
                 (int)Math.Min(719, Math.Round((Screen.height - Mathf.Lerp(minY, maxY, (cell[1] + .5f) / Grid)) * 720 / Screen.height)), cell[2] });
         return result;
     }
+#endif
+#if !SOLOSTONE_RELEASE || ISOLATED_VALIDATION
     internal static Vector2 Point(Collider collider, Camera camera = null)
     {
         camera = camera ?? Camera.main;

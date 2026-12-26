@@ -52,7 +52,7 @@ internal sealed partial class MatchRoom
         var identity = catalog.Identity(mode);
         if (create.RulesetId != identity.RulesetId) throw new MatchException("ruleset_mismatch");
         var policy = EffectivePolicy(mode, create.Rules, platform, catalog);
-        if (create.Practice && (mode is not (MatchMode.StandardCasual or MatchMode.ClassicCasual)
+        if (create.Practice && (mode is not (MatchMode.StandardCasual or MatchMode.WildCasual or MatchMode.ClassicCasual)
             || title != null || policy.NeedsDraft())) throw new MatchException("practice_requires_casual");
         info = new(Id.ToString(), create.Mode, create.RulesetId, policy, identity.EngineBuild, identity.CardDataVersion, create.Practice, projection != null);
         var creator = RulesetCatalog.NormalizeSeat(new PlayerSeatSetup(create.PlayerId, create.DisplayName,

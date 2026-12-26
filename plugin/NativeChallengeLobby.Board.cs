@@ -18,7 +18,8 @@ internal static partial class NativeChallengeLobby
     private static Guid pointerFrame;
     private const int FormatPress = 1, DeckPress = 2, ApplyPress = 3, RivalPress = 4,
         ConfirmPress = 5, DeclinePress = 6, RefreshPress = 7, ClosePress = 8, BoardPress = 9,
-        QueuePress = 10, LeaveQueuePress = 11, DeckPagePress = 12, RivalPagePress = 13;
+        QueuePress = 10, LeaveQueuePress = 11, DeckPagePress = 12, RivalPagePress = 13, ChoosePress = 14;
+    private static bool browsing;
 
     internal static bool TakeEnterBoard()
     {
@@ -29,19 +30,21 @@ internal static partial class NativeChallengeLobby
 
     private static void ClearBoardPanel()
     {
+        ResetMenu();
+        CancelPicker();
         if (lobbyBlocker != null) UnityEngine.Object.Destroy(lobbyBlocker);
         lobbyBlocker = null;
         enterBoard = false;
         pointerCommand = applied = submittedDeck = 0;
+        browsing = false;
         submittedBy = appliedBy = Guid.Empty;
         deckScroll.Reset();
         rivalScroll.Reset();
         lastMode = null;
     }
 
-    private static void UpdateBoardPanel(LobbyFrame next)
+    private static void EnsureLobbyBlocker()
     {
-        if (next.Page == LobbyPage.Legacy) return;
         if (lobbyBlocker == null)
         {
             // Use the same in-game input barrier as the existing stats panel. If the home
@@ -60,11 +63,18 @@ internal static partial class NativeChallengeLobby
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { NativeProfileSelector.Log("DIRECT_LOBBY input " + ex.GetType().Name); }
         }
+    }
+
+    private static void UpdateBoardPanel(LobbyFrame next)
+    {
+        if (next.Page == LobbyPage.Legacy) { ResetMenu(); return; }
+        if (legacyControls) EnsureLobbyBlocker();
         if (next.Page != LobbyPage.Friends) return;
         if (next.Mode != lastMode)
         {
             lastMode = next.Mode;
-            bool wild = next.Mode == GameFormats.Name(2);
+            browsing = false;
+            bool wild = next.Mode == GameFormats.Name(2) || next.Mode == GameFormats.Name(3);
             local = LocalLadder.Profile.CustomDecks.Where(d => d.Cards?.Count > 0 &&
                 d.Format != LocalProfile.ClassicFormat && (wild || d.Format != LocalProfile.WildFormat))
                 .OrderByDescending(d => wild && d.Format == LocalProfile.WildFormat).ToArray();
@@ -102,6 +112,14 @@ internal static partial class NativeChallengeLobby
         applied > 0 && applied == deck && deck <= local.Length;
     private static void TickBoardPanel(string directory, float now)
     {
+        TickMenu();
+        if (!open || frame == null) return;
+        if (openPicker)
+        {
+            openPicker = false;
+            BeginPicker(directory);
+            return;
+        }
         int command = pointerFrame == frame.Nonce ? pointerCommand : 0;
         int index = pointerIndex;
         pointerCommand = 0;
@@ -126,7 +144,8 @@ internal static partial class NativeChallengeLobby
         bool invited = frame.Invitation.Length != 0;
         if (confirm != Guid.Empty && now > confirmUntil) { confirm = Guid.Empty; hint = ""; }
         int mode = command == FormatPress ? index : Input.GetKeyDown(KeyCode.Alpha1) ? 0 :
-            Input.GetKeyDown(KeyCode.Alpha2) ? 1 : Input.GetKeyDown(KeyCode.Alpha3) ? 2 : -1;
+            Input.GetKeyDown(KeyCode.Alpha2) ? 1 : Input.GetKeyDown(KeyCode.Alpha3) ? 2 :
+            Input.GetKeyDown(KeyCode.Alpha4) ? 3 : -1;
         if (mode >= 0 && GameFormats.CanChange(frame, mode) && frame.Mode != GameFormats.Name(mode))
         {
             confirm = Guid.Empty;
@@ -146,8 +165,14 @@ internal static partial class NativeChallengeLobby
             confirm = Guid.Empty;
             hint = "";
         }
+        if (frame.CanUseDeck && command == ChoosePress && index >= 1 && index <= local.Length)
+        {
+            UseDeck(directory, frame.Nonce, local[index - 1]);
+            return;
+        }
         if (frame.CanUseDeck && local.Length > 0 && (command == DeckPress || command == DeckPagePress || horizontal != 0))
         {
+            browsing = true;
             deck = command == DeckPress || command == DeckPagePress ? Mathf.Clamp(index, 1, local.Length) :
                 1 + (deck - 1 + horizontal + local.Length) % local.Length;
             deckScroll.Reveal(deck - 1, command == DeckPagePress);
@@ -156,11 +181,7 @@ internal static partial class NativeChallengeLobby
         }
         if (frame.CanUseDeck && deck > 0 && (command == ApplyPress || Input.GetKeyDown(KeyCode.D)))
         {
-            string code = Share(local[deck - 1]);
-            submittedDeck = deck;
-            submittedBy = frame.Nonce;
-            confirm = Guid.Empty;
-            Send(directory, LobbyIntent.UseDeck, -1, code);
+            UseDeck(directory, frame.Nonce, local[deck - 1]);
             return;
         }
         if (frame.CanQueue && !invited && Applied && (command == QueuePress || Input.GetKeyDown(KeyCode.Q)))
@@ -171,7 +192,7 @@ internal static partial class NativeChallengeLobby
         }
         // Enter belongs to the client's chat. The board route uses Space or a mouse button.
         if (!(command == ConfirmPress || Input.GetKeyDown(KeyCode.Space))) return;
-        if (!Applied) { hint = "先选择收藏套牌并点「使用这套牌」。"; return; }
+        if (!Applied) { hint = "请先选择并确认本次使用的套牌。"; return; }
         if (!frame.Incoming && (invited || frame.Targets.Length == 0)) return;
         if (confirm == Guid.Empty)
         {
@@ -286,7 +307,7 @@ internal static partial class NativeChallengeLobby
             for (int n = 0; n < GameFormats.Count; n++)
             {
                 bool current = frame.Mode == GameFormats.Name(n);
-                Key(1.2f + 15.65f * n, 3.05f, 15.1f, (current ? "✓  " : "") + (n + 1) + "  " + GameFormats.Name(n),
+                Key(1.2f + 11.7f * n, 3.05f, 11.15f, (current ? "✓  " : "") + (n + 1) + "  " + GameFormats.Name(n),
                     FormatPress, n, !pending && GameFormats.CanChange(frame, n), current);
             }
             Label(1.2f, 5.4f, 46, frame.Mode + "    /    " + frame.Deck, gold, .82f);
@@ -339,7 +360,7 @@ internal static partial class NativeChallengeLobby
             if (frame.CanQueue)
                 Key(1.2f, 21.9f, 22.35f, "快速匹配    Q", QueuePress, enabled: !pending && Applied, selected: Applied);
             else Label(1.2f, 22.2f, 22.4f, "← → 选牌     ↑ ↓ 选人", muted);
-            Label(1.2f, 24.4f, 46, lobbyBlocker == null ? "当前仅支持键盘。1 / 2 / 3 选模式，D 应用，空格确认。" :
+            Label(1.2f, 24.4f, 46, lobbyBlocker == null ? "当前仅支持键盘。数字 1–4 选模式，D 应用，空格确认。" :
                 hint.Length > 0 ? hint : "切换模式后重新选牌。邀请发出以后，模式暂时锁定。", gold);
         }
         finally { GUI.enabled = originalEnabled; GUI.color = original; }

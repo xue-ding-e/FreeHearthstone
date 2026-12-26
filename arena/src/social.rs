@@ -5,10 +5,11 @@ use crate::{
     ui::{big_button, outcome_color, section},
 };
 use rune::{El, ScrollSpec, col, el, row};
-const DESC: [&str; 3] = [
-    "标准卡池 · 普通匹配不计入排名",
+const DESC: [&str; 4] = [
+    "标准卡池 · 不计入排名",
     "标准卡池 · 按 MMR 匹配并计排名",
     "狂野卡池 · 按 MMR 匹配并计排名",
+    "狂野卡池 · 不计入排名",
 ];
 pub fn choose(s: &mut State, i: usize) {
     if s.in_game() || flag(&s.desk, "queued") {
@@ -38,9 +39,10 @@ pub fn choose(s: &mut State, i: usize) {
 }
 fn options(s: &State, w: f32) -> El {
     let mut modes = bar().gap(15.).w_full();
-    for (i, (_, name)) in MODES.iter().enumerate() {
+    for i in MODE_ORDER {
+        let name = MODES[i].1;
         let selected = s.selected_mode.unwrap_or(s.current_game_mode) == i;
-        let accent = [0x35d5cc, 0xf4cb7f, 0xc3a4f9][i];
+        let accent = [0x35d5cc, 0xf4cb7f, 0xc3a4f9, 0x8adfa8][i];
         let (bg, edge) = if selected {
             (0x53321c, AMBER)
         } else {
@@ -50,7 +52,7 @@ fn options(s: &State, w: f32) -> El {
             active(
                 col()
                     .key(format!("play-mode-{i}"))
-                    .w((w - 30.) / 3.)
+                    .w((w - 45.) / 4.)
                     .h(115.)
                     .padding(18.)
                     .gap(10.)
@@ -63,7 +65,7 @@ fn options(s: &State, w: f32) -> El {
                     .w_full()
                     .gap(9.)
                     .child(glyph(
-                        if i == 0 {
+                        if !is_ranked(i) {
                             "friends"
                         } else if i == 1 {
                             "crown"
@@ -72,7 +74,7 @@ fn options(s: &State, w: f32) -> El {
                         },
                         accent,
                     ))
-                    .child(t(*name, 19., 650., INK))
+                    .child(t(name, 19., 650., INK))
                     .child(fill())
                     .child(if selected {
                         glyph("check", AMBER)
@@ -88,17 +90,18 @@ fn options(s: &State, w: f32) -> El {
 }
 pub fn home_modes(s: &State, w: f32, h: f32) -> El {
     let mut list = col().w_full().grow(1.).min_h(0.).gap(4.).center_y();
-    for (i, (_, name)) in MODES.iter().enumerate() {
+    for i in MODE_ORDER {
+        let name = MODES[i].1;
         let selected = s.selected_mode.unwrap_or(s.current_game_mode) == i;
-        let accent = [AMBER, GOLD, 0xc5aeff][i];
-        let icon = if i == 0 {
+        let accent = [0x35d5cc, GOLD, 0xc5aeff, 0x8adfa8][i];
+        let icon = if !is_ranked(i) {
             "friends"
         } else if i == 1 {
             "crown"
         } else {
             "swords"
         };
-        let row_h = ((h - 76.) / 3.).clamp(43., 76.);
+        let row_h = ((h - 76.) / 4.).clamp(38., 72.);
         let mut line = active(
             bar()
                 .key(format!("home-mode-{i}"))
@@ -116,7 +119,7 @@ pub fn home_modes(s: &State, w: f32, h: f32) -> El {
                     .fill(c(accent).alpha(0.10))
                     .child(glyph(icon, accent)),
             )
-            .child(t(*name, 16., 660., INK).w(80.));
+            .child(t(name, 16., 660., INK).w(80.));
         if w > 552. {
             line = line.child(muted(DESC[i]));
         }
@@ -383,7 +386,7 @@ fn summary(s: &State, width: f32, height: f32) -> El {
         .child(rule())
         .child(muted("对战模式"))
         .child(t(MODES[mode_index].1, 19., 660., INK))
-        .child(muted(if mode_index == 0 {
+        .child(muted(if !is_ranked(mode_index) {
             "普通匹配 · 独立隐藏分 · 不计入排名"
         } else {
             "MMR 天梯 · 每局更新 · 无段位保护"

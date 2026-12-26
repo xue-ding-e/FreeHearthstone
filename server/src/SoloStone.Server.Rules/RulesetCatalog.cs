@@ -44,11 +44,12 @@ public sealed class RulesetCatalog : IRuleFactory
 
     private static string ConstructedVersion => OfflinePoolPolicy.Load().ActiveMetaId == "black-empire"
         ? "black-empire-37.2-constructed-v3" : "violet-hold-2026-09-constructed-v3";
+    public static bool IsWild(MatchMode mode) => mode is MatchMode.WildRanked or MatchMode.WildCasual;
     public static FormatConfig Format(MatchMode mode) => mode switch
     {
         MatchMode.StandardCasual or MatchMode.StandardRanked =>
             new(mode, FormatType.FT_STANDARD, GenerationFormat.Standard, ConstructedVersion),
-        MatchMode.WildRanked => new(mode, FormatType.FT_WILD, GenerationFormat.Wild,
+        MatchMode.WildRanked or MatchMode.WildCasual => new(mode, FormatType.FT_WILD, GenerationFormat.Wild,
             OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v5" : "violet-hold-2026-09-wild-v5"),
         MatchMode.ClassicCasual when ClassicAvailable.Value =>
             new(mode, FormatType.FT_CLASSIC, GenerationFormat.Classic, "classic-2014"),
@@ -96,13 +97,13 @@ public sealed class RulesetCatalog : IRuleFactory
     {
         // Zilliax Deluxe 3000 Module and Art Piece tokens are noncollectible sideboard picks: admitted only when
         // validating the Wild sideboard of a TOY_330 deck, never as main-deck cards or generation-pool entries.
-        if (ZilliaxRules.IsComponent(card)) return mode == MatchMode.WildRanked && card.Implemented;
+        if (ZilliaxRules.IsComponent(card)) return IsWild(mode) && card.Implemented;
         if (!card.Implemented || !card.Collectible && !FabledRules.IsCompanion(card.Id)) return false;
         if (card.Id.StartsWith("HERO_",StringComparison.Ordinal) || card.Set==CardSet.HERO_SKINS) return false;
         if (card[(GameTag)2931] > 0 && !DeckbuildingRules.HasSideboard(card.Id)) return false;
         if (mode == MatchMode.ClassicCasual) return Cards.IsFormatLegal(card, FormatType.FT_CLASSIC);
         if (card.Id.StartsWith("VAN_", StringComparison.Ordinal)) return false;
-        return FabledRules.IsCompanion(card.Id) || (mode == MatchMode.WildRanked
+        return FabledRules.IsCompanion(card.Id) || (IsWild(mode)
             ? WildCatalog.IsConstructed(card.Id) : OfflinePoolPolicy.Load().IsStandard(card));
     }
 
@@ -198,8 +199,8 @@ public sealed class RulesetCatalog : IRuleFactory
     // A new client may connect to an older host until both players upgrade.
     public static bool BoardUsesLastingPoison(RoomInfoDto room)
     {
-        if (room.Mode != "wild_ranked") return LeechingPoisonRules.DefaultLasting;
-        var configured = Configured(MatchMode.WildRanked, room.Rules);
+        if (room.Mode is not ("wild_ranked" or "wild_casual")) return LeechingPoisonRules.DefaultLasting;
+        var configured = Configured(room.Mode == "wild_casual" ? MatchMode.WildCasual : MatchMode.WildRanked, room.Rules);
         if (room.Rules.Tuning?.Effects.Any(e => e.CardId == LeechingPoisonRules.SpellId &&
             e.Property == "lifesteal_duration") == true) return configured.LastingPoison;
         return room.CardDataVersion is not ("black-empire-37.2-wild-v1" or "black-empire-37.2-wild-v2"
@@ -221,7 +222,7 @@ public sealed class RulesetCatalog : IRuleFactory
             format = patch switch
             {
                 { CardId: LeechingPoisonRules.SpellId, Property: "lifesteal_duration", Value: "weapon" }
-                    when mode==MatchMode.WildRanked => format with { LastingPoison = true },
+                    when IsWild(mode) => format with { LastingPoison = true },
                 { CardId: LeechingPoisonRules.SpellId, Property: "lifesteal_duration", Value: "turn" } => format with { LastingPoison = false },
                 _ => throw new MatchException("unsupported_effect")
             };
@@ -270,7 +271,7 @@ public sealed class RulesetCatalog : IRuleFactory
     {
         var check = Restriction(mode, rules);
         string? error = check(BaseHeroId(player.HeroId), player.DeckCardIds);
-        if (error == null && mode == MatchMode.WildRanked && player.DeckCardIds.Count == 1)
+        if (error == null && IsWild(mode) && player.DeckCardIds.Count == 1)
             error = SingleCardDecks.Restriction(player.DeckCardIds[0], check);
         if (error != null) throw new MatchException(error);
         if (player.Sideboards?.Count > 0 && rules.BannedCards!.Count > 0)
@@ -306,7 +307,7 @@ public sealed class RulesetCatalog : IRuleFactory
         _ = Format(mode);
         string[] resources = mode switch
         {
-            MatchMode.WildRanked => ["wild-decks-v1"],
+            MatchMode.WildRanked or MatchMode.WildCasual => ["wild-decks-v1"],
             MatchMode.ClassicCasual => ["classic-decks-v1"],
             _ => ["decks-v1", "casual-decks-v1"]
         };

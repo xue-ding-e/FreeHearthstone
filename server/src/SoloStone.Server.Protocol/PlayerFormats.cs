@@ -10,7 +10,7 @@ public static class PlayerFormats
     public static string RulesetFor(string mode) => mode switch
     {
         "standard_casual" or "standard_ranked" => Standard,
-        "wild_ranked" => Wild,
+        "wild_ranked" or "wild_casual" => Wild,
         "classic_casual" => Classic,
         _ => throw new ArgumentException("Unknown player mode", nameof(mode))
     };

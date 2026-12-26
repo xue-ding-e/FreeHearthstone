@@ -404,10 +404,10 @@ pub fn sample(s: &mut State) {
             ranks.push(format!(r#"{{"name":"{name}","mode":"{id}","rank":{rank},"wins":{w},"losses":{l},"ties":1,"rating":{rating},"rating_deviation":{rd},"self":{},"streak":{},"tag":"a{:05}"}}"#,i==3,i%4,12349+i));
         }
         if i == 3 {
-            unranked = format!(r#"{{"mode":"standard_casual","wins":{w},"losses":{l},"ties":1,"streak":2}}"#);
+            unranked = format!(r#"{{"mode":"standard_casual","wins":{w},"losses":{l},"ties":1,"streak":2}},{{"mode":"wild_casual","wins":6,"losses":3,"ties":1,"streak":1}}"#);
         }
         if i % 3 != 0 {
-            history.push(format!(r#"{{"mode":"{}","ended_utc":{},"outcome":{},"reason":"game_over","hero":"HERO_08","opponent_hero":"HERO_01","rival":"{name}"}}"#,MODES[i%3].0,1798154880-i*820,if i%2==0{1}else{-1}))
+            history.push(format!(r#"{{"mode":"{}","ended_utc":{},"outcome":{},"reason":"game_over","hero":"HERO_08","opponent_hero":"HERO_01","rival":"{name}"}}"#,MODES[i%MODES.len()].0,1798154880-i*820,if i%2==0{1}else{-1}))
         }
         if i != 3 {
             roster.push(format!(

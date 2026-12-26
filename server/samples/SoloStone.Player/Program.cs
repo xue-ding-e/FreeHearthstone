@@ -15,7 +15,7 @@ try
     {
         Console.WriteLine("""
             SoloStone.Player --probe IP:PORT
-            SoloStone.Player --practice IP:PORT RESULT_DIR [standard_casual|classic_casual]
+            SoloStone.Player --practice IP:PORT RESULT_DIR [standard_casual|wild_casual|classic_casual]
             SoloStone.Player --seat A|B IP:PORT TEST_ID_N GAMES RESULT_DIR MODE
             SoloStone.Player --secure-seat A|B HOST TEST_ID_N GAMES RESULT_DIR MODE
             SoloStone.Player --arranged-seat A|B HOST TEST_ID_N 1 RESULT_DIR MODE

@@ -676,7 +676,8 @@ internal sealed partial class BoardSetupForm : Form
             prep.Enter(BoardEvent.StartingGame);
             Guid previous = LinkedGame.CurrentRun(reports);
             long notBefore = DateTime.UtcNow.Ticks;
-            using var wrapper = ClientSetup.StartTracked(sandboxExe, true, retainedVersion);
+            using var wrapper = ClientSetup.StartTracked(sandboxExe, true, retainedVersion,
+                profiles.Automation && profiles.Selected.Mode == "offline");
             log.Record(BoardEvent.WrapperStarted);
             using var gameOwner = await StartupEvidence.Wait(ClientSetup.Mods, previous, notBefore, wrapper, log,
                 title => Status(96, "4 / 4    " + title, "正在核对本次游戏进程。"), token);

@@ -242,6 +242,7 @@ internal static class MatchModeCodec
         "standard_casual" => MatchMode.StandardCasual,
         "standard_ranked" => MatchMode.StandardRanked,
         "wild_ranked" => MatchMode.WildRanked,
+        "wild_casual" => MatchMode.WildCasual,
         "classic_casual" => MatchMode.ClassicCasual,
         _ => throw new MatchException("unsupported_mode")
     };

@@ -31,6 +31,7 @@
     <Compile Include="../SoloStone.ClientSetup/UpdateInstall.cs" Link="UpdateInstall.cs" />
     <Compile Include="../SoloStone.ClientSetup/InstalledCopy.cs" Link="InstalledCopy.cs" />
     <Compile Include="../SoloStone.ClientSetup/ComponentUpdate.cs" Link="ComponentUpdate.cs" />
+    <Compile Include="../SoloStone.ClientSetup/BoardLocation.cs" Link="BoardLocation.cs" />
     <Compile Include="../SoloStone.ClientSetup/LocalBackup.cs" Link="LocalBackup.cs" />
     <Compile Include="../SoloStone.ClientSetup/QuickProfile.cs" Link="QuickProfile.cs" />
     <Compile Include="../SoloStone.ClientArchive/ClientArchive.cs" Link="ClientArchive.cs" />

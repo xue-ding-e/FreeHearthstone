@@ -11,7 +11,7 @@ public static class DeckCodes
 {
     private static int Format(MatchMode mode) => mode switch
     {
-        MatchMode.WildRanked => 1, MatchMode.ClassicCasual => 3, _ => 2
+        MatchMode.WildRanked or MatchMode.WildCasual => 1, MatchMode.ClassicCasual => 3, _ => 2
     };
 
     public static PresetDto Decode(MatchMode mode, string text)
@@ -72,7 +72,7 @@ public static class DeckCodes
         string SingleLine(string value) => string.Concat(value.Where(ch => !char.IsControl(ch))).Trim();
         var name = SingleLine(deck.Name ?? "");
         if (name.Length == 0) name = "我的套牌";
-        var fmt = mode switch { MatchMode.WildRanked => "狂野模式", MatchMode.ClassicCasual => "经典模式", _ => "标准模式" };
+        var fmt = mode switch { MatchMode.WildRanked or MatchMode.WildCasual => "狂野模式", MatchMode.ClassicCasual => "经典模式", _ => "标准模式" };
         Card Definition(string id) => mode == MatchMode.ClassicCasual ? Cards.FromId(id) :
             SabberStoneCore.CardSets.Client.ConstructedPrintings.Current(Cards.FromId(id));
         var lines = new List<string> { "### " + name, "# 职业：" + HeroNames.Chinese(deck.HeroId), "# 模式：" + fmt, "#" };

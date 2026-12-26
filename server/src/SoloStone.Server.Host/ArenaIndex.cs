@@ -98,7 +98,7 @@ internal sealed class ArenaIndex : IMatchLog
             !Valid(header.First) || !Valid(header.Second) || header.First.PlayerId == header.Second.PlayerId ||
             row.EndReason is not ("disconnect" or "concede" or "game_over" or "timeout") ||
             row.WinnerSeat is not (null or 1 or 2) || row.Seq < 1 ||
-            header.Mode is not (MatchMode.StandardCasual or MatchMode.StandardRanked or MatchMode.WildRanked or MatchMode.ClassicCasual)) return;
+            header.Mode is not (MatchMode.StandardCasual or MatchMode.StandardRanked or MatchMode.WildRanked or MatchMode.WildCasual or MatchMode.ClassicCasual)) return;
         if (MatchRatingState.CompletionTime(header, row, finished) is not { } when) return;
         Player Public(PlayerSeatSetup p) => new(p.PlayerId, p.DisplayName, p.HeroId);
         var result = new Played(header.MatchId, when.ToUnixTimeMilliseconds(),
@@ -241,7 +241,7 @@ internal sealed class ArenaIndex : IMatchLog
         var top = ranked.Where(x => x.Rank.Rank <= TopLimit).Select(x => x.Rank).ToArray();
         var own = ranked.GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.Select(x => x.Rank).ToArray());
 
-        // Ordinary per-mode stats for non-ranked modes (standard_casual, and classic_casual finished
+        // Ordinary per-mode stats for non-ranked modes (standard_casual, wild_casual, and classic_casual finished
         // records). Only the authenticated player sees their own Unranked rows; these never rank.
         var unranked = rows.Where(row => !Ranked(row.Key.Mode))
             .GroupBy(row => row.Key.Key)

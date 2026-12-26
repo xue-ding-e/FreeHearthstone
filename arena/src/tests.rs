@@ -1068,6 +1068,20 @@ fn tools_shows_copy_location_and_prepare_entry_in_each_state() {
             ],
         );
         assert!(r.find("copy-location").is_none());
+        clear_sent();
+        for (key, command) in [
+            ("copy-copy-path", "location\tcopy\tcopy"),
+            ("copy-open-folder", "location\tcopy\topen"),
+            ("open-client", "location\tclient\topen"),
+            ("open-saves", "location\tsaves\topen"),
+            ("open-backups", "location\tbackups\topen"),
+        ] {
+            let button = visible_button(&r, key, w, h);
+            assert!(box_inside(button, el(&r, "tools-card").rect));
+            press(&mut r, key);
+            assert_eq!(sent(), vec![command.to_string()]);
+            clear_sent();
+        }
         for key in ["launch", "check"] {
             visible_button(&r, key, w, h);
         }
@@ -1085,6 +1099,7 @@ fn tools_shows_copy_location_and_prepare_entry_in_each_state() {
         let mut r = rt_with(state, w, h);
         press(&mut r, "nav-工具");
         assert!(all_text(&r).contains("已找到当前 Windows 账户的独立副本"));
+        assert!(r.find("copy-copy-path").is_none() && r.find("copy-open-folder").is_none());
         assert!(!all_text(&r).contains("副本位置"));
 
         // Uninstalled with a custom location: the reset action appears and sends its command.
@@ -1657,11 +1672,19 @@ fn ranked_ladder_shows_mmr_and_normal_stats_stay_unranked() {
     // The data page still has a normal-mode record, but it says outright that it is not ranked.
     press(&mut r, "nav-数据");
     let data = all_text(&r);
-    assert!(data.contains("不计排名") && data.contains("普通匹配"));
+    assert!(data.contains("不计排名") && data.contains("标准普通") && data.contains("狂野普通"));
     clear_sent();
     press(&mut r, "stats-0");
     assert_eq!(r.state.page, Page::Data);
     assert!(r.state.last_info.contains("不计入排名"));
+    assert_eq!(r.state.history_mode, 1);
+    press(&mut r, "stats-3");
+    assert_eq!(r.state.page, Page::Data);
+    assert_eq!(r.state.history_mode, 4);
+    assert!(r.state.last_info.contains("狂野普通"));
+    assert_eq!(model::num(r.state.unranked("wild_casual").unwrap(), "wins"), 6);
+    assert!(r.state.personal("wild_casual").is_none());
+    press(&mut r, "hist-mode-0");
     press(&mut r, "stats-2");
     assert_eq!(r.state.page, Page::Rank);
     assert_eq!(r.state.mode, 2);

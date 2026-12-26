@@ -25,7 +25,7 @@ internal static class LinkedChecks
             SeatChannel.AcceptsLobby(ordinary, new(ordinary.Nonce,LobbyIntent.Invite,0,"")) &&
             !SeatChannel.AcceptsLobby(ordinary, new(ordinary.Nonce,LobbyIntent.ChangeFormat,1,"")),
             "desktop lobby shape changed");
-        var linked = lobby with { Page=LobbyPage.Friends, Formats=7, Nonce=Guid.NewGuid() };
+        var linked = lobby with { Page=LobbyPage.Friends, Formats=15, Nonce=Guid.NewGuid() };
         SeatChannel.PublishLobby(reports,linked);
         var online=SeatChannel.ReadLobby(reports);
         for(int i=0;i<GameFormats.Count;i++)
@@ -40,7 +40,7 @@ internal static class LinkedChecks
             !SeatChannel.AcceptsLobby(online with {Formats=3},new(online.Nonce,LobbyIntent.ChangeFormat,2,"")) &&
             !SeatChannel.AcceptsLobby(online,new(online.Nonce,LobbyIntent.ChangeFormat,-1,"")) &&
             !SeatChannel.AcceptsLobby(online,new(ordinary.Nonce,LobbyIntent.ChangeFormat,1,"")) &&
-            !SeatChannel.AcceptsLobby(online,new(online.Nonce,LobbyIntent.ChangeFormat,3,"")) &&
+            !SeatChannel.AcceptsLobby(online,new(online.Nonce,LobbyIntent.ChangeFormat,4,"")) &&
             !SeatChannel.AcceptsLobby(online,new(online.Nonce,LobbyIntent.ChangeFormat,2,"unexpected")),
             "invitation or format checks failed");
         var complete=online with {Page=LobbyPage.Finished,CanUseDeck=false,Targets=[],Formats=0};

@@ -75,6 +75,7 @@ internal static class NativeFormatLock
         harmony.Patch(Required(typeof(Options), "SetInRankedPlayMode", new[] { typeof(bool) }),
             prefix: new HarmonyMethod(typeof(NativeFormatLock), nameof(RankedPlayMode)));
         harmony.Patch(Required(typeof(DeckPickerTrayDisplay), "ShowFormatTypePickerPopup", Type.EmptyTypes),
+            prefix: new HarmonyMethod(typeof(NativeFormatLock), nameof(AllowFormatPopup)),
             postfix: new HarmonyMethod(typeof(NativeFormatLock), nameof(PickerShown)));
     }
 
@@ -101,6 +102,11 @@ internal static class NativeFormatLock
     private static bool ReadFormat(ref FormatType __result)
     {
         if (!NativeUIProbe.IsolatedLaunch) return true;
+        if (NativeChallengeLobby.Picking)
+        {
+            __result = NativeChallengeLobby.PickingWild ? FormatType.FT_WILD : FormatType.FT_STANDARD;
+            return false;
+        }
         if (!ClassicAvailable && NativeUIProbe.LocalDeckFormat == FormatType.FT_CLASSIC)
             NativeUIProbe.LocalDeckFormat = FormatType.FT_STANDARD;
         if (!WildPlayAvailable && NativeUIProbe.LocalDeckFormat == FormatType.FT_WILD)
@@ -112,6 +118,7 @@ internal static class NativeFormatLock
     private static bool StandardFormat(ref FormatType __0)
     {
         if (!NativeUIProbe.IsolatedLaunch) return true;
+        if (NativeChallengeLobby.Picking) return false;
         if (switchingFormat.HasValue) __0 = switchingFormat.Value;
         else if (__0 != FormatType.FT_UNKNOWN && !(__0 == FormatType.FT_WILD && WildPlayAvailable && !PlayScreen))
             __0 = NativeUIProbe.LocalDeckFormat;
@@ -127,9 +134,10 @@ internal static class NativeFormatLock
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void StoreClassicFormat(FormatType format) => Options.Get().SetEnum(Option.FORMAT_TYPE, format);
 
-    private static void StandardMode(ref VisualsFormatType __0)
+    private static bool StandardMode(ref VisualsFormatType __0)
     {
-        if (!NativeUIProbe.IsolatedLaunch) return;
+        if (!NativeUIProbe.IsolatedLaunch) return true;
+        if (NativeChallengeLobby.Picking) return false;
         if (__0 != VisualsFormatType.VFT_CASUAL && __0 != VisualsFormatType.VFT_STANDARD
             && (__0 != VisualsFormatType.VFT_CLASSIC || !ClassicAvailable)
             && (__0 != VisualsFormatType.VFT_WILD || !WildPlayAvailable))
@@ -140,10 +148,11 @@ internal static class NativeFormatLock
         {
             if (SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.COLLECTIONMANAGER)
                 switchingFormat = mapped;
-            return;
+            return true;
         }
         NativeUIProjection.PickerSwitchActive = true;
         switchingFormat = mapped;
+        return true;
     }
 
     private static bool PlayScreen => SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.TOURNAMENT;
@@ -199,9 +208,36 @@ internal static class NativeFormatLock
         if (__0 != requested) log?.LogInfo("NATIVE_FORMAT ranked-mode request " + requested + " kept " + __0);
     }
 
+    private static bool AllowFormatPopup() => !NativeUIProbe.IsolatedLaunch || !NativeChallengeLobby.Picking;
+
+    // Re-evaluate the already visible tray when an invitation acquires or
+    // releases it. Do not call the mode switch that saves a local preference.
+    internal static void RefreshLinkedTray(DeckPickerTrayDisplay tray)
+    {
+        if (tray == null || !PlayScreen || SceneMgr.Get().IsTransitionNowOrPending()) return;
+        try
+        {
+            var display = TournamentDisplay.Get();
+            if (display == null) return;
+            var format = Options.GetFormatType();
+            var visual = !Options.GetInRankedPlayMode() ? VisualsFormatType.VFT_CASUAL :
+                format == FormatType.FT_WILD ? VisualsFormatType.VFT_WILD :
+                format == FormatType.FT_CLASSIC ? VisualsFormatType.VFT_CLASSIC : VisualsFormatType.VFT_STANDARD;
+            display.UpdateHeaderText();
+            Required(typeof(DeckPickerTrayDisplay), "UpdateCustomTournamentBackgroundAndDecks", Type.EmptyTypes)
+                .Invoke(tray, null);
+            Required(typeof(DeckPickerTrayDisplay), "UpdateRankedPlayDisplay", new[] { typeof(VisualsFormatType) })
+                .Invoke(tray, new object[] { visual });
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            log?.LogWarning("NATIVE_FORMAT linked tray refresh " + error.GetBaseException().GetType().Name);
+        }
+    }
+
     private static void PickerShown(DeckPickerTrayDisplay __instance)
     {
-        if (!NativeUIProbe.IsolatedLaunch || disabled) return;
+        if (!NativeUIProbe.IsolatedLaunch || disabled || NativeChallengeLobby.Picking) return;
         try
         {
             ReportClassicUnavailable();

@@ -2,7 +2,7 @@ using SoloStone.Server.Protocol;
 
 namespace SoloStone.Server.Core;
 
-public enum MatchMode { StandardCasual, StandardRanked, WildRanked, ClassicCasual }
+public enum MatchMode { StandardCasual, StandardRanked, WildRanked, ClassicCasual, WildCasual }
 public enum MatchPhase { WaitingForPlayers, Mulligan, MainTurn, Choice, Finished }
 
 public sealed record RulesetIdentity(string RulesetId, string CardDataVersion, string EngineBuild, int ProtocolVersion)
@@ -14,7 +14,7 @@ public sealed record RulesetIdentity(string RulesetId, string CardDataVersion, s
     public static string IdFor(MatchMode mode) => mode switch
     {
         MatchMode.StandardCasual or MatchMode.StandardRanked => Standard,
-        MatchMode.WildRanked => Wild,
+        MatchMode.WildRanked or MatchMode.WildCasual => Wild,
         MatchMode.ClassicCasual => Classic,
         _ => throw new MatchException("unsupported_mode")
     };

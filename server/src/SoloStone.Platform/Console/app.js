@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const labels = { live: '运行概览', pairings: '指定对战', policy: '对战区规则', history: '对局回放', standings: '天梯记录' };
 const phases = { waiting_for_players: '等待加入', mulligan: '起手换牌', main_turn: '对战中', choice: '正在选择',
   ban: '禁用中', pick: '挑选中', building:'双方组牌', finished: '已结束', incomplete: '未结算', unreadable: '无法读取' };
-const modes = { standard_casual: '标准普通', standard_ranked: '标准天梯', wild_ranked: '狂野天梯', classic_casual: '经典 2014' };
+const modes = { standard_casual: '标准普通', standard_ranked: '标准天梯', wild_ranked: '狂野天梯', wild_casual: '狂野普通', classic_casual: '经典 2014' };
 const errors = { player_offline: '指定玩家已经离线。', player_busy: '玩家正在对局或等待邀约。', challenge_self: '请选择两名不同的玩家。',
   assignment_not_supported:'玩家使用的程序版本过旧。', challenge_not_found:'找不到该邀请，请刷新。', realm_offline:'请先启动此对战区。',
   admissions_paused:'对战区暂停开房。', ruleset_mismatch:'双方没有匹配的规则版本。', request_id_reused:'请求编号已经用于另一场比赛。',
@@ -390,8 +390,8 @@ async function refresh(auto = false) {
       if (stamp !== version) return;
       $('content').replaceChildren(box('panel',el('h2','本区天梯记录'),
         el('p','统计已结束的标准和狂野天梯对局。玩家标识由测试客户端生成，未关联外部账号。'),
-        table(['模式','玩家标识','胜','负','平','净胜星'],list.map(row => [
-          row.mode === 1 ? '标准天梯' : '狂野天梯',el('code',row.player_id),row.wins,row.losses,row.ties,row.stars]),
+        table(['模式','玩家标识','胜','负','平','MMR'],list.map(row => [
+          row.mode === 1 ? '标准天梯' : '狂野天梯',el('code',row.player_id),row.wins,row.losses,row.ties,row.provisional ? '定级中' : Math.round(row.rating)]),
           ['暂无排位结果','普通房间不会产生天梯记录。'])));
     }
     if (matchId) await renderDetail();

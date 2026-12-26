@@ -208,13 +208,13 @@ void SolveExample(string id, int expectedSteps, Action<Game, PuzzleSession, Acti
 
 // ---- 1. catalog and parser ---------------------------------------------------------------------------------------
 PuzzleCatalog.Refresh(null);
-Check(PuzzleCatalog.All.Count == 8, "eight bundled puzzles, got " + PuzzleCatalog.All.Count + " errors=" + string.Join(" | ", PuzzleCatalog.Errors));
+Check(PuzzleCatalog.All.Count == 14, "fourteen bundled puzzles, got " + PuzzleCatalog.All.Count + " errors=" + string.Join(" | ", PuzzleCatalog.Errors));
 Check(PuzzleCatalog.Errors.Count == 0, "bundled puzzles parse without errors: " + string.Join(" | ", PuzzleCatalog.Errors));
-string[] titles = { "日出之前", "最后的余烬", "一样的足迹", "灯火未熄", "书架上的顺序", "星火落点", "先试探，再行动", "换座开局" };
+string[] titles = { "日出之前", "最后的余烬", "一样的足迹", "灯火未熄", "书架上的顺序", "星火落点", "先试探，再行动", "换座开局", "守到天亮", "最后一道防线", "再守一轮", "一线生机", "两阵回声", "左侧的空位" };
 for (int i = 0; i < titles.Length; i++)
     Check(PuzzleCatalog.All[i].Id.StartsWith((i + 1).ToString("00") + "-", StringComparison.Ordinal) && PuzzleCatalog.All[i].Title == titles[i],
         "bundled title " + titles[i] + " got " + PuzzleCatalog.All[i].Id + "/" + PuzzleCatalog.All[i].Title);
-Check(PuzzleCatalog.Next("08-second").Id == "01-sunrise", "next wraps to first");
+Check(PuzzleCatalog.Next("14-sign").Id == "01-sunrise", "next wraps to first");
 Check(PuzzleCatalog.Next("missing").Id == "01-sunrise", "next from unknown starts at first");
 
 // Local design files: a valid JSON joins the library, an invalid one is reported, a built-in id is not shadowed.
@@ -228,7 +228,7 @@ try
     File.WriteAllText(Path.Combine(localDirectory, "broken.json"), "{ not json", Encoding.UTF8);
     File.WriteAllText(Path.Combine(localDirectory, "01-sunrise.json"), "{}", Encoding.UTF8);
     PuzzleCatalog.Refresh(localDirectory);
-    Check(PuzzleCatalog.All.Count == 9, "local design joins the library");
+    Check(PuzzleCatalog.All.Count == 15, "local design joins the library");
     Check(PuzzleCatalog.Find("local:design")?.Title == "Designer test", "local design parsed");
     Check(PuzzleCatalog.Errors.Any(error => error.StartsWith("local:broken:", StringComparison.Ordinal)), "broken local file reported");
     Check(PuzzleCatalog.Errors.Any(error => error.StartsWith("local:01-sunrise:", StringComparison.Ordinal)), "local file cannot shadow a built-in");
@@ -259,6 +259,22 @@ try
     Check(SoloStone.MatchLink.PuzzleTransfer.Status(localDirectory, run, Guid.NewGuid()) == SoloStone.MatchLink.PuzzleTransfer.Result.Waiting &&
         SoloStone.MatchLink.PuzzleTransfer.Status(localDirectory, run, nonce) == SoloStone.MatchLink.PuzzleTransfer.Result.Opened, "receipt tied to request");
     SoloStone.MatchLink.PuzzleTransfer.Finish(localDirectory, run, nonce);
+    Guid control = SoloStone.MatchLink.PuzzleTransfer.Submit(localDirectory, run, "status", now);
+    var previous = Guid.Empty;
+    Check(SoloStone.MatchLink.PuzzleTransfer.Take(localDirectory, Guid.NewGuid(), now, ref previous) == null,
+        "puzzle command cannot reach another running instance");
+    Check(SoloStone.MatchLink.PuzzleTransfer.Take(localDirectory, run, now.AddSeconds(5), ref previous) == null &&
+        SoloStone.MatchLink.PuzzleTransfer.Take(localDirectory, run, now.AddSeconds(-2), ref previous) == null,
+        "expired and future puzzle commands rejected");
+    Check(SoloStone.MatchLink.PuzzleTransfer.Take(localDirectory, run, now, ref previous) == "status" && previous == control &&
+        SoloStone.MatchLink.PuzzleTransfer.Take(localDirectory, run, now, ref previous) == null,
+        "one action per puzzle command");
+    SoloStone.MatchLink.PuzzleTransfer.Respond(localDirectory, run, control, "{\"status\":\"home\"}");
+    SoloStone.MatchLink.PuzzleTransfer.ClearCommand(localDirectory, run, Guid.NewGuid(), now);
+    Check(SoloStone.MatchLink.PuzzleTransfer.ReadAnswer(localDirectory, run, Guid.NewGuid()) == null &&
+        SoloStone.MatchLink.PuzzleTransfer.ReadAnswer(localDirectory, run, control) == "{\"status\":\"home\"}",
+        "no stale response and unrelated cleanup cannot consume a live response");
+    SoloStone.MatchLink.PuzzleTransfer.ClearCommand(localDirectory, run, control, now);
     Check(!Directory.EnumerateFiles(localDirectory, "puzzle-*").Any(), "transfer files reclaimed");
     PlayerTask localFireball = PlayCard(localGame, "CS2_029", localGame.Player2.Hero.Id);
     Check(localGame.Process(localFireball), "local design Fireball accepted");
@@ -379,13 +395,13 @@ if (empire)
         Minion mine = game.Player1.BoardZone.Single(), theirs = game.Player2.BoardZone.Single();
         Check(mine.Card.Id == theirs.Card.Id && mine.Health == theirs.Health && mine.AttackDamage == theirs.AttackDamage, "03 boards mirror");
     });
-    // 04 lantern: Lesser Heal brings the hero 2 -> 4; ending the turn expires the 1-turn survive goal.
+    // 04 lantern: Lesser Heal brings the hero 2 -> 4; wait for the enemy attack before deciding the outcome.
     SolveExample("04-lantern", 2, (game, session, act) =>
     {
         act(HeroPower(game, game.Player1.Hero.Id));
         Check(game.Player1.Hero.Health == 4 && session.Status == "playing", "04 heal to 4, still playing");
         act(EndTurn(game));
-        Check(game.Turn == 2 && game.Player1.Hero.Health == 4, "04 ended turn at full health");
+        Check(game.Turn == 3 && game.Player1.Hero.Health == 2 && session.AutomaticActions >= 2, "04 survives the actual enemy attack");
     });
     // 05 order: Arcane Intellect draws the two cards in deck order and the hand-count position is reached.
     SolveExample("05-order", 1, (game, session, act) =>
@@ -438,6 +454,55 @@ if (empire)
     Check(Fingerprint(replayed.game) == before && !replayed.session.Stopped, "08 undo replays the opening exactly");
     solvedIds.Add("08-second");
 }
+
+// A survival challenge must include enemy actions. The v1 turn budget counts both
+// sides. Two turns include one enemy push when the solver starts, four include two.
+foreach (string key in new[] { "04-lantern", "09-watch", "10-armor", "11-frost", "12-brink" })
+{
+    var spec = Example(key);
+    Check(spec.Goal.Type == "survive" && spec.Two.Board.Length > 0 && spec.Goal.Turns >= 2, "real attack preview " + key);
+    var (game, session) = Replay(new NativePuzzleSetup(key, spec), Array.Empty<PuzzleActionKey>());
+    var pass = EndTurn(game);
+    Check(game.Process(pass), "pass for negative test " + key);
+    session.AfterSolverAction(game, PuzzleActionKey.Of(pass));
+    RunOpponent(game, session);
+    Check(session.Status == "failed" && session.AutomaticActions > 0, "passing loses to the attack " + key);
+}
+SolveExample("09-watch", 2, (g, session, act) =>
+{
+    act(PlayCard(g, "CS2_089"));
+    act(EndTurn(g));
+    Check(g.CurrentPlayer.Hero.Health == 4 && session.AutomaticActions >= 3, "two attackers must deal six");
+});
+SolveExample("10-armor", 3, (g, session, act) =>
+{
+    act(PlayCard(g, "EX1_606"));
+    act(HeroPower(g, 0));
+    act(EndTurn(g));
+    Check(g.CurrentPlayer.Hero.Health == 2 && g.CurrentPlayer.Hero.Armor == 0, "seven armor absorbs all but one");
+});
+SolveExample("11-frost", 4, (g, session, act) =>
+{
+    act(PlayCard(g, "CS2_026"));
+    act(EndTurn(g));
+    Check(!session.Stopped && g.Turn == 3 && g.CurrentPlayer.Hero.Health == 3, "first wave is not enough");
+    act(PlayCard(g, "CS2_029", g.Player2.BoardZone.Single().Id));
+    act(EndTurn(g));
+    Check(g.Turn == 5 && g.Player2.BoardZone.Count == 0, "second opposing turn finished");
+});
+SolveExample("12-brink", 2, (g, session, act) =>
+{
+    act(PlayCard(g, "CS2_089"));
+    Check(g.CurrentPlayer.Hero.Health == 30 && !session.Stopped, "healing alone cannot finish the puzzle");
+    act(EndTurn(g));
+    Check(g.CurrentPlayer.Hero.Health == 1 && session.AutomaticActions >= 6, "survive 29 damage with one Health");
+});
+SolveExample("13-echo", 2, (g, session, act) =>
+{
+    act(PlayCard(g, "CS2_025")); act(PlayCard(g, "CS2_025"));
+});
+SolveExample("14-sign", 1, (g, session, act) => act(PlayCard(g, "CS2_120")));
+Check(solvedIds.Count == 14, "all bundled goals have a verified solution");
 
 // ---- 5. failures, opponent pilot and undo availability -----------------------------------------------------------
 if (empire)

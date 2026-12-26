@@ -139,6 +139,7 @@ internal static class ProfileFormKit
     internal static Component Label(UIBButton plank) => PlankText?.GetValue(plank) as Component;
 
     internal static string TextOf(Component text) => text == null ? null : TextValue?.GetValue(text, null) as string;
+    internal static string ReadText(Component text) => text == null ? null : TextValue?.GetValue(text, null) as string;
     internal static void SetText(Component text, string value) { if (text != null) TextValue?.SetValue(text, value, null); }
     internal static void SetColor(Component text, Color value) { if (text != null && TextColorValue != null && TextColorValue.CanWrite) TextColorValue.SetValue(text, value, null); }
     internal static Color? GetColor(Component text) => text != null && TextColorValue != null ? TextColorValue.GetValue(text, null) as Color? : null;
@@ -264,5 +265,35 @@ internal static class ProfileFormKit
             x0 = Math.Min(x0, screen.x); x1 = Math.Max(x1, screen.x); y0 = Math.Min(y0, screen.y); y1 = Math.Max(y1, screen.y);
         }
         return Rect.MinMaxRect(x0, y0, x1, y1);
+    }
+
+    // Native LayoutMenuBackground sizes the board from mesh bounds only; caption slices are sized by their text rects,
+    // so a form stack can run past the board's bottom. Grow the board downward until it covers every row.
+    internal static void CoverContent(ButtonListMenuDef menu, Camera camera, IEnumerable<GameObject> rows, UIBButton unitPlank, float unitScale = 1f)
+    {
+        var frame = DeckLayout.ScreenRect(menu.m_background.gameObject, camera);
+        Rect? content = null;
+        foreach (var row in rows)
+        {
+            if (row == null) continue;
+            Rect one = DeckLayout.ScreenRect(row, camera);
+            if (one.width <= 0 && one.height <= 0) continue;
+            content = content.HasValue ? Rect.MinMaxRect(Math.Min(content.Value.xMin, one.xMin), Math.Min(content.Value.yMin, one.yMin),
+                Math.Max(content.Value.xMax, one.xMax), Math.Max(content.Value.yMax, one.yMax)) : one;
+        }
+        if (!content.HasValue || frame.height <= 0 || unitPlank == null) return;
+        float unit = DeckLayout.ScreenRect(unitPlank.gameObject, camera).height / unitScale;
+        float missing = frame.yMin - (content.Value.yMin - unit * .45f);   // screen y grows upward
+        if (missing <= 0) return;
+        Vector3 at = camera.WorldToScreenPoint(menu.m_background.transform.position);
+        float worldPerPixel = (camera.ScreenToWorldPoint(at + Vector3.up) - camera.ScreenToWorldPoint(at)).magnitude;
+        OrientedBounds bounds = TransformUtil.ComputeOrientedWorldBounds(menu.m_buttonContainer.gameObject, default, default, null, true, true, true);
+        float width = bounds.Extents[0].magnitude * 2f, height = bounds.Extents[2].magnitude * 2f + missing * worldPerPixel;
+        menu.m_background.SetSize(width, height);
+        menu.m_border.SetSize(width, height);
+        // Keep the board's top (and the header on it) where it was: only the bottom grows.
+        float shift = frame.yMax - DeckLayout.ScreenRect(menu.m_background.gameObject, camera).yMax;
+        Vector3 move = camera.ScreenToWorldPoint(at + Vector3.up * shift) - camera.ScreenToWorldPoint(at);
+        menu.m_background.transform.position += move; menu.m_border.transform.position += move;
     }
 }

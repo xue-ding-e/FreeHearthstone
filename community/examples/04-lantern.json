@@ -7,8 +7,8 @@
   "limit": 8,
   "goal": {
     "type": "survive",
-    "turns": 1,
-    "min_health": 4
+    "turns": 2,
+    "min_health": 2
   },
   "one": {
     "hero": "HERO_09",
@@ -24,6 +24,12 @@
     "deck": [
       "CS2_182",
       "CS2_120"
-    ]
+    ],
+    "board": [
+      {
+        "card": "CS2_120"
+      }
+    ],
+    "mana": 0
   }
 }

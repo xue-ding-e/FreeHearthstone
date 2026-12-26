@@ -69,6 +69,11 @@ internal static class NativeMatchTracker
         {
             var match = ClientBridge.CurrentMatch;
             var game = match?.Game;
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+            // The puzzle objective occupies the same corner. A constructed deck
+            // tracker would also mislabel its explicitly authored hands.
+            if (NativePuzzleMode.OwnsMatch(match)) { Forget(); return; }
+#endif
             if (!settings.AnyTracker || game == null || !MatchOverlay.InMatch()) { Forget(); return; }
             var me = match.LocalSeatController;
             var them = match.OtherSeatController;

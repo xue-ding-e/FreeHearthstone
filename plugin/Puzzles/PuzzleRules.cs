@@ -168,6 +168,7 @@ internal static class PuzzleRules
         EngineCard first = Cards.FromId(a.Hero);
         EngineCard second = Cards.FromId(b.Hero);
         return new GameConfig {
+            ConstructedBuild = SabberStoneCore.CardSets.Client.ConstructedPrintings.Build,
             Player1Name = "Puzzle", Player2Name = "Opponent",
             Player1HeroClass = first.Class, Player2HeroClass = second.Class,
             Player1HeroCard = first, Player2HeroCard = second,

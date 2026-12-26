@@ -146,6 +146,7 @@ internal static partial class NativeChallengeLobby
         enterWhenReady = false;
         reopenUntil = 0;
         ClearBoardPanel();
+        invalidated = false;
         open = false;
         frame = null;
         sent = confirm = Guid.Empty;
@@ -178,6 +179,7 @@ internal static partial class NativeChallengeLobby
             if (Time.realtimeSinceStartup > dialogUntil || ClientBridge.CurrentMatch != null) ClosePrompt();
             return true;
         }
+        if (Picking) return UpdatePicker();
         bool resume = TryResumeFriends();
         bool native = reopenUntil > Time.realtimeSinceStartup && ClientBridge.LinkedMenuIdle();
         if (resume || native || Input.GetKeyDown(KeyCode.F6))
@@ -207,6 +209,7 @@ internal static partial class NativeChallengeLobby
                 var path = Path.Combine(directory, SeatChannel.LobbyDisplay);
                 if (!File.Exists(path) || Math.Abs((DateTime.UtcNow - File.GetLastWriteTimeUtc(path)).TotalSeconds) > 7)
                 {
+                    ResetMenu();
                     frame = null;
                     hint = File.Exists(Path.Combine(directory, SeatChannel.Display))
                         ? "正在同步对局，请稍候。" : "请先完成登录。若已登录，请等待助手上线。";
@@ -226,7 +229,8 @@ internal static partial class NativeChallengeLobby
                     UpdateBoardPanel(next);
                     player = Mathf.Clamp(player, 0, Math.Max(0, next.Targets.Length - 1));
                     sent = confirm = Guid.Empty;
-                    hint = "";
+                    hint = invalidated ? "约战已变化，未发送套牌。请重新选择。" : "";
+                    invalidated = false;
                 }
                 frame = next;
                 reported = null;
@@ -294,7 +298,8 @@ internal static partial class NativeChallengeLobby
 
     internal static void Draw()
     {
-        if (!open || shown != Guid.Empty) return;
+        if (!open || shown != Guid.Empty || Picking || panel != null) return;
+        if (frame?.Page != LobbyPage.Legacy && !legacyControls && frame != null) return;
         if (frame != null && frame.Page != LobbyPage.Legacy)
         {
             DrawBoardPanel();

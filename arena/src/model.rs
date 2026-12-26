@@ -6,11 +6,17 @@ use std::io::{self, BufRead, Write};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
 
-pub const MODES: [(&str, &str); 3] = [
-    ("standard_casual", "普通匹配"),
+pub const MODES: [(&str, &str); 4] = [
+    ("standard_casual", "标准普通"),
     ("standard_ranked", "标准天梯"),
     ("wild_ranked", "狂野天梯"),
+    ("wild_casual", "狂野普通"),
 ];
+// Stored control indices stay stable. Group the two choices for each card pool on screen.
+pub const MODE_ORDER: [usize; 4] = [0, 1, 3, 2];
+pub fn is_ranked(i: usize) -> bool {
+    matches!(MODES[i].0, "standard_ranked" | "wild_ranked")
+}
 pub fn mode_name(id: &str) -> &'static str {
     MODES.iter().find(|x| x.0 == id).map_or("好友对战", |x| x.1)
 }

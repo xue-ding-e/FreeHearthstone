@@ -124,7 +124,7 @@ internal sealed partial class SeatForm
         }
     }
 
-    private static bool SupportedMode(string? id) => id is "standard_casual" or "standard_ranked" or "wild_ranked";
+    private static bool SupportedMode(string? id) => id is "standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual";
     private void Feedback(string text) => ArenaWire.Send("notice", new { text });
     private async Task AskArena(string period)
     {
@@ -146,7 +146,7 @@ internal sealed partial class SeatForm
         arenaRequest = null;
         var summary = envelope.Read<ArenaSummaryDto>();
         if (summary.Season != season) return;
-        arenaProfiles = (summary.Profiles ?? []).Where(p=>p is { Modes.Length: <= 3, Title.Length: <= 36, Id.Length: <= 40 }
+        arenaProfiles = (summary.Profiles ?? []).Where(p=>p is { Modes.Length: <= 4, Title.Length: <= 36, Id.Length: <= 40 }
             && !p.Title.Any(char.IsControl) && !p.Id.Any(char.IsControl)).Take(16).ToArray();
         if (selectedProfile != null && !arenaProfiles.Any(p=>p.Id==selectedProfile.Id && p.Revision==selectedProfile.Revision))
         {

@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using SoloStone.Diagnostics;
+using SoloStone.ClientSetup;
 
 internal static class BoardPathChecks
 {
@@ -48,6 +49,24 @@ internal static class BoardPathChecks
             Directory.CreateDirectory(defaultBase);
             Directory.CreateDirectory(baseA);
             Directory.CreateDirectory(baseB);
+            string fullCopy = BoardPaths.RootAt(baseA);
+            Ensure(BoardLocation.Resolve("source", baseB, fullCopy) == baseB &&
+                BoardLocation.Resolve("copy", baseB, fullCopy) == fullCopy, "use the complete path, never the shortened label");
+            Ensure(BoardLocation.Folder("copy", fullCopy, baseA) == baseA && !Directory.Exists(fullCopy),
+                "browse before preparation must leave the copy absent");
+            foreach (var part in new[] { "client", "saves", "backups" })
+            {
+                string resolved = BoardLocation.Resolve(part, baseB, fullCopy);
+                Ensure(resolved == Path.Combine(fullCopy, part) && BoardLocation.Folder(part, resolved, baseA) == null,
+                    "missing child must not open another folder");
+            }
+            foreach (var unsafeItem in new[] { "..", "client/../saves", "https://example.org", "shell:startup", "" })
+            {
+                bool refused = false;
+                try { BoardLocation.Resolve(unsafeItem, baseB, fullCopy); }
+                catch (InvalidDataException) { refused = true; }
+                Ensure(refused, "unknown target must not be passed to Explorer");
+            }
 
             using var account = WindowsIdentity.GetCurrent();
             var user = account.User ?? throw new InvalidOperationException("missing test Windows identity");

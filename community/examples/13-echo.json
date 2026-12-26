@@ -1,0 +1,45 @@
+{
+  "schema": "fh.puzzle/1",
+  "title": "两阵回声",
+  "seed": 953,
+  "first": 1,
+  "solver": 1,
+  "limit": 10,
+  "goal": {
+    "type": "clear"
+  },
+  "one": {
+    "hero": "HERO_08",
+    "mana": 4,
+    "health": 8,
+    "deck": [
+      "CS2_120",
+      "CS2_182"
+    ],
+    "hand": [
+      "CS2_025",
+      "CS2_025",
+      "CS2_024"
+    ]
+  },
+  "two": {
+    "hero": "HERO_01",
+    "mana": 0,
+    "deck": [
+      "CS2_182",
+      "CS2_182",
+      "CS2_182"
+    ],
+    "board": [
+      {
+        "card": "CS2_121"
+      },
+      {
+        "card": "EX1_319"
+      },
+      {
+        "card": "CS2_121"
+      }
+    ]
+  }
+}

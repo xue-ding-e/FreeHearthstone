@@ -16,7 +16,7 @@ internal sealed record LinkedResumeTicket(string Endpoint, string MatchId, strin
         && id != Guid.Empty && MatchId.All(c => char.IsAsciiHexDigit(c) || c == '-')
         && Token is { Length: 64 } && Token.All(char.IsAsciiHexDigit)
         && Endpoint is { Length: > 0 and <= 320 } && !Endpoint.Any(char.IsControl)
-        && Mode is "standard_casual" or "standard_ranked" or "wild_ranked" or "classic_casual"
+        && Mode is "standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual" or "classic_casual"
         && LastReceipt is >= -1 and <= 100000;
     public override string ToString() => "Linked seat (private)";
 }
