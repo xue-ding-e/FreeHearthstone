@@ -3,18 +3,8 @@ using SoloStone.Server.Core;
 using SoloStone.Server.Protocol;
 using System.Text.Json;
 
-if(SabberStoneCore.Model.OfflinePoolPolicy.Load().ActiveMetaId!="black-empire")
-{
-    var demo=new PuzzleLibrary();
-    try {PuzzleRun.Create(demo.Open("01-sunrise"));throw new Exception("legacy engine admitted later card");}
-    catch(MatchException e) when(e.Code=="unsupported_card:DMF_058"){}
-    var basic=PuzzleRun.Create(demo.Open("03-twins"));
-    var opt=Array.FindIndex(basic.View().Options,x=>x.Kind==ClientActionKind.PlayCard);
-    basic.Play(opt);
-    if(basic.Status!="solved")throw new Exception("legacy mirror");
-    Console.WriteLine("PASS historical pool isolation and mirror replay");
-    return;
-}
+// Wild definitions, including DMF_058, are available independently of the
+// active pack wave. Exercise the same real puzzles and replays in both builds.
 int checks=0;
 void Verify(bool ok,string label){checks++;if(!ok)throw new Exception(label);}
 void Reject(Action action,string label)
@@ -73,6 +63,9 @@ for(int i=1;i<=8;i++)
     Verify(Save(final)==Save(run.View()),"mutation on failed action");
     Console.WriteLine($"PASS {doc.Title} {string.Join(',',final.Path)} {run.Status} {run.Id[..8]}");
 }
+var library=new PuzzleLibrary();
+Verify(PuzzleRun.Create(library.Open("01-sunrise")).Share()==PuzzleRun.Create(Open(1)).Share(),"library sunrise");
+Verify(PuzzleRun.Create(library.Open("03-twins")).Share()==PuzzleRun.Create(Open(3)).Share(),"library twins");
 var baseCase=Open(1);
 var armed=baseCase with{One=baseCase.One with{Armor=9,Weapon="CS2_106",Board=[new(){Card="CS2_182",Damage=2,Shield=true,Taunt=true,Ready=false}],Quest=new(){Card="UNG_942",Progress=1}},Effects=["lasting-poison"]};
 var armedView=PuzzleRun.Create(armed).View();

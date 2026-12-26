@@ -94,9 +94,9 @@ internal static partial class NativeUIProbe
         var main = (contents.Cards ?? new List<DeckCardData>()).Select(card => (CardIdOrNull(card.Def.Asset), card.Qty)).ToList();
         var side = (contents.SideboardCards ?? new List<SideBoardCardData>())
             .Select(card => (CardIdOrNull(card.LinkedCardDbId), CardIdOrNull(card.Def.Asset), card.Qty)).ToList();
-        // The native Wild paste is lossless: keep every official card SoloStone knows (and E.T.C./Zilliax boards) so the saved
-        // deck is the full code, with unsupported cards marked for a later build instead of being dropped. Standard/Classic
-        // keep their existing strict pool (the active Standard meta is a separate release decision).
+        // The native Wild paste is lossless: keep every official card SoloStone knows (including E.T.C.'s band and Zilliax
+        // boards) so the saved deck is the full code, with pending cards marked for a later build instead of being dropped.
+        // Standard/Classic keep their existing strict pool (the active Standard meta is a separate release decision).
         var plan = NativeDeckCodeImport.Plan(hero, __0.DeckName, null, main, side, __0.FormatType == FormatType.FT_CLASSIC, __0.FormatType == FormatType.FT_WILD,
             preserveUnsupported: __0.FormatType == FormatType.FT_WILD);
         if (heroCard != hero && LocalShop.Default.IsHeroSkinForClass(hero, heroCard))
@@ -111,13 +111,12 @@ internal static partial class NativeUIProbe
             if (dbId <= 0) return null;
 #if ENGINE_SOURCE
             var row = SabberStoneCore.Loader.ConstructedIds.Lookup(dbId);
-            if (row != null)
-            {
-                if (row.Portrait) return SabberStoneCore.Loader.ConstructedIds.Hero(dbId) == null ? null : row.Id;
-                return SabberStoneCore.Loader.ConstructedIds.DeckCard(dbId)?.Id;
-            }
-#endif
+            if (row?.Portrait == true) return SabberStoneCore.Loader.ConstructedIds.Hero(dbId) == null ? null : row.Id;
+            var physical = SabberStoneCore.Loader.ConstructedIds.DeckPrinting(dbId);
+            return physical != null && physical.AssetId == dbId ? physical.Id : null;
+#else
             return GameUtils.TranslateDbIdToCardId(dbId, false);
+#endif
         }
         catch (Exception) { return null; }
     }

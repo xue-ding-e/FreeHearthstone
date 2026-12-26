@@ -59,6 +59,7 @@ internal static class LabStyle
     {
         ClientActionKind.PlayCard => "出牌", ClientActionKind.Attack => "攻击", ClientActionKind.HeroPower => "英雄技能",
         ClientActionKind.Choose => "选择", ClientActionKind.Trade => "交易", ClientActionKind.Prepare => "准备",
+        ClientActionKind.Forge => "锻造",
         ClientActionKind.ActivateLocation => "使用地标", ClientActionKind.ActivateOldGod => "激活",
         ClientActionKind.EndTurn => "结束回合", ClientActionKind.Concede => "认输",
         ClientActionKind.Mulligan => "换牌", _ => kind.ToString()

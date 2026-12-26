@@ -18,7 +18,7 @@ public static class DeckCodes
     {
         if (string.IsNullOrEmpty(text) || text.Length > 65536) throw new MatchException("invalid_deck_code");
         var code = DeckCodeText.FindCode(text, out string name);
-        var data = DeckCodeText.TryDecode(code) ?? throw new MatchException("invalid_deck_code");
+        var data = DeckCodeText.TryDecode(code, strict: true) ?? throw new MatchException("invalid_deck_code");
         if (data.Format != Format(mode) && !(Format(mode) == 1 && data.Format == 2))
             throw new MatchException("deck_code_format");
         if (data.Cards.Sum(p => (long)p.qty) is < 1 or > 40 || data.Sideboards.Sum(p => (long)p.qty) > 12)
@@ -27,17 +27,12 @@ public static class DeckCodes
         if (card == null || !RulesetCatalog.IsPlayableHero(card))
             throw new MatchException("invalid_hero");
         string hero = Cards.HeroCard(card.Class).Id;
-        // Wild never needs to search the entire pool for an approximate match.
-        var pool = mode == MatchMode.WildRanked ? Array.Empty<Card>() : RulesetCatalog.CardPool(mode, hero, new()).ToArray();
-        var exact = pool.ToDictionary(c => c.Id);
-        var aliases = pool.GroupBy(c => c.Identity).ToDictionary(g => g.Key, g => g.OrderBy(c => c.AssetId).First().Id);
+        // Identity groups cap duplicate copies. They are not a license to swap a
+        // submitted printing for a different Core, Classic or historical version.
         string Resolve(int id)
         {
-            var found = ConstructedIds.DeckCard(id) ?? throw new MatchException(
+            var found = ConstructedIds.DeckPrinting(id) ?? throw new MatchException(
                 ConstructedIds.Lookup(id) is { Portrait:false, Equivalent:false } ? "different_printing" : "unknown_deck_code_card");
-            if (exact.ContainsKey(found.Id) || FabledRules.IsCompanion(found.Id)) return found.Id;
-            if (mode != MatchMode.WildRanked && found.Implemented &&
-                aliases.TryGetValue(found.Identity, out var compatible)) return compatible;
             return found.Id; // The common validator returns the actual class / format rejection.
         }
         var ids = data.Cards.SelectMany(p => Enumerable.Repeat(Resolve(p.dbId), p.qty)).ToList();
@@ -45,8 +40,7 @@ public static class DeckCodes
         foreach (var companion in ids.SelectMany(FabledRules.Bundle).ToArray())
             if (!ids.Contains(companion)) ids.Add(companion);
         var side = data.Sideboards.GroupBy(p => Resolve(p.owner)).ToDictionary(g => g.Key,
-            g => g.SelectMany(p => Enumerable.Repeat((ConstructedIds.DeckCard(p.dbId)
-                ?? throw new MatchException("unknown_deck_code_card")).Id, p.qty)).ToArray());
+            g => g.SelectMany(p => Enumerable.Repeat(Resolve(p.dbId), p.qty)).ToArray());
         var deck = new PresetDto("", string.IsNullOrWhiteSpace(name) ? "导入的套牌" : name.Trim(), hero, ids, side)
         { PortraitId = card.AssetId == data.Hero ? null : ConstructedIds.Lookup(data.Hero)?.Id };
         RulesetCatalog.Validate(mode, new("editor", "editor", deck.HeroId, deck.Cards, deck.Sideboards), false);
@@ -61,7 +55,9 @@ public static class DeckCodes
             int dbf = Cards.FromId(id).AssetId;
             return dbf > 0 ? dbf : throw new MatchException("unknown_deck_code_card");
         }
-        var rows = deck.Cards.Where(id => !FabledRules.IsCompanion(id)).GroupBy(Db).Select(g => (g.Key, g.Count()));
+        // Current official deckstrings include the companion DBFs. An older code
+        // may omit them on input, but exports describe the complete physical list.
+        var rows = deck.Cards.GroupBy(Db).Select(g => (g.Key, g.Count()));
         var side = deck.Sideboards?.SelectMany(pair => pair.Value.GroupBy(Db).Select(g => (g.Key, g.Count(), Db(pair.Key))));
         var portrait = ConstructedIds.Lookup(deck.PortraitId ?? deck.HeroId);
         int heroDbf = portrait is { Portrait:true } && portrait.Target == RulesetCatalog.BaseHeroId(deck.HeroId)
@@ -77,19 +73,21 @@ public static class DeckCodes
         var name = SingleLine(deck.Name ?? "");
         if (name.Length == 0) name = "我的套牌";
         var fmt = mode switch { MatchMode.WildRanked => "狂野模式", MatchMode.ClassicCasual => "经典模式", _ => "标准模式" };
+        Card Definition(string id) => mode == MatchMode.ClassicCasual ? Cards.FromId(id) :
+            SabberStoneCore.CardSets.Client.ConstructedPrintings.Current(Cards.FromId(id));
         var lines = new List<string> { "### " + name, "# 职业：" + HeroNames.Chinese(deck.HeroId), "# 模式：" + fmt, "#" };
         void Append(IEnumerable<string> ids, bool board)
         {
-            foreach (var group in ids.GroupBy(id => id).OrderBy(g => Cards.FromId(g.Key).Cost)
+            foreach (var group in ids.GroupBy(id => id).OrderBy(g => Definition(g.Key).Cost)
                 .ThenBy(g => OfficialCatalog.Name(g.Key), StringComparer.Ordinal).ThenBy(g => g.Key, StringComparer.Ordinal))
             {
-                var c = Cards.FromId(group.Key);
+                var c = Definition(group.Key);
                 lines.Add($"# {(board ? "  " : "")}{group.Count()}x ({c.Cost}) {SingleLine(OfficialCatalog.Name(c.Id))}");
                 if (!board && deck.Sideboards?.TryGetValue(group.Key, out var extras) == true) Append(extras, true);
             }
         }
         var code = Encode(mode, deck);
-        Append(deck.Cards.Where(id => !FabledRules.IsCompanion(id)), false);
+        Append(deck.Cards, false);
         lines.Add("#");
         lines.Add(code);
         lines.Add("#");
@@ -101,7 +99,7 @@ public static class DeckCodes
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 65536) throw new MatchException("invalid_deck_code");
         string code = DeckCodeText.FindCode(text, out _);
-        if (DeckCodeText.TryDecode(code) == null) throw new MatchException("invalid_deck_code");
+        if (DeckCodeText.TryDecode(code, strict: true) == null) throw new MatchException("invalid_deck_code");
         return code;
     }
 }

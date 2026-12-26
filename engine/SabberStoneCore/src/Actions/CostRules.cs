@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Auras;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
@@ -233,10 +234,23 @@ namespace SabberStoneCore.Actions
         // payment time like the other one-use rules.
         public static long AddNextCardRule(Controller controller, CostPaymentKind? kind = null,
             CardType? cardType = null, Race? race = null, int? maxEffectiveCost = null,
-            int? setCost = null, int? expiryTurn = null, int enchantmentId = 0, int reduction = 0)
+            int? setCost = null, int? expiryTurn = null, int enchantmentId = 0, int reduction = 0,
+            CardClass? cardClass = null, int count = 1)
         {
             if (reduction < 0) throw new ArgumentOutOfRangeException(nameof(reduction));
-            return AddRule(controller, false, kind, cardType, race, maxEffectiveCost, setCost, expiryTurn, enchantmentId, false, reduction);
+            return AddRule(controller, false, kind, cardType, race, maxEffectiveCost, setCost, expiryTurn, enchantmentId, false, reduction,
+                0, cardClass, count);
+        }
+
+        // A one-use cost increase (WW_403 袋底藏沙: "Your opponent's next card costs (1) more."). It has no default
+        // expiry: the tax waits in the payer's controller-scoped rule list for their next card played from hand,
+        // persists across turns, and stacks per rule. Trading, Hero Powers and attacks are not card plays and never
+        // consume it. The next hand play includes the surcharge in its quote and consumes the rule at payment.
+        public static long AddNextCardSurcharge(Controller controller, int amount, int? expiryTurn = null,
+            int enchantmentId = 0)
+        {
+            if (amount < 0) throw new ArgumentOutOfRangeException(nameof(amount));
+            return AddRule(controller, false, null, null, null, null, null, expiryTurn, enchantmentId, false, 0, amount);
         }
 
         public static long AddNextHeroPowerRule(Controller controller, int? setCost = null,
@@ -255,14 +269,18 @@ namespace SabberStoneCore.Actions
         }
 
         private static long AddRule(Controller controller, bool heroPower, CostPaymentKind? kind,
-            CardType? cardType, Race? race, int? maxCost, int? setCost, int? expiryTurn, int enchantmentId, bool onlyTemporary = false, int reduction = 0)
+            CardType? cardType, Race? race, int? maxCost, int? setCost, int? expiryTurn, int enchantmentId, bool onlyTemporary = false, int reduction = 0, int surcharge = 0,
+            CardClass? cardClass = null, int count = 1)
         {
             if (kind.HasValue) ValidateKind(kind.Value);
             if (setCost < 0 || maxCost < 0) throw new ArgumentOutOfRangeException(nameof(setCost));
+            if (reduction < 0 || surcharge < 0) throw new ArgumentOutOfRangeException(nameof(surcharge));
+            if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
             var before = Capture(RuleTargets(controller.Game));
             long handle = checked(++controller.Game.CostState.Counter);
             controller.Game.CostState.Rules.Add(new CostOneUseRule(handle, controller.Id, heroPower, cardType,
-                race, maxCost, kind, setCost, expiryTurn, enchantmentId, onlyTemporary, reduction, kind.HasValue ? NextPaymentOrder(controller.Game) : 0));
+                race, maxCost, kind, setCost, expiryTurn, enchantmentId, onlyTemporary, reduction, kind.HasValue ? NextPaymentOrder(controller.Game) : 0, surcharge,
+                cardClass, count));
             Publish(before);
             return handle;
         }
@@ -273,6 +291,7 @@ namespace SabberStoneCore.Actions
                 && (!rule.OnlyTemporary || TemporaryRules.IsTemporary(source))
                 && (!rule.CardType.HasValue || source.Card.Type == rule.CardType)
                 && (!rule.Race.HasValue || source.Card.IsRace(rule.Race.Value))
+                && (!rule.CardClass.HasValue || source.Card.Class == rule.CardClass.Value)
                 && (!rule.MaxCost.HasValue || numericCost <= rule.MaxCost);
 
         internal static int AdjustCost(Playable source, int numericCost)
@@ -285,12 +304,56 @@ namespace SabberStoneCore.Actions
                     // SetCost first, then the reduction, each rule clamped at zero (two Fencing Coaches stack).
                     if (rule.Reduction > 0)
                         amount = Math.Max(0, amount - rule.Reduction);
+                    if (rule.Surcharge > 0)
+                        amount += rule.Surcharge;
                 }
+            // SC_755 Construct Pylons: each pending one-turn SC_755e2 controller attachment takes (2) off the next
+            // Protoss card in hand (any card type), floored at zero with the other reductions. CommitPayment consumes them.
+            amount = Math.Max(0, amount - ProtossNextCardDiscount(source));
+            // SC_751 Warp Gate (SC_751e: next Protoss minion costs (3) less) and SC_759 Shield Battery (SC_759e: next
+            // Protoss spell costs (2) less): only matching cards in hand, floored at zero. CommitPayment consumes them.
+            amount = Math.Max(0, amount - ProtossNextMinionDiscount(source));
+            amount = Math.Max(0, amount - ProtossNextSpellDiscount(source));
+            if (source.Zone == source.Controller.HandZone)
+                amount = CardSets.Client.WildEffectHooks.HandCost?.Invoke(source, amount) ?? amount;
             // Actual Echo copies keep their floor even when the aura that granted Echo leaves play.
             if (amount == 0 && source.Zone == source.Controller.HandZone && source[GameTag.GHOSTLY] == 1 &&
                 source.Card[GameTag.NON_KEYWORD_ECHO] == 0)
-                return 1;
-            return amount;
+                amount = 1;
+            // TTN_924 锋鳞 (Razorscale): "Cards can't cost less than (2)." The Advanced rulebook places its effect
+            // after all other cost-reducing enchantments, so the floor is the last step here: every reduction,
+            // aura, one-use rule, alternate payment and the Echo floor above has already been applied. It is a pure
+            // board check (a living, unsilenced, non-Dormant TTN_924 on either side), so it adds no entity state and
+            // ends immediately when the source dies, is silenced or leaves play. Both players' cards are affected;
+            // Hero Powers are not cards and keep their own cost. Trade costs use DECK_ACTION_COST and are not a
+            // card's Cost, so they are untouched too.
+            int floor = CardCostFloor(source);
+            return amount < floor ? floor : amount;
+        }
+
+        private const string RazorscaleCostFloorId = WildCardIds.Razorscale;
+        private const int RazorscaleCostFloor = 2;
+
+        // Cost quotes and discover filters must be read-only. IsDead reads BaseHealth and
+        // fills its lazy cache, changing the snapshot even when no card was played.
+        internal static bool ActiveCostAura(Minion minion)
+        {
+            if (minion.IsSilenced || minion.IsDormant || minion.ToBeDestroyed) return false;
+            minion.PeekStats(out _, out int health, out int damage);
+            return health > damage;
+        }
+
+        private static bool HasRazorscale(Controller owner) => owner?.BoardZone != null &&
+            owner.BoardZone.AnyInteractable(m => m.Card.Id == RazorscaleCostFloorId && ActiveCostAura(m));
+
+        private static int CardCostFloor(Playable source)
+        {
+            int floor = !(source is HeroPower) && source.Card?.Type != CardType.HERO_POWER && source.Game != null
+                && (HasRazorscale(source.Game.Player1) || HasRazorscale(source.Game.Player2))
+                    ? RazorscaleCostFloor : 0;
+            // Wild cards with a temporary minimum Cost (AV_119 To the Front!: minions not below (1) this turn).
+            int hooked = CardSets.Client.WildEffectHooks.CostFloor?.Invoke(source) ?? 0;
+            return hooked > floor ? hooked : floor;
         }
 
         private static readonly Dictionary<int, int> CardCostDivisors = new Dictionary<int, int>();
@@ -304,9 +367,19 @@ namespace SabberStoneCore.Actions
         internal static int AfterExternalCostAuras(Playable source, int amount)
         {
             if (source.Zone == source.Controller.HandZone)
-                amount -= source.AppliedEnchantments?.Where(e => e.Card.Id == "TIME_030e1")
+            {
+                var timeWarpCost = Cards.FromId("TIME_030e1");
+                var fracturedCost = Cards.FromId(WildCardIds.FracturedCostEnchant);
+                amount -= source.AppliedEnchantments?.Where(e => e.Card.IsSameCardAs(timeWarpCost) || e.Card.IsSameCardAs(fracturedCost))
                     .Sum(e => e[GameTag.TAG_SCRIPT_DATA_NUM_1]) ?? 0;
+            }
             amount = Math.Max(0, amount - DeathwingDiscount(source));
+            // SC_753 Photon Cannon: each SC_755e controller attachment takes (1) off every friendly Protoss minion card
+            // (hand, deck and future cards alike), floored at zero. Non-minion and non-Protoss cards are untouched.
+            amount = Math.Max(0, amount - ProtossMinionDiscount(source));
+            // GDB_121 Foreboding Flame: each GDB_121e controller attachment takes (1) off Demon minion cards that did
+            // not start in the controller's deck (GDB_121e itself carries no numeric cost effect).
+            amount = Math.Max(0, amount - DemonOutOfDeckDiscount(source));
             if (CardCostDivisors.Count != 0 && !(source is HeroPower) && source.Controller.AppliedEnchantments != null)
                 foreach (var actor in source.Controller.AppliedEnchantments)
                     if (CardCostDivisors.TryGetValue(actor.Card.AssetId, out int divisor))
@@ -337,18 +410,25 @@ namespace SabberStoneCore.Actions
                 Replace(CostPaymentKind.Health, payer.ControllerAuraEffects.HealthCostAppliedAt);
             if (source.AuraEffects?.CardCostHealth ?? false)
                 Replace(CostPaymentKind.Health, source.AuraEffects.HealthCostAppliedAt);
+            // TITANS YOG_503 Curse of Flesh: the opponent-bound next-turn actor makes enemy minion cards in hand cost
+            // Health instead of Mana (last replacement, like the other current-turn Health-payment effects).
+            if (source.Card?.Type == CardType.MINION && source.Zone == payer.HandZone
+                && CardSets.Client.WildEffectHooks.CardCostsHealth?.Invoke(payer, source) == true)
+                Replace(CostPaymentKind.Health, NextPaymentOrder(payer.Game));
             if (source is Playable target && target._costOverlay != null)
                 foreach (var replacement in target._costOverlay.Payments) Replace(replacement.Kind, replacement.AppliedAt);
             // Resolve numeric rules first, then match resource predicates; freeze all applied handles.
             var applied = new System.Collections.Generic.List<CostOneUseRule>();
             int running = numeric;
             foreach (var rule in payer.Game.CostState.Rules)
-                if ((rule.SetCost.HasValue || rule.Reduction > 0 || rule.OnlyTemporary)
+                if ((rule.SetCost.HasValue || rule.Reduction > 0 || rule.Surcharge > 0 || rule.OnlyTemporary)
                     && Matches(rule, source, running))
                 {
                     if (rule.SetCost.HasValue) running = rule.SetCost.Value;
                     if (rule.Reduction > 0)
                         running = Math.Max(0, running - rule.Reduction);
+                    if (rule.Surcharge > 0)
+                        running += rule.Surcharge;
                     applied.Add(rule);
                 }
             foreach (var rule in payer.Game.CostState.Rules)
@@ -422,6 +502,12 @@ namespace SabberStoneCore.Actions
             }
             else Generic.SpendMana(payer, source, 0);
             ConsumeRules(payer, quote);
+            // SC_755 Construct Pylons: the next Protoss card paid from hand uses up every pending SC_755e2 copy,
+            // whether or not the discount was needed to cover its cost (a 0-cost Protoss card still consumes it).
+            ConsumeProtossNextCardDiscount(payer, source);
+            // SC_751 / SC_759: the next matching Protoss card paid from hand spends its pending SC_751e / SC_759e copies.
+            ConsumeProtossNextMinionDiscount(payer, source);
+            ConsumeProtossNextSpellDiscount(payer, source);
             if (!(source is HeroPower) && source.Zone == payer.HandZone)
             {
                 var grants = OpponentHealthGrants(payer);
@@ -441,8 +527,22 @@ namespace SabberStoneCore.Actions
             if (quote.Rules.Length != 0)
             {
                 var before = Capture(RuleTargets(payer.Game));
-                var ids = payer.Game.CostState.Rules.Where(r => quote.Rules.Contains(r.Handle)).Select(r => r.EnchantmentId).ToArray();
-                payer.Game.CostState.Rules.RemoveAll(r => quote.Rules.Contains(r.Handle));
+                // A rule with Count > 1 (RLK_659 "next 3 minions") stays active after a matching payment with its
+                // remaining uses decremented; only exhausted rules are removed and retire their enchantment actor.
+                var rules = payer.Game.CostState.Rules;
+                var ids = new System.Collections.Generic.List<int>();
+                for (int i = rules.Count - 1; i >= 0; i--)
+                {
+                    var rule = rules[i];
+                    if (!quote.Rules.Contains(rule.Handle)) continue;
+                    if (rule.Count > 1)
+                    {
+                        rules[i] = rule.WithCount(rule.Count - 1);
+                        continue;
+                    }
+                    if (rule.EnchantmentId != 0) ids.Add(rule.EnchantmentId);
+                    rules.RemoveAt(i);
+                }
                 RetireActors(payer.Game, ids);
                 Publish(before);
             }

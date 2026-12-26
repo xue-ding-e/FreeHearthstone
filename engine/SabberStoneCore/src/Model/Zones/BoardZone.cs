@@ -200,7 +200,7 @@ namespace SabberStoneCore.Model.Zones
 		public override void Add(Minion entity, int zonePosition = -1)
 			=> Add(entity, zonePosition, applyEntrySetters: false);
 
-		internal void Add(Minion entity, int zonePosition, bool applyEntrySetters, bool preserveAge = false)
+		internal void Add(Minion entity, int zonePosition, bool applyEntrySetters, bool preserveAge = false, BoardObject transformedFrom = null)
 		{
             if (!preserveAge) entity[GameTag.NUM_TURNS_IN_PLAY] = 0;
 			Actions.HeraldRules.ConfigureSummon(entity, Actions.HeraldRules.Tier(entity.Controller));
@@ -209,7 +209,7 @@ namespace SabberStoneCore.Model.Zones
             Actions.LifecycleRules.AdmitRecruit(entity);
 			if (!HasLocations)
 			{
-				_addingMinion = true;
+				_addingMinion = transformedFrom == null;
 				try { base.Add(entity, zonePosition); }
 				finally { _addingMinion = false; }
 			}
@@ -217,9 +217,10 @@ namespace SabberStoneCore.Model.Zones
             {
                 InsertPhysical(entity, zonePosition);
                 if (entity.Card.Dormant != null || Actions.DormantRules.HasPending(entity) || Actions.DormantRules.HasState(entity)) Actions.DormantRules.Initialize(entity);
-				Game.Facts.BoardEntered(entity);
+				Game.Facts.BoardEntered(entity, summon: transformedFrom == null);
                 for (int i = Auras.Count - 1; i >= 0; i--) Auras[i].EntityAdded(entity);
             }
+            if (transformedFrom != null) Game.Facts.LocationTransformed(transformedFrom, entity);
             Actions.EitherSideRules.SyncController(entity);
             entity.BoardEntryTurn = Game.Turn;
 

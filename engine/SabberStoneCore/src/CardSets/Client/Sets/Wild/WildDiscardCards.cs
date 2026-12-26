@@ -87,7 +87,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
         private static void Domino(Game g,Controller c,IEntity source,IPlayable target,TaskStack stack)
         {
             if(target is not Minion minion || minion.Zone!=minion.Controller.BoardZone)return;
-            var slots=minion.Controller.BoardZone.Slots.ToArray();
+            var slots=minion.Controller.BoardZone.Slots.ToArray(); // untouchable-ok: Domino needs physical slot adjacency; Hit() explicitly stops at Untouchable minions
             int start=Array.IndexOf(slots,minion);
             bool Hit(int i)=>i>=0 && i<slots.Length && slots[i] is Minion {Untouchable:false};
             bool left=Hit(start-1), right=Hit(start+1);

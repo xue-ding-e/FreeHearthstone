@@ -72,7 +72,8 @@ namespace SabberStoneCore.Actions
                     var body = (Minion)s; var ability = stack.Playables.Last();
                     stack.Number1 = Array.IndexOf(Catalog(s.Card.Id),ability.Card.Id);
                     stack.Number2 = ability.Id;
-                    stack.Number3 = s.Card.Id == "BE_013" && CthunRules.Progress(c) == 15 ? 3 : 1;
+                    stack.Number3 = s.Card.Id == "BE_013" && CthunRules.Progress(c) == 15
+                        ? (g.UsesCurrentPrintings ? 4 : 3) : 1;
                     s[Used] |= 1 << stack.Number1;
                     if (s[FreeTurn] == g.Turn + 1) body.NumAttacksThisTurn++;
                     else s[FreeTurn] = g.Turn + 1;

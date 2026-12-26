@@ -85,7 +85,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
                 Trigger=new Trigger(TriggerType.TURN_END) {
                     TriggerActivation=TriggerActivation.HAND,
                     SingleTask=new CustomTask((g,c,s,t,stack)=>{
-                        if (s.Zone==c.HandZone && s.Card.Id==card.Id)
+                        if (s.Zone==c.HandZone && s.Card.IsSameCardAs(card))
                             Generic.ChangeEntityBlock(c,(IPlayable)s,Cards.FromId(other),false);
                     })
                 }

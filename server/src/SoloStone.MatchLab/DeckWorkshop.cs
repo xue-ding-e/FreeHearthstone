@@ -347,6 +347,7 @@ internal sealed partial class DeckWorkshop : Form
         "invalid_sideboard" => "请在右侧下拉框选择对应的备选牌栏，并按要求填满。",
         "copy_limit" => "已达到同名卡的携带上限，重印版也计入数量。",
         "rune_limit" => "符文需求超出上限。",
+        "invalid_deck" => "套牌不符合当前组牌规则（每套牌只能携带一张游客牌，并需满足张数限制）。",
         "invalid_deck_code" => "剪贴板里没有可识别的套牌代码。",
         "deck_code_format" => "套牌代码与当前模式不符，请先切换模式。",
         "invalid_hero" => "无法识别套牌代码中的英雄。",

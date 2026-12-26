@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -360,6 +360,8 @@ namespace SabberStoneCore.Model.Entities
 		/// <returns>Resolved Health damage, plus Armor lost for direct combat hits.</returns>
 		public int TakeDamage(IPlayable source, int damage, bool combat = false, bool outgoingApplied = false, int? waveArtificers = null, bool fatigue = false)
 		{
+            if (damage > 0 && this is Hero hero && CardSets.Client.WildEffectHooks.RedirectHeroDamage?.Invoke(hero) == true)
+                return hero.Controller.Opponent.Hero.ApplyDamage(source, damage, combat, outgoingApplied, waveArtificers, fatigue);
 			if (damage > 0 && this is Minion original)
 			{
 				var recipient = Actions.CombatRules.AdjacentDamageRecipient(original);
@@ -377,6 +379,9 @@ namespace SabberStoneCore.Model.Entities
 
 		private int ApplyDamage(IPlayable source, int damage, bool combat, bool outgoingApplied, int? waveArtificers, bool fatigue)
 		{
+            // Test the final recipient so a redirected hit cannot bypass a
+            // restriction on damaging the opposing hero with this Battlecry.
+            if (!combat && !fatigue && this is Hero recipient && Actions.RepeatRules.BlocksBattlecryDamage(source, recipient)) return 0;
 			Game game = Game;
 			using var damageHit = _history ? game.PowerHistory.DamageHit() : null;
 			var hero = this as Hero;
@@ -384,10 +389,24 @@ namespace SabberStoneCore.Model.Entities
                 || source is Weapon weaponSource && weaponSource.Card.Id == "BE_000";
 			var minion = this as Minion;
             if (!fatigue && !outgoingApplied) damage = Actions.CombatRules.Outgoing(source, damage);
+            // Wild source-to-minion adjustments (VAC_936 Octo-masseuse: octuple damage to minions): after the shared
+            // outgoing modifiers, before shields/immunity and history waves; heroes are never affected.
+            if (!fatigue && !outgoingApplied && damage > 0 && minion != null && source != null)
+                damage = CardSets.Client.WildEffectHooks.DamageToMinion?.Invoke(source, minion, damage) ?? damage;
             // Mo'arg Artificer (BT_733): minions take double damage from spells; heroes and every
             // non-spell source keep the printed amount.
             if (source is Spell && minion != null)
                 damage = Actions.DamageArithmetic.Double(damage, waveArtificers ?? Actions.SpellDamageRules.CountMoargArtificers(game));
+            // RLK_952 Enchanter: "Enemy minions take double damage during your turn." While the current player controls
+            // live, unsilenced, non-Dormant Enchanters, every damage instance dealt to the opponent's minions is doubled
+            // once per Enchanter (same multiplicative stacking as Mo'arg Artificer above). Friendly minions and heroes of
+            // either side are never doubled, and nothing is doubled during the opponent's turn.
+            if (minion != null && game.CurrentPlayer != null && minion.Controller == game.CurrentPlayer.Opponent)
+            {
+                int enchanters = game.CurrentPlayer.BoardZone.Count(m => !m.IsDead && !m.IsSilenced && !m.IsDormant
+                    && !m.ToBeDestroyed && m.Card.Id == "RLK_952");
+                if (enchanters > 0) damage = Actions.DamageArithmetic.Double(damage, enchanters);
+            }
             if (Actions.CombatRules.PreventsFire(source.Card.Type, source.Card[GameTag.SPELL_SCHOOL], this)) return 0;
 
 			// Retail (Tyrande/Eternal Firebolt clip): a granted repeat fires at the victim the earlier cast
@@ -565,7 +584,8 @@ namespace SabberStoneCore.Model.Entities
 			game.TaskQueue.EndEvent();
 			game.CurrentEventData = temp;
 
-            if (!fatigue && (source.HasLifeSteal || lightcaller))
+            bool grantedLifesteal = source is Spell && CardSets.Client.WildEffectHooks.GrantedSpellLifesteal?.Invoke(source) == true;
+            if (!fatigue && (source.HasLifeSteal || lightcaller || grantedLifesteal))
                 Actions.HealingRules.Lifesteal(source, dealt, lightcaller);
 
 			if (hero != null)
@@ -574,6 +594,7 @@ namespace SabberStoneCore.Model.Entities
 			if (source.Card.Type == CardType.HERO_POWER)
 				source.Controller.NumHeroPowerDamageThisGame = Actions.DamageArithmetic.Add(source.Controller.NumHeroPowerDamageThisGame, dealt);
 
+            if (dealt > 0) CardSets.Client.WildEffectHooks.DamageDealt?.Invoke(source, this, dealt);
 			return combat ? dealt : amount;
 		}
 
@@ -947,6 +968,7 @@ namespace SabberStoneCore.Model.Entities
 			get
 			{
                 if (Actions.PlayLockRules.IsSleeping(this) || Actions.TemporaryRules.BlocksAttack(this)) return true;
+				if (AuraEffects?.CantAttack == true) return true;
 				if (!_data.TryGetValue(GameTag.CANT_ATTACK, out int value))
 					return Card.CantAttack;
 				

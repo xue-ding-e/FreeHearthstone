@@ -17,7 +17,7 @@ internal static partial class Program
         {
             using (var record = PlaytestRecord.Open(directory, match.MatchId, () => PlaytestRecord.Header(match.MatchId,
                 null, LocalDecks.Get("mage"), LocalDecks.Get("warrior"), 27, PlaytestRecord.EngineSourceIdentity,
-                match.Game.OfflinePools.Hash, "native-test", null)))
+                match.Game.OfflinePools.Hash, "native-test", null, constructedBuild: match.Game.ConstructedBuild)))
             {
                 match.Recorder = record;
                 match.Start();
@@ -41,6 +41,8 @@ internal static partial class Program
             try
             {
                 var actions = rows.Select(row => row.RootElement).Where(row => row.TryGetProperty("sequence", out _)).ToArray();
+                Check(rows.First().RootElement.GetProperty("constructedBuild").GetInt32() == SabberStoneCore.CardSets.Client.ConstructedPrintings.Build,
+                    "constructed journal names the ruleset used by the match");
                 Check(actions.Count(row => row.GetProperty("type").GetString() == "mulligan") == 2, "both mulligans not recorded");
                 Check(actions.Any(row => row.GetProperty("type").GetString() == "decision"), "legacy NPC actions missing");
                 Check(actions.Any(row => row.GetProperty("type").GetString() == "main-begin"), "main begin missing");

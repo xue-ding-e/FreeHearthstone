@@ -49,6 +49,7 @@ internal static class LocationProofs
         LocationSnapshotProof.Run();
         SanguineDepthsProof.Run();
         UnderbellyNetworkProof.Run();
+        KnickknackShackProof.Run();
         CosmicSpringsProof.Run();
         PastGnomereganProof.Run();
         DemolitionRenovatorProof.Run();

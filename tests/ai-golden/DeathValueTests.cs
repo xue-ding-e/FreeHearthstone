@@ -391,14 +391,14 @@ public static class DeathValueTests
         Check(!noMeasure.DeathMeasured && noMeasure.DeathChip && noMeasure.DeathHeld, "death-measured only");
         Check(all.Evaluate(f) != noChip.Evaluate(f) && all.Evaluate(f) != noMeasure.Evaluate(f), "each switch moves the value");
     }
-    // No card ids in the rules; a new card only needs the generated row. The sync test is this and `hs ai death-values --check` (holders).
+    // No card ids in the rules; a new card only needs the generated row. The holder list is separate from these rows.
     public static void TestTableMatchesTheCardSet()
     {
         var generated = DeathProbe.Generate().ToDictionary(r => r.Id, r => r.Serialize());
         var shipped = DeathMeasures.Rows.ToDictionary(p => p.Key, p => p.Value.Serialize());
         var stale = generated.Where(p => !shipped.TryGetValue(p.Key, out var row) || row != p.Value).Select(p => p.Key)
             .Concat(shipped.Keys.Where(k => !generated.ContainsKey(k))).ToArray();
-        Check(stale.Length == 0, "regenerate with `hs ai death-values --write`: " + string.Join(",", stale.Take(20)));
+        Check(stale.Length == 0, "regenerate with tools/update_arena_measurements.py using both pool exports: " + string.Join(",", stale.Take(20)));
         Check(shipped.ContainsKey("DINO_410t5") && DeathMeasures.Rows["DINO_410"].Next.Single().Key == "DINO_410t2", "chain comes from the probe");
         Check(!DeathMeasures.Rows["DINO_410t5"].Opaque && DeathMeasures.Rows["TLC_237"].Now.Bodies == 4, "regex misses are measured");
     }

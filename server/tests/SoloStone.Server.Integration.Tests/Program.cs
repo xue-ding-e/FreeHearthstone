@@ -15,6 +15,8 @@ if (args is ["--seat", ..])
 }
 
 if (args is ["--arena-policy"]) { await ArenaPolicyChecks.Run(); return; }
+if (args is ["--kingsbane-only"]) { await KingsbaneNetworkChecks.Run(); return; }
+if (args.Length == 0) await KingsbaneNetworkChecks.Run();
 await PuzzleChecks.Run();
 if (args is ["--puzzles"]) return;
 await DirectChecks.Run();

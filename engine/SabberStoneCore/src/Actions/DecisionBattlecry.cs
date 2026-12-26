@@ -31,7 +31,7 @@ namespace SabberStoneCore.Actions
             c[DecisionTarget] = target?.Id ?? 0;
             c[DecisionDefinition] = source.Card.AssetId;
             PayloadRules.CaptureGeneratedDecision(c, source.Card);
-            c[DecisionRemaining] = ((c.ExtraBattlecry || CardSets.Client.Sets.MugZee.DoubleBattlecry(source)) && (source is not Minion m || m.HasBattleCry) || DarkGifts.DoublesBattlecry(source)
+            c[DecisionRemaining] = RepeatRules.BeginTriple(source) ? 3 : ((c.ExtraBattlecry || CardSets.Client.Sets.MugZee.DoubleBattlecry(source)) && (source is not Minion m || m.HasBattleCry) || DarkGifts.DoublesBattlecry(source)
                 || source.Combo && c.IsComboActive && c.ControllerAuraEffects[GameTag.EXTRA_MINION_BATTLECRIES_BASE] == 1) ? 2 : 1;
             OverloadBlock(c, source, c.Game.History);
             RunDecisionBattlecries(c, task);
@@ -114,7 +114,7 @@ namespace SabberStoneCore.Actions
             {
                 if (!HasDecisionPlay(c)) continue;
                 if (!game.Resolution.HasSuspendedEffect || DarkGifts.RecipeSource(game, c.Choice?.SourceId ?? 0) != c[DecisionSource] ||
-                    !game.IdEntityDic.ContainsKey(c[DecisionSource]) || c[DecisionRemaining] < 0 || c[DecisionRemaining] > 1 ||
+                    !game.IdEntityDic.ContainsKey(c[DecisionSource]) || c[DecisionRemaining] < 0 || c[DecisionRemaining] > (RepeatRules.IsTriple(game.IdEntityDic[c[DecisionSource]]) ? 2 : 1) ||
                     !(PayloadRules.DecisionDefinition(c, c[DecisionDefinition])?.Power?.PowerTask is DecisionBattlecryTask recipe) ||
                     game.Resolution.EffectFrames.First().RecipeKey != recipe.Recipe.RecipeKey)
                     throw new System.Runtime.Serialization.SerializationException("Invalid decision battlecry continuation.");
@@ -125,12 +125,16 @@ namespace SabberStoneCore.Actions
         internal static void ClearDecisionPlay(params Controller[] controllers)
         {
             foreach (var c in controllers)
+            {
+                if (HasDecisionPlay(c)) RepeatRules.EndTriple(c.Game.IdEntityDic[c[DecisionSource]]);
                 c[DecisionSource] = c[DecisionTarget] = c[DecisionRemaining] = c[DecisionDefinition] = c[DecisionEcho] = c[AutomaticDecisionTag] = 0;
+            }
         }
 
         internal static void CancelDecisionPlay(Controller c)
         {
             if (!HasDecisionPlay(c)) return;
+            RepeatRules.EndTriple(c.Game.IdEntityDic[c[DecisionSource]]);
             OutcastRules.Clear(c.Game.IdEntityDic[c[DecisionSource]]);
             PayloadRules.ClearGeneratedDecision(c);
             c[DecisionSource] = c[DecisionTarget] = c[DecisionRemaining] = c[DecisionDefinition] = c[DecisionEcho] = 0;

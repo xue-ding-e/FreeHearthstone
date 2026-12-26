@@ -25,14 +25,18 @@ internal static class NativeUIProjection
     internal static int FavoritePremium(LocalProfile profile, string baseHero, string heroCardId) =>
         profile?.HeroPremium(baseHero, heroCardId) ?? 0;
 
-    // Native total per card across versions. Profile checks that were Normal-only compare against this when
-    // the question is "owned at all" and against OwnedCount(id, premium) when it is per version.
-    internal static Dictionary<string, int> TotalOwned(LocalProfile profile) => profile.OwnedCards
+    // Filter the native packet and totals together. Stored rows and explicit full-unlock
+    // projections may include cards from another release.
+    private static IEnumerable<LocalCardCount> VisibleStacks(LocalProfile profile) =>
+        profile.OwnedCards.Where(card => !LocalCardCatalog.InactiveCollectionCard(card.Id));
+
+    // Native total per card across versions.
+    internal static Dictionary<string, int> TotalOwned(LocalProfile profile) => VisibleStacks(profile)
         .GroupBy(card => card.Id, StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => group.Sum(card => card.Count), StringComparer.Ordinal);
 
     // Native collection rows: every owned (card, version) plus one Normal copy of each cosmetic hero.
-    internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => profile.OwnedCards
+    internal static IEnumerable<LocalCardCount> CollectionStacks(LocalProfile profile) => VisibleStacks(profile)
         .Concat(CosmeticHeroes(profile).Select(id => new LocalCardCount { Id = id, Count = 1 }));
 
     internal sealed class DeckRow
@@ -204,11 +208,12 @@ internal static class NativeUIProjection
     private static readonly Lazy<HashSet<string>> testStandardIds = new Lazy<HashSet<string>>(() =>
         new HashSet<string>(LocalDecks.TestStandardCardIds, StringComparer.Ordinal));
     internal static bool ForcesTestPlayability(bool active, string cardId) =>
-        active && cardId != null && (testStandardIds.Value.Contains(cardId) || LocalDecks.IsLegalDeckbuildingCard(cardId));
+        active && cardId != null && !LocalCardCatalog.InactiveCollectionCard(cardId)
+            && (testStandardIds.Value.Contains(cardId) || LocalDecks.IsLegalDeckbuildingCard(cardId));
 
     // Legacy and admitted Wild expansions need no server launch event. Ownership and format rules still apply.
     internal static bool ForcesWildPlayability(bool active, string cardId) =>
-        active && LocalDecks.IsWildCollectionCard(cardId);
+        active && LocalDecks.IsWildCollectionCard(cardId) && !LocalCardCatalog.InactiveCollectionCard(cardId);
 
     // A deck's hero card goes through the same event check when its deck box is opened or picked. The client ties
     // Illidan (HERO_10) to the "bt_gameplay" event, which is never active offline, so Demon Hunter decks showed
@@ -326,7 +331,11 @@ internal static class NativeUIProjection
             .Select(c => c.Id), StringComparer.Ordinal));
 
     internal static List<string> NativeCollectiblePool(IEnumerable<string> craftable, IEnumerable<LocalCardCount> owned = null) => Supported.Concat(CosmeticHeroPool)
-        .Concat(LocalDecks.ClassicCards.Value.Select(card => card.Id)).Concat(LocalDecks.WildCards.Value.Select(card => card.Id)).Concat((craftable ?? Enumerable.Empty<string>()).Where(id => !LocalDecks.HiddenClassicCard(id))).Concat(OwnedGrantOnlyIds(owned))
+        .Concat(LocalDecks.ClassicCards.Value.Select(card => card.Id))
+        .Concat(LocalDecks.WildCards.Value.Select(card => card.Id))
+        .Concat((craftable ?? Enumerable.Empty<string>()).Where(id => !LocalDecks.HiddenClassicCard(id)))
+        .Where(id => !LocalCardCatalog.InactiveCollectionCard(id))
+        .Concat(OwnedGrantOnlyIds(owned))
         .Distinct(StringComparer.Ordinal).OrderBy(id => id).ToList();
     private static bool AdmittedGrantOnly(string id) => LocalWelcomeGift.HistoricalCardIds.Contains(id)
         && LocalProfile.KnownLedgerCard(id) && LocalCardCatalog.InActiveMeta(SabberStoneCore.Model.Cards.FromId(id));
@@ -334,12 +343,16 @@ internal static class NativeUIProjection
         (owned ?? Enumerable.Empty<LocalCardCount>()).Where(card => card.Count > 0 && AdmittedGrantOnly(card.Id)).Select(card => card.Id);
     // Deck-slot collectibility: native EvaluateSlot checks it before ownership, so narrowing it turns missing cards
     // (blue ghosts) into invalid ones. Keep the historical predicate and only add owned admitted grants.
-    internal static bool IsNativeCollectible(string id, LocalProfile profile) =>
-        LocalDecks.IsLegalClassicCard(id) || LocalDecks.IsAdmittedWildCard(id) ||
-        (ordinaryPrintings.Value.Contains(id) && !LocalDecks.HiddenClassicCard(id)) ||
-        Supported.Contains(id) || LocalDecks.TestStandardCardIds.Contains(id) || CosmeticHeroPool.Contains(id)
-        || (profile != null && AdmittedGrantOnly(id) && profile.TotalOwnedCount(id) > 0)
-        || (profile != null && profile.IsImportedCard(id));
+    internal static bool IsNativeCollectible(string id, LocalProfile profile)
+    {
+        if (testStandardIds.Value.Contains(id)) return true;
+        if (LocalCardCatalog.InactiveCollectionCard(id)) return profile != null && profile.IsImportedCard(id);
+        return LocalDecks.IsLegalClassicCard(id) || LocalDecks.IsAdmittedWildCard(id) ||
+            (ordinaryPrintings.Value.Contains(id) && !LocalDecks.HiddenClassicCard(id)) ||
+            Supported.Contains(id) || CosmeticHeroPool.Contains(id)
+            || (profile != null && AdmittedGrantOnly(id) && profile.TotalOwnedCount(id) > 0)
+            || (profile != null && profile.IsImportedCard(id));
+    }
     internal static readonly HashSet<string> Supported = new HashSet<string>(LocalEconomy.Catalog.Select(c => c.Id)
 #if STANDARD_PROOF
         .Concat(ProofDecks.Get("proof-mage").CardIds).Concat(ProofDecks.Get("proof-warrior").CardIds)

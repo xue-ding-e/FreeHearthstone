@@ -168,9 +168,35 @@ public static class Canonical
             // Missing tags read as zero; explicit zero storage is not a behavioral difference.
             var keys = entity.Card.Tags.Keys.Concat(entity.NativeTags.Keys).Concat(AuraKeys(entity)).Distinct();
 #if SOURCE_ENGINE
+            // GDB_142's private draw/play/destroy counters and TID_077's Paladin-card-play counter are bookkeeping for
+            // their costs, which are already part of the state through the cards' COST tags; ignoring them in both live
+            // and recorded canonical state keeps pre-existing canonical bytes and replays/fingerprints stable (no
+            // consumer reads the counters directly).
+            if (entity is Controller && !game.MonsterHunt)
+                keys = keys.Where(tag =>
+                    tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildWarriorSupport.CardsDrawnThisGame
+                    && tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildWarriorSupport.CardsPlayedThisGame
+                    && tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildWarriorSupport.CardsDestroyedThisGame
+                    && tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildPaladinSupportBatch.PaladinCardsPlayedThisGame
+                    // TITANS Plagues: the private "Plagues shuffled into the enemy deck this game" controller counter is
+                    // bookkeeping for TTN_459 Chained Guardian's cost, already observable through that card's COST tag.
+                    && tag != SabberStoneCore.Actions.PlagueRules.PlaguesShuffledIntoEnemyDeck
+                    // TITANS final batch: TTN_088's friendly-Secrets-triggered counter is bookkeeping for that weapon's
+                    // cost (already observable through its COST tag); TTN_842's last-first-spell-drawn turn is the
+                    // "first spell each turn" marker for Jotun's cast-at-enemies actor.
+                    && tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildTitansFinalBatch.FriendlySecretsTriggered
+                    && tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildTitansFinalBatch.LastFirstSpellDrawnTurn);
+            // VAC_519's Scenic Vista objective keeps the HistoryFacts sequence where its replay window starts. It is
+            // bookkeeping derived from the ledger (already in canonical state through HistoryFacts consumers), so it
+            // stays out of published state fingerprints.
+            keys = keys.Where(tag => tag != SabberStoneCore.CardSets.Client.Sets.Wild.WildDruidGiftBatch.VistahWindowStart);
             // Existing recorded fingerprints included this counter only in Monster Hunt.
             if (recorded && entity is Controller && !game.MonsterHunt)
                 keys = keys.Where(tag => tag != SabberStoneCore.Actions.CardClassRules.NonRogueHandEntries);
+            // Quickdraw's private hand-entry turn on card entities is bookkeeping for the keyword's bonus, whose
+            // observable effects are already part of the state (COST tags, damage, stats, mana, cost rules). Ignoring
+            // it in live and recorded canonical state keeps pre-existing canonical bytes and replay fingerprints stable.
+            keys = keys.Where(tag => tag != SabberStoneCore.Actions.QuickdrawRules.EnteredHandTurn);
 #endif
             // Ignore visibility assigned to a specific enchantment actor in published fingerprints.
             if (recorded && entity is Enchantment && !entity.Card.Tags.ContainsKey(GameTag.ENCHANTMENT_INVISIBLE))

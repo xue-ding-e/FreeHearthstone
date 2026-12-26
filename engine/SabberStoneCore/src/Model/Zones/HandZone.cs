@@ -43,6 +43,9 @@ namespace SabberStoneCore.Model.Zones
 			var from=entity.Zone?.Type ?? Zone.INVALID;
             base.MoveTo(entity, zonePosition);
 			Game.Facts.HandEntered(entity,from);
+			// Quickdraw: remember the turn this entity entered a hand while it is live in one. Opening deals and staged
+			// opening hands are excluded inside the rule; mulligan replacements and gameplay hand entries qualify.
+			QuickdrawRules.OnHandEntered(entity);
 		}
 
         public int Capacity => Controller[GameTag.MAXHANDSIZE] > 0 ? Controller[GameTag.MAXHANDSIZE] : Controller.MaxHandSize;
@@ -166,6 +169,8 @@ namespace SabberStoneCore.Model.Zones
                 if (entity.Card.Shatter != null) QueueCardStateEntry(entity);
             }
             DrainCardState();
+            // SPACE final: report hand membership changes (GDB_118's Stars collide when they become adjacent).
+            CardSets.Client.WildEffectHooks.HandChanged?.Invoke(Controller);
 		}
 
 		public override IPlayable Remove(IPlayable entity)
@@ -183,12 +188,16 @@ namespace SabberStoneCore.Model.Zones
 			entity.AppliedEnchantments?.ForEach(p => { if (!FollowRules.IsGrant(p)) p.ActivatedTrigger?.Remove(); });
 			int before = _count;
 			var removed = base.Remove(entity);
+			// An edge-only hand aura (MAW_014e2) re-evaluates its CANT_PLAY tags once the card has left the hand.
+			PlayLockRules.HandChanged(Controller);
 			if (!CardStateMutationActive && Controller.SecretZone.ModernQuests.Count != 0)
 				QuestRules.HandCountChanged(Controller, before, _count);
 			QuestRules.DeliverPendingRewards(Controller);
             DrawReplacementRules.DeliverBacklog(Controller);
             CostRules.RefreshHandAuras(Game);
             DrainCardState();
+            // SPACE final: report hand membership changes (GDB_118's Stars collide when they become adjacent).
+            CardSets.Client.WildEffectHooks.HandChanged?.Invoke(Controller);
 			return removed;
 		}
 
@@ -200,7 +209,9 @@ namespace SabberStoneCore.Model.Zones
             // Keep persistent modifiers; hand auras reattach once when escrow returns.
             card.OngoingEffect?.Remove();
             card.AppliedEnchantments?.ForEach(e=>e.ActivatedTrigger?.Remove());
-            return base.Remove(card);
+            var removed = base.Remove(card);
+            PlayLockRules.HandChanged(Controller);
+            return removed;
         }
 
 		public IPlayable RemoveForTrade(IPlayable entity)
@@ -217,18 +228,22 @@ namespace SabberStoneCore.Model.Zones
             if (TemporaryRules.IsTemporary(entity)) TemporaryRules.OnHandExit(entity);
 			int before = _count;
 			var removed = base.Remove(entity);
+			PlayLockRules.HandChanged(Controller);
 			if (!CardStateMutationActive && Controller.SecretZone.ModernQuests.Count != 0)
 				QuestRules.HandCountChanged(Controller, before, _count);
 			QuestRules.DeliverPendingRewards(Controller);
             DrawReplacementRules.DeliverBacklog(Controller);
             CostRules.RefreshHandAuras(Game);
             DrainCardState();
+            // SPACE final: report hand membership changes (GDB_118's Stars collide when they become adjacent).
+            CardSets.Client.WildEffectHooks.HandChanged?.Invoke(Controller);
 			return removed;
 		}
 
         public override void Swap(IPlayable first, IPlayable second)
         {
             base.Swap(first, second);
+            PlayLockRules.HandChanged(Controller);
             CostRules.RefreshHandAuras(Game);
             DrainCardState();
         }
@@ -236,6 +251,7 @@ namespace SabberStoneCore.Model.Zones
         public override void ChangeEntity(IPlayable oldEntity, IPlayable newEntity)
         {
             base.ChangeEntity(oldEntity, newEntity);
+            PlayLockRules.HandChanged(Controller);
             CostRules.RefreshHandAuras(Game);
         }
 
@@ -248,6 +264,11 @@ namespace SabberStoneCore.Model.Zones
             _entities[firstPosition] = second; other._entities[secondPosition] = first;
             first.Zone = other; second.Zone = this;
             first.ZonePosition = secondPosition; second.ZonePosition = firstPosition;
+            // Stolen/replaced into the other hand: both entities entered a new controller's hand during this turn.
+            QuickdrawRules.OnHandEntered(first);
+            QuickdrawRules.OnHandEntered(second);
+            PlayLockRules.HandChanged(first.Controller);
+            PlayLockRules.HandChanged(second.Controller);
         }
 
 		public HandZone Clone(Controller c)

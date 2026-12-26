@@ -62,6 +62,8 @@ internal static class ActiveMetaChecks
                 try { LocalProfile.LedgerDeck("Expansion", "HERO_09", new[] { "BE_193" }, null, false); }
                 catch (InvalidOperationException) { rejected = true; }
                 Check(rejected != empire, "custom decks obey installed expansion");
+                Check(LocalProfile.KnownLedgerCard("BE_193"), "inactive printings remain known for stored records");
+                LocalShop.ValidateDeck("Historical", "HERO_09", new[] { "BE_193" }, null, false, stored: true, standardOnly: false);
                 rejected = false;
                 try { LocalProfile.LedgerDeck("Hunter", "HERO_05", new[] { "JAIL_831" }, new[] {
                     new LocalSideboard { Source = "JAIL_831", Cards = new() { "BE_855" } } }, false); }
@@ -74,6 +76,9 @@ internal static class ActiveMetaChecks
             var serializer = new System.Xml.Serialization.XmlSerializer(typeof(LocalProfileData));
             LocalProfileData saved;
             using (var input = File.OpenRead(path)) saved = (LocalProfileData)serializer.Deserialize(input);
+            var snapshot = LocalDecks.Get("mage").CardIds;
+            snapshot[0] = "BE_193";
+            saved.LegendDeck = new LocalLegendDeck { MatchId = "archived", DeckName = "Archive", Hero = "HERO_08", Cards = snapshot };
             saved.CustomDecks.Single().Sideboards.Add(new LocalSideboard { Source = "JAIL_831", Cards = new() { "BE_855" } });
             using (var output = File.Create(path)) serializer.Serialize(output, saved);
             byte[] before = File.ReadAllBytes(path);
@@ -81,8 +86,12 @@ internal static class ActiveMetaChecks
             {
                 Check(profile.Collection.Keys.All(id => !OutsideWindow(id)), "reloaded ownership excludes BE outside window admissions");
                 Check(profile.CustomDecks.Count == (empire ? 1 : 0), "historical sideboard becomes visible when admitted");
+                bool playable = true;
+                try { LocalProfile.PlayableDeck("Archive", "HERO_08", snapshot, null); }
+                catch (InvalidOperationException) { playable = false; }
+                Check(playable == empire, "loading a Legend snapshot cannot authorize it for a new match");
             }
-            Check(File.ReadAllBytes(path).SequenceEqual(before), "inactive sideboard reload preserves saved bytes");
+            Check(File.ReadAllBytes(path).SequenceEqual(before), "historical main deck and inactive sideboard reload preserve saved bytes");
         }
         finally { Directory.Delete(Path.GetDirectoryName(path), true); }
         var packs = Enumerable.Range(0,50).SelectMany(seed => LocalEconomy.GeneratePack(new Dictionary<string,int>(),seed,0).Cards).ToArray();

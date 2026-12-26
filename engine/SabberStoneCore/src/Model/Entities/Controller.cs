@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -451,6 +451,8 @@ namespace SabberStoneCore.Model.Entities
 			{
                 if (PrepareCardTask.IsValid(this, handSpan[i]))
                     allOptions.Add(PrepareCardTask.Any(this, handSpan[i]));
+				if (ForgeCardTask.IsValid(this, handSpan[i]))
+					allOptions.Add(ForgeCardTask.Any(this, handSpan[i]));
 				if (TradeCardTask.IsValid(this, handSpan[i]))
 					allOptions.Add(TradeCardTask.Any(this, handSpan[i]));
 				if (!handSpan[i].ChooseOne || Actions.Generic.UsesChooseBoth(handSpan[i]))
@@ -507,7 +509,7 @@ namespace SabberStoneCore.Model.Entities
 			for (int j = 0; j < boardSpan.Length; j++)
 			{
 				Minion minion = boardSpan[j];
-                if (Actions.OldGodRules.BlocksAttack(minion)) continue;
+                if (Actions.OldGodRules.BlocksAttack(minion) || Actions.TitanRules.BlocksAttack(minion)) continue;
 
 				if (minion.IsExhausted && (!minion.HasCharge || minion.NumAttacksThisTurn != 0))
 					continue;
@@ -542,10 +544,11 @@ namespace SabberStoneCore.Model.Entities
             if (BoardZone.HasLocations)
                 foreach (BoardObject location in BoardZone.GetLocations())
                 {
-                    if (location.Power?.LocationActivation?.Target is LocationTargetKind.Minion or LocationTargetKind.Character)
+                    LocationTargetKind locationTarget = Actions.LocationRules.TargetKind(this, location);
+                    if (locationTarget is LocationTargetKind.Minion or LocationTargetKind.Character)
                     {
                         foreach (IPlayable target in BoardZone.Cast<IPlayable>().Concat(Opponent.BoardZone)
-                            .Concat(location.Power.LocationActivation.Target == LocationTargetKind.Character
+                            .Concat(locationTarget == LocationTargetKind.Character
                                 ? new IPlayable[] { Hero, Opponent.Hero } : System.Array.Empty<IPlayable>()))
                             if (Actions.LocationRules.CanActivate(this, location, target))
                                 allOptions.Add(new ActivateLocationTask(this, location, target));
@@ -559,6 +562,11 @@ namespace SabberStoneCore.Model.Entities
                         allOptions.Add(new ActivateLocationTask(this, rift, handCard));
             foreach (var god in BoardZone)
                 if (Actions.OldGodRules.CanActivate(this, god)) allOptions.Add(new ActivateOldGodTask(this, god));
+            foreach (var titan in BoardZone)
+                if (Actions.TitanRules.CanActivate(this, titan)) allOptions.Add(new ActivateTitanAbilityTask(this, titan));
+            var waitingStarship = Actions.StarshipRules.WaitingStarship(this);
+            if (waitingStarship != null && Actions.StarshipRules.CanLaunch(this, waitingStarship))
+                allOptions.Add(new LaunchStarshipTask(this, waitingStarship));
             return allOptions;
 
             #region local functions
@@ -736,6 +744,15 @@ namespace SabberStoneCore.Model.Entities
 						break;
 					case TargetingType.EnemyMinions:
 						targets = GetEnemyMinions();
+						// GDB_340 Star Vulpera names an enemy Starship: the waiting Permanent is untouchable for every other
+						// card and therefore absent from GetEnemyMinions(); add it as a candidate only for that card so its
+						// SourceTargetingPredicate can accept the waiting Permanent, a launched Starship or a Piece.
+						if (Actions.StarshipRules.TargetsWaitingStarship(card))
+						{
+							var extra = Opponent.BoardZone.Slots.OfType<Minion>()
+								.Where(m => Actions.StarshipRules.IsPermanent(m) && !m.HasStealth && !m.IsImmune);
+							targets = targets.Concat(extra).ToArray();
+						}
 						break;
 					case TargetingType.Heroes:
 						targets = !Opponent.Hero.HasStealth && !Opponent.Hero.IsImmune
@@ -752,6 +769,8 @@ namespace SabberStoneCore.Model.Entities
 
                 // Filtering for target_if_available
 				var sourceType = parentType ?? card.Type;
+                if (sourceType == CardType.SPELL && CardSets.Client.WildEffectHooks.SpellHeroLock?.Invoke(this) == true)
+                    targets = targets.Where(t => !(t is Hero)).ToArray();
                 bool blocksElusive = sourceType is CardType.SPELL or CardType.HERO_POWER;
                 bool Protected(Character target) => sourceType == CardType.HERO_POWER ? target.CantBeTargetedByHeroPowers : target.CantBeTargetedBySpells;
 				TargetingPredicate p = card.TargetingPredicate;
@@ -1373,7 +1392,7 @@ namespace SabberStoneCore.Model.Entities
 		/// </summary>
 		public int CurrentSpellPower
 		{
-			get => BoardZone.Sum(m => m.Untouchable ? 0 : m.SpellPower)
+			get => BoardZone.Sum(Actions.SpellDamageRules.MinionSpellPower)
 				+ (Hero.NativeTags.ContainsKey(GameTag.SPELLPOWER) ? Hero.NativeTags[GameTag.SPELLPOWER] : 0)
 				+ (NativeTags.ContainsKey(GameTag.SPELLPOWER) ? NativeTags [GameTag.SPELLPOWER] : 0)
 				+ ControllerAuraEffects[GameTag.SPELLPOWER];

@@ -326,9 +326,10 @@ public sealed class PlaytestRecord : IMatchRecorder, IDisposable
     }
     public void OnImplicitAction(string kind) { pending = Event(kind); }
 #if !SOLOSTONE_RELEASE
-    internal void OnSandboxStage(string scenario, int entityIdFloor)
+    internal void OnSandboxStage(string scenario, int entityIdFloor, int constructedBuild)
     {
         pending = Event("sandbox-stage"); pending["scenario"] = scenario; pending["entityIdFloor"] = entityIdFloor;
+        pending["constructedBuild"] = constructedBuild;
     }
 #endif
     // Legacy opponents have no search trace. Preserve a runner's richer decision when present.
@@ -415,7 +416,8 @@ public sealed class PlaytestRecord : IMatchRecorder, IDisposable
     public static Dictionary<string, object> Header(string matchId, NpcProfile profile, LocalDeck human, LocalDeck npc,
         int seed, string sourceIdentity, string poolHash, string pluginBuild, PlaytestQueue queue,
         NpcPresentationSettings appliedPresentation = null, int? appliedTurnNodes = null,
-        IDictionary<string, object> encounter = null, string debugScenario = null, string npcStartHero = null, int firstPlayer = 1)
+        IDictionary<string, object> encounter = null, string debugScenario = null, string npcStartHero = null, int firstPlayer = 1,
+        int constructedBuild = 0)
     {
         var row = Event("header"); row["schema"] = 1; row["matchId"] = matchId;
         row["npcId"] = profile?.Id ?? npc.Id; row["npcVersion"] = profile?.Version ?? 0;
@@ -424,6 +426,8 @@ public sealed class PlaytestRecord : IMatchRecorder, IDisposable
         if (npcStartHero != null && npcStartHero != npc.Hero) row["npcStartHero"] = npcStartHero;
         row["humanDeck"] = Deck(human); row["npcDeck"] = Deck(npc); row["engineSeed"] = seed; row["firstPlayer"] = firstPlayer;
         row["engineSourceIdentity"] = sourceIdentity;
+        // Records without a printing build predate versioned constructed games.
+        if (constructedBuild != 0) row["constructedBuild"] = constructedBuild;
         var settings = appliedPresentation ?? queue?.Presentation() ?? new NpcPresentationSettings();
         row["poolHash"] = poolHash; row["pluginBuild"] = pluginBuild;
         row["knobs"] = new Dictionary<string, object> {

@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -81,9 +81,11 @@ namespace SabberStoneCore.Model
 		public bool IsQuest { get; private set; }
 		public bool Deathrattle { get; private set; }
 		public bool Untouchable { get; private set; }
-		public bool HideStat { get; private set; }
+		// Internal setter: the 37.0 facts export predates a few 37.2 HIDE_STATS rows; the owning batch restores the
+		// printed value from zhCN 37.2.0.258741 at registration (TTN_075t/t2/t3).
+		public bool HideStat { get; internal set; }
 		public bool ReceivesDoubleSpelldamageBonus { get; private set; }
-		public bool Freeze { get; }
+		public bool Freeze { get; private set; }
 		public bool Overkill { get; }
 
 		public bool TwinSpell { get; }
@@ -180,6 +182,9 @@ namespace SabberStoneCore.Model
 							IsSecret = true;
 							break;
 						case GameTag.SIDEQUEST when tag.TagValue != 0:
+						// Stormwind Questlines carry tag 1725 (QUESTLINE) instead of QUEST. Each stage is a quest for
+						// installation, play and hero-zone bookkeeping; only its stage recipe differs.
+						case (GameTag)1725 when tag.TagValue != 0:
 						case GameTag.QUEST:
 							IsQuest = true;
 							break;
@@ -431,8 +436,16 @@ namespace SabberStoneCore.Model
         internal void SetPrintedClass(CardClass cardClass)
         { Class = cardClass; Tags[GameTag.CLASS] = (int)cardClass; }
 
-        internal void SetPrintedTaunt()
-        { Taunt = true; Tags[GameTag.TAUNT] = 1; }
+        internal void SetPrintedEcho()
+        { Echo = true; Tags[GameTag.ECHO] = 1; Tags.Remove(GameTag.NON_KEYWORD_ECHO); }
+
+        internal void SetPrintedTaunt(bool enabled = true)
+        { Taunt = enabled; if (enabled) Tags[GameTag.TAUNT] = 1; else Tags.Remove(GameTag.TAUNT); }
+
+        // Cards whose "Freeze any character damaged by this minion" identity travels in the exported RefTags
+        // (AV_133 Icehoof Protector) rather than the primary tag list; Minion.Freeze reads this printed flag.
+        internal void SetPrintedFreeze()
+        { Freeze = true; Tags[GameTag.FREEZE] = 1; }
 
         internal void SetPrintedCharge(bool charge)
         { Charge = charge; if (charge) Tags[GameTag.CHARGE] = 1; else Tags.Remove(GameTag.CHARGE); }
@@ -461,10 +474,11 @@ namespace SabberStoneCore.Model
             Races = Array.AsReadOnly(DecodeRaces().ToArray());
         }
 
-        internal void SetPrintedDeathrattle()
+        internal void SetPrintedDeathrattle(bool enabled = true)
         {
-            Deathrattle = true;
-            Tags[GameTag.DEATHRATTLE] = 1;
+            Deathrattle = enabled;
+            if (enabled) Tags[GameTag.DEATHRATTLE] = 1;
+            else Tags.Remove(GameTag.DEATHRATTLE);
         }
 
 		internal void UseBehaviourFrom(Card original)
@@ -645,7 +659,7 @@ namespace SabberStoneCore.Model
 		/// <summary>
 		/// Unique asset id of that card nummeric representation.
 		/// </summary>
-		public int AssetId { get; }
+		public int AssetId { get; private set; }
 
 		/// <summary>
 		/// A key shared by a card and its reprints (the dbf of the original they all link to; the card's own dbf when it has none).
@@ -931,7 +945,10 @@ namespace SabberStoneCore.Model
 		/// <returns><c>true</c> if the proposed target is valid, <c>false</c> otherwise.</returns>
 		public bool TargetingRequirements(in Controller c, in ICharacter target)
 		{
-			if (target is Minion dormant && dormant.Untouchable)
+			// A waiting Permanent Starship is untouchable in general; only a card whose printed text explicitly names an
+			// enemy Starship (GDB_340 Star Vulpera) may target it (StarshipRules.TargetsWaitingStarship).
+			if (target is Minion dormant && dormant.Untouchable
+				&& !(Actions.StarshipRules.IsPermanent(dormant) && Actions.StarshipRules.TargetsWaitingStarship(this)))
 				return false;
 
 			if (target.Controller != c && Actions.CombatRules.PreventsFire(Type, this[GameTag.SPELL_SCHOOL], target))
@@ -1211,6 +1228,19 @@ namespace SabberStoneCore.Model
 			clone.RefTags = new Dictionary<GameTag, int>(RefTags);
 			return clone;
 		}
+
+        // Reuse the verified executable definition, including all predicates, triggers
+        // and closures. The physical printing must survive copies and snapshot lookup.
+        internal Card AsPrinting(string id, int dbf, CardSet set)
+        {
+            var copy = Clone();
+            copy.Id = id;
+            copy.AssetId = dbf;
+            copy.Tags[GameTag.CARD_SET] = (int)set;
+            copy.Tags[(GameTag)1413] = AssetId;
+            copy.ExcludeFromLegacyRandomPools = true;
+            return copy;
+        }
 
         internal Card WithBaseStats(int attack, int health, GameTag? extraTag = null, int extraValue = 0)
         {

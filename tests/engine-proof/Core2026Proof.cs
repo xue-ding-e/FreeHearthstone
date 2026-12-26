@@ -113,7 +113,13 @@ internal static class Core2026Proof
         var wildOnly = Cards.FromId("ICC_831");
         Check(Cards.IsFormatLegal(wildOnly, FormatType.FT_WILD) && !Cards.IsFormatLegal(wildOnly, FormatType.FT_STANDARD),
             "implemented Wild Hero respects configured Standard sets");
-        var unimplemented = Cards.All.First(card => card.Collectible && !card.Implemented && Cards.StandardSets.Contains(card.Set));
+        // Complete catalogs need the same negative case. Change only a detached clone
+        // of a known legal card so the test never relies on a production coverage gap.
+        var implemented = Cards.FromId("CORE_EX1_323");
+        var unimplemented = implemented.Clone();
+        unimplemented.Implemented = false;
+        Check(implemented.Implemented && unimplemented.Collectible && Cards.StandardSets.Contains(unimplemented.Set),
+            "negative fixture preserves printed set and never changes a shared definition");
         Check(!Cards.IsFormatLegal(unimplemented, FormatType.FT_STANDARD) && !Cards.IsFormatLegal(unimplemented, FormatType.FT_WILD),
             "unimplemented collectible card is not deck legal");
         Console.WriteLine("PASS deck legality independent of random-generation pools");
@@ -152,8 +158,12 @@ internal static class Core2026Proof
             Check(expected.ReplaySchema == 3, "current Core golden replay schema");
             var actual = new GameRecord();
             Simulation.Finish(actual, Simulation.Run(expected, replay: true));
-            Check(expected.DecisionsSha != null && expected.DecisionsSha == actual.DecisionsSha && expected.StateSha == actual.StateSha
-                && expected.Turns == actual.Turns && expected.Winner == actual.Winner, "current Core golden " + expected.Id);
+            bool same = expected.DecisionsSha != null && expected.DecisionsSha == actual.DecisionsSha && expected.StateSha == actual.StateSha
+                && expected.Turns == actual.Turns && expected.Winner == actual.Winner;
+            if (!same)
+                Console.WriteLine($"GOLDEN-MISMATCH {expected.Id}: decisions {expected.DecisionsSha} vs {actual.DecisionsSha}; "
+                    + $"state {expected.StateSha} vs {actual.StateSha}; turns {expected.Turns}/{actual.Turns}; winner {expected.Winner}/{actual.Winner}");
+            Check(same, "current Core golden " + expected.Id);
             count++;
         }
         Check(count == 18, "18 current Core goldens (three decks, two seeds)");
@@ -180,6 +190,9 @@ internal static class Core2026Proof
         CardProofs();
         Goldens();
     }
+
+    // Fast golden-only entry point for diagnosing replay/state regressions without running CardProofs first.
+    internal static void GoldensOnly() => Goldens();
 
     internal static void CardProofs()
     {

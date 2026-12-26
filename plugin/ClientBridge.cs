@@ -768,7 +768,7 @@ internal static partial class ClientBridge
 #endif
                         null, playtest, match.PresentationSettings, match.NpcTurnNodes, encounterFacts,
 #if ENGINE_SOURCE
-                        match.DebugScenario?.Canonical(), match.EngineStartOpponentHero, match.FirstPlayer),
+                        match.DebugScenario?.Canonical(), match.EngineStartOpponentHero, match.FirstPlayer, match.Game.ConstructedBuild),
 #else
                         null, match.EngineStartOpponentHero, match.FirstPlayer),
 #endif

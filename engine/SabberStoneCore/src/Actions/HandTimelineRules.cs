@@ -11,6 +11,21 @@ namespace SabberStoneCore.Actions
     public static class HandTimelineRules
     {
         public const int RuniKey = 121676;
+        // Replace a hidden hand card without revealing or discarding it. Callers
+        // control the mutation boundary so hand-size listeners see the final hand.
+        internal static void RetireHiddenCard(IPlayable card)
+        {
+            var controller = card.Controller;
+            card[ShatterRules.PrivateHandOwner] = controller.PlayerId;
+            CardStateBoundary.EnrollAttachments(card);
+            foreach (var effect in card.AppliedEnchantments?.ToArray() ?? Array.Empty<Enchantment>()) effect.Remove();
+            controller.SetasideZone.Add(controller.HandZone.Remove(card));
+            card[GameTag.ZONE] = (int)Zone.REMOVEDFROMGAME;
+            if (controller.Game.History) controller.Game.PowerHistory.Add(new PowerHistoryHideEntity {
+                EntityID = card.Id, Zone = Zone.REMOVEDFROMGAME
+            });
+        }
+
         private const GameTag FireBoundary = PayloadRules.Generation;
         public static bool IsBurning(IPlayable card) => card.AppliedEnchantments?.Any(e => e.Card.Id == "CATA_EVENT_001e") == true;
         internal static void CopyFire(Enchantment source, Enchantment target)

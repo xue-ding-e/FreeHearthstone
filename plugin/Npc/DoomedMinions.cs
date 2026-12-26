@@ -4,11 +4,8 @@ using System.Linq;
 using SabberStoneCore.Model.Entities;
 
 // doomed-minions: a minion that carries a delayed self-destroy (Nightmare, Corruption, Power Overwhelming, ...).
-// Detection is structural, from card definitions and never from card ids: an attached enchantment whose printed trigger
-// is an unconditional turn trigger (TURN_START / TURN_END) with a DestroyTask on the enchanted minion, or the minion's own
-// unconditional printed TURN_END DestroyTask on itself. Silence removes attached enchantments, so a silenced minion is
-// not doomed, and a silenced printed trigger does not count. A pure function of public state (a printed definition plus
-// the attachments the fair view already shows), so it is fair for both sides.
+// Only use public definitions and attachments in the fair view. Look for an unconditional turn trigger
+// that destroys its own minion or its enchantment target. Silence removes attachments and printed triggers.
 internal static class DoomedMinions
 {
 #if ENGINE_SOURCE
@@ -16,6 +13,7 @@ internal static class DoomedMinions
     private static readonly Func<string, bool> describe = id => {
         try { return Dooms(SabberStoneCore.Model.Cards.FromId(id).Power?.Trigger, true); } catch (Exception) { return false; }
     };
+
     private static readonly System.Reflection.PropertyInfo targetType = typeof(SabberStoneCore.Tasks.SimpleTasks.DestroyTask)
         .GetProperty("TargetType", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
     // A printed trigger that unconditionally destroys, on a turn boundary, the enchanted minion (onTarget) or the minion
@@ -38,8 +36,11 @@ internal static class DoomedMinions
     {
         var attached = minion.AppliedEnchantments;
         if (attached != null)
-            for (int i = 0; i < attached.Count; i++)
-                if (EnchantmentDooms(attached[i].Card.Id)) return true;
+            for (int i = 0; i < attached.Count; i++) {
+                var effect = attached[i];
+                if (effect.ActivatedTrigger != null && EnchantmentDooms(effect.Card.Id)
+                    && effect.ActivatedTrigger.SingleTask == effect.Card.Power?.Trigger?.SingleTask) return true;
+            }
         return !minion.IsSilenced && Dooms(minion.Card.Power?.Trigger, false);
     }
 #else

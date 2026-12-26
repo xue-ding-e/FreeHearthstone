@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -134,17 +134,23 @@ namespace SabberStoneCore.Model
 		internal bool LegacyCombatQueue => _gameConfig.LegacyCombatQueue;
 		internal bool LegacyTwoBranchReplay => _gameConfig.LegacyTransformedOptionTags;
         internal bool HistoricalCardReplay => LegacyPoolReplay || UnversionedRandomPoolReplay;
+        internal bool LegacyJournalCounters => _gameConfig.LegacyJournalCounters;
+        internal bool TracksBranchAndSecretHistory => !HistoricalCardReplay && !_gameConfig.LegacyBranchAndSecretHistory;
         internal bool MonsterHunt => IsMonsterHuntHero(_gameConfig.Player1HeroCard) || IsMonsterHuntHero(_gameConfig.Player2HeroCard);
 
         private static bool IsMonsterHuntHero(Card card) => card?.Id.StartsWith("GILA_", StringComparison.Ordinal) == true;
 
+        public int ConstructedBuild => _gameConfig.ConstructedBuild;
+        public bool UsesCurrentPrintings => ConstructedBuild == CardSets.Client.ConstructedPrintings.Build;
         public Card MatchCard(Card card) =>
             _gameConfig.Coop ? CardSets.Client.Adventures.NefarianRises.NefarianBoss.Printing(card)
+                : ConstructedBuild != 0 ? CardSets.Client.ConstructedPrintings.Resolve(card, ConstructedBuild)
                 : Loader.ClassicMatchCatalog.Resolve(this, card);
 
         internal Card CardForHistoricalReplay(Card card)
         {
             if (!HistoricalCardReplay) return card;
+            card = CardSets.Client.WildBattlecryUpdates.ForReplay(card);
             // These are pre-update definitions used by the legacy-format replay records.
             int? cost = card.Id switch
             {
@@ -364,8 +370,17 @@ namespace SabberStoneCore.Model
 		{
 			Seed = gameConfig.RandomSeed ?? CreateSeed();
 			Random = new Util.DeepCloneableRandom(Seed);
+            if (setupHeroes) gameConfig = CardSets.Client.SingleCardDecks.Resolve(gameConfig, Random);
 			IdEntityDic = new EntityList(75);
 			_gameConfig = gameConfig;
+            if (gameConfig.ConstructedBuild != 0)
+            {
+                if ((!UsesCurrentPrintings && ConstructedBuild != CardSets.Client.ConstructedPrintings.FrozenFactsBuild) ||
+                    gameConfig.FormatType == FormatType.FT_CLASSIC ||
+                    gameConfig.Coop || HistoricalCardReplay || LegacyJournalCounters || gameConfig.LegacyBranchAndSecretHistory)
+                    throw new ArgumentException("Incompatible constructed card build.");
+                NativeTags[CardSets.Client.ConstructedPrintings.MatchBuild] = gameConfig.ConstructedBuild;
+            }
             // Pre-versioned journals were recorded with the printed one-turn effect.
             LastingLeechingPoison = !HistoricalCardReplay && gameConfig.LastingLeechingPoison;
 			EnableCorpses = gameConfig.EnableCorpses;
@@ -452,16 +467,22 @@ namespace SabberStoneCore.Model
             if (reverseDecks) gameConfig.Player2Deck?.Reverse();
 
             // Keep the configured player deck aligned with its slots across restarts.
+            // Zilliax Deluxe 3000: each configured main-deck TOY_330 becomes its combined card definition (the two
+            // chosen Modules' stats, cost, keywords and effects) before any deck entity exists, so opening draws,
+            // mulligans, copies and history all see the assembled minion. DeckbuildingRules.Bind below still rejects
+            // an absent or invalid sideboard configuration.
             if (gameConfig.Player1Deck != null)
                 foreach (var card in reverseDecks ? gameConfig.Player1Deck.AsEnumerable().Reverse() : gameConfig.Player1Deck)
                 {
-                    Player1.DeckCards.Add(card);
-                    FromCard(Player1, card, null, Player1.DeckZone);
+                    var resolved = ZilliaxRules.ComposeDeckCard(MatchCard(card), gameConfig.Player1Sideboards);
+                    Player1.DeckCards.Add(resolved);
+                    FromCard(Player1, resolved, null, Player1.DeckZone);
                 }
 			gameConfig.Player2Deck?.ForEach(p =>
 			{
-				Player2.DeckCards.Add(p);
-				FromCard(Player2, p, null, Player2.DeckZone);
+				var resolved = ZilliaxRules.ComposeDeckCard(MatchCard(p), gameConfig.Player2Sideboards);
+				Player2.DeckCards.Add(resolved);
+				FromCard(Player2, resolved, null, Player2.DeckZone);
 			});
             DeckbuildingRules.Bind(Player1, gameConfig.Player1Sideboards, gameConfig.FormatType, gameConfig.DraftedDecks);
             DeckbuildingRules.Bind(Player2, gameConfig.Player2Sideboards, gameConfig.FormatType, gameConfig.DraftedDecks);
@@ -677,6 +698,12 @@ namespace SabberStoneCore.Model
             if (gameTask is ActivateOldGodTask godActivation &&
                 (godActivation.Game != this || godActivation.DecisionId != _optionsDecisionId ||
                  !(godActivation.Source is Minion god) || !OldGodRules.CanActivate(godActivation.Controller, god))) return false;
+            if (gameTask is ActivateTitanAbilityTask titanActivation &&
+                (titanActivation.Game != this || titanActivation.DecisionId != _optionsDecisionId ||
+                 !(titanActivation.Source is Minion titan) || !TitanRules.CanActivate(titanActivation.Controller, titan))) return false;
+            if (gameTask is LaunchStarshipTask starshipLaunch &&
+                (starshipLaunch.Game != this || starshipLaunch.DecisionId != _optionsDecisionId ||
+                 !(starshipLaunch.Source is Minion starship) || !StarshipRules.CanLaunch(starshipLaunch.Controller, starship))) return false;
             if (gameTask is ActivateLocationTask activation &&
                 (activation.Game != this || activation.DecisionId != _optionsDecisionId ||
                  !LocationRules.CanActivate(activation.Controller, activation.Source, activation.ActionTarget))) return false;
@@ -1116,7 +1143,7 @@ namespace SabberStoneCore.Model
 					// Sidequest may have IsQuest for effect processing. Preserve deck order within each group.
 					int slots = (p == FirstPlayer ? 3 : 4) + (p == Player1 ? _gameConfig.Player1ExtraOpeningDraws : 0);
 					var reserved = p.DeckZone.Where(q => q is Spell && q.Card[GameTag.SIDEQUEST] == 0
-						&& (q.Card[GameTag.QUEST] != 0 || q.Card[QuestRules.QuestlineTag] != 0)
+						&& StartOfGameRules.HasOpeningSlot(q.Card)
                         && !StartOfGameRules.Excluded(q))
 						.OrderBy(q => q.Card[QuestRules.QuestlineTag] != 0).Take(slots).ToArray();
 					foreach (var quest in reserved) Generic.Draw(p, quest);
@@ -1289,6 +1316,7 @@ namespace SabberStoneCore.Model
 		public void MainStartTriggers()
 		{
             if (!Actions.ObjectiveRules.Start(CurrentPlayer)) return;
+			CardSets.Client.WildEffectHooks.TurnStarted?.Invoke(CurrentPlayer);
 			Actions.HandTimelineRules.ControllerStart(CurrentPlayer);
 			//CurrentPlayer.TurnStart = true;
 
@@ -1318,6 +1346,12 @@ namespace SabberStoneCore.Model
 		/// </summary>
 		public void FinishMainStartTriggers()
 		{
+            CardSets.Client.WildEffectHooks.BeforeTurnDraw?.Invoke(CurrentPlayer);
+            if (Resolution.HasSuspendedEffect)
+            {
+                this[Objectives.ObjectiveState.PendingStart] = 2;
+                return;
+            }
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, CurrentPlayer.Id, "", 8, 0, effectIndex: -1));
 
@@ -1492,7 +1526,7 @@ namespace SabberStoneCore.Model
 			// that turn.
 			CurrentPlayer.BoardZone.ForEach(m =>
 			{
-				if (m.IsFrozen && m.NumAttacksThisTurn == 0 && (!m.IsExhausted && !CardSets.Client.Sets.Isiset.FreezeGate(m) || OldGodRules.HasAbilities(m) && !m.Untouchable))
+				if (m.IsFrozen && m.NumAttacksThisTurn == 0 && (!m.IsExhausted && !CardSets.Client.Sets.Isiset.FreezeGate(m) || (OldGodRules.HasAbilities(m) || TitanRules.HasAbilities(m)) && !m.Untouchable))
 					m.IsFrozen = false;
 			});
 
@@ -1683,16 +1717,24 @@ namespace SabberStoneCore.Model
 					Actions.CorpseRules.RecordDeath(minion);
 					// Death event created
 					Facts.Died(minion, deathCosts[minion.Id]);
-                    Actions.HandProgressRules.FriendlyMinionDied(minion.Controller);
+                    Actions.HandProgressRules.FriendlyMinionDied(minion.Controller, minion);
 					TriggerManager.OnDeathTrigger(minion);
 					bool reborn = minion[GameTag.REBORN] == 1 && minion[GameTag.HAS_BEEN_REBORN] == 0;
 
 					minion.Zone.Remove(minion);
 
+					// Starship: a friendly Starship Piece that dies adds its original stats and effects to the
+					// controller's waiting Permanent Starship (the first such death, or first after a launch, summons it
+					// into the slot the piece just freed). Runs after the piece left the board and before its Deathrattle.
+					Actions.StarshipRules.OnMinionDied(minion);
+
 					if (minion.HasDeathrattle)
 						minion.ActivateTask(PowerActivation.DEATHRATTLE);
 
 					minion.Controller.GraveyardZone.Add(minion);
+					// GDB_142 无界空宇: every card that dies is a card destroyed.
+					CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(minion);
+					CardSets.Client.WildEffectHooks.MinionDied?.Invoke(minion);
 					minion.Controller.NumFriendlyMinionsThatDiedThisTurn++;
 					CurrentPlayer.NumMinionsPlayerKilledThisTurn++;
 					NumMinionsKilledThisTurn++;
@@ -1740,6 +1782,8 @@ namespace SabberStoneCore.Model
                 else minion.Damage = Math.Max(0, minion.BaseHealth - 1);
 				int position = Math.Min(source.LastBoardPosition, controller.BoardZone.SlotCount);
 				using (Facts.Rebirth(source,minion)) Generic.SummonBlock.Invoke(this, minion, position, source);
+				// SPACE GDB_469 Auchenai Death-Speaker: "After another friendly minion is Reborn, summon a copy of it."
+				CardSets.Client.WildEffectHooks.MinionReborn?.Invoke(minion);
 			}
 			_rebornMinions.Clear();
             DarkGiftRebirths.Clear();
@@ -1779,6 +1823,10 @@ namespace SabberStoneCore.Model
             CardSets.Client.Sets.DeathwingWorldbreaker.Refresh(Player2);
             Actions.CannonRules.RefreshCannons(Player1);
             Actions.CannonRules.RefreshCannons(Player2);
+            // Starship: Hellion transforms in hand once its controller launched a Starship this game (also covers a
+            // Hellion drawn, generated or returned to hand after the launch).
+            CardSets.Client.WildEffectHooks.StarshipHandRefresh?.Invoke(Player1);
+            CardSets.Client.WildEffectHooks.StarshipHandRefresh?.Invoke(Player2);
 			foreach (var card in Player1.HandZone)
 				{ Actions.CostRules.RefreshManaNumbers(card); card.Card.UpdateHistoryDisplays(card); }
 			foreach (var card in Player2.HandZone)

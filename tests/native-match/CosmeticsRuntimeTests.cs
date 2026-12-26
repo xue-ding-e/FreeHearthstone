@@ -72,6 +72,10 @@ internal static class CosmeticsRuntimeTests
         __result = __0 == 1 ? (CosmeticCoinDbfRecord)RuntimeHelpers.GetUninitializedObject(typeof(CosmeticCoinDbfRecord)) : null;
         return false;
     }
+    private static bool BackRecord(int __0, ref CardBackDbfRecord __result) {
+        __result = __0 == 122 ? (CardBackDbfRecord)RuntimeHelpers.GetUninitializedObject(typeof(CardBackDbfRecord)) : null;
+        return false;
+    }
     private static bool FavoriteCoin(int __0, bool __1) {
         var coins = (NetCache.NetCacheCoins)NativeUIProbe.cache[typeof(NetCache.NetCacheCoins)];
         if (__1) coins.FavoriteCoins.Add(__0); else coins.FavoriteCoins.Remove(__0);
@@ -85,10 +89,13 @@ internal static class CosmeticsRuntimeTests
         void Patch(Type type, string method, string prefix, Type[] parameters = null) => harmony.Patch(
             AccessTools.Method(type, method, parameters), prefix: new HarmonyMethod(typeof(CosmeticsRuntimeTests), prefix));
         var oldCoins = GameDbf.CosmeticCoin;
+        var oldBacks = GameDbf.CardBack;
         string path = Path.Combine(Path.GetTempPath(), "cosmetics-native-" + Guid.NewGuid() + ".xml");
         try {
             GameDbf.CosmeticCoin = (Dbf<CosmeticCoinDbfRecord>)RuntimeHelpers.GetUninitializedObject(typeof(Dbf<CosmeticCoinDbfRecord>));
             Patch(typeof(Dbf<CosmeticCoinDbfRecord>), "GetRecord", nameof(CoinRecord), new[] { typeof(int) });
+            GameDbf.CardBack = (Dbf<CardBackDbfRecord>)RuntimeHelpers.GetUninitializedObject(typeof(Dbf<CardBackDbfRecord>));
+            Patch(typeof(Dbf<CardBackDbfRecord>), "GetRecord", nameof(BackRecord), new[] { typeof(int) });
             Patch(typeof(NetCache), "ProcessNewFavoriteCoin", nameof(FavoriteCoin));
             Patch(typeof(CollectionManager), "Get", nameof(Manager));
             Patch(typeof(NetCache), "Get", nameof(Cache));
@@ -175,6 +182,7 @@ internal static class CosmeticsRuntimeTests
             Console.WriteLine("PASS native cosmetics requests, ownership refresh, idempotence, refusal and persistence");
         } finally {
             GameDbf.CosmeticCoin = oldCoins;
+            GameDbf.CardBack = oldBacks;
             harmony.UnpatchAll(harmony.Id); NativeUIProbe.Profile = null; NativeUIProbe.active = false;
             NativeMatch.CosmeticsProfile = null; NativeUIProbe.cache.Clear(); owned.Clear();
             foreach (string file in Directory.GetFiles(Path.GetDirectoryName(path), Path.GetFileName(path) + "*")) File.Delete(file);

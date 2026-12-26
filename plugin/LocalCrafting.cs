@@ -65,10 +65,11 @@ public static class LocalCrafting
         if (!PricedType(card)) return CraftIneligibility.HeroOrNonCard;
         if (!card.Collectible) return CraftIneligibility.NotCollectible;
         if (card.Rarity == Rarity.FREE) return CraftIneligibility.FreeCard;
-        // The starter list is historical (#87): no fresh save owns its Classic/Basic cards, and the admitted Wild pack cards
-        // on it (CS2_181, EX1_091, EX1_402, EX1_556) are sold in Wild packs, so the ledger crafts and disenchants them too.
+        // Starter membership is historical (#87). A priced Wild printing can be crafted even
+        // when it was never sold in a Wild booster or has a separate Core grant.
         if (LocalEconomy.StarterCollection.ContainsKey(cardId) && !LocalDecks.IsAdmittedWildCard(cardId)) return CraftIneligibility.FreeCard;
-        if (LocalDecks.HiddenClassicCard(cardId) || !CraftableIds.Contains(cardId)) return CraftIneligibility.NotInCraftableSets;
+        if (LocalDecks.HiddenClassicCard(cardId) || !CraftableIds.Contains(cardId) || LocalCardCatalog.InactiveCollectionCard(cardId))
+            return CraftIneligibility.NotInCraftableSets;
         return CraftIneligibility.None;
     }
 
@@ -303,7 +304,7 @@ public static class LocalCrafting
         var changes = new List<string>();
         var entries = deck.CardEntries.Concat(deck.Sideboards.SelectMany(board => board.CardEntries)).ToList();
         var companions = new HashSet<string>(entries.SelectMany(card => LocalDecks.FabledBundle(card.Id)), StringComparer.Ordinal);
-        foreach (var group in entries.Where(card => !companions.Contains(card.Id)).GroupBy(card => card.Id, StringComparer.Ordinal)) {
+        foreach (var group in entries.Where(card => !companions.Contains(card.Id)).GroupBy(card => LocalCardCatalog.LedgerPrinting(card.Id), StringComparer.Ordinal)) {
             var free = Enumerable.Range(0, 4).ToDictionary(premium => premium, premium => owned(group.Key, premium));
             var missing = new List<LocalDeckCard>();
             foreach (var card in group) {
@@ -345,10 +346,14 @@ public static class LocalCrafting
                 bundled[key] = (bundled.TryGetValue(key, out int before) ? before : 0) + count;
             }
         }
-        return entries.GroupBy(card => card.Id + ":" + card.Premium, StringComparer.Ordinal).Sum(group => {
+        return entries.GroupBy(card => LocalCardCatalog.LedgerPrinting(card.Id) + ":" + card.Premium, StringComparer.Ordinal).Sum(group => {
             var card = group.First();
             if (!normalToo && card.Premium == 0) return 0;
-            return Math.Max(0, group.Count() - owned(card.Id, card.Premium)
+            // Zilliax Deluxe 3000's two Modules and Art Piece are noncollectible sideboard picks that come with the
+            // owned TOY_330 main card (the native client never grants them as collection cards). They never need an
+            // owned slot; PlayableDeck still validates the complete two-Module-plus-Art configuration separately.
+            if (LocalDecks.SideboardCardSupported("TOY_330", card.Id)) return 0;
+            return Math.Max(0, group.Count() - owned(LocalCardCatalog.LedgerPrinting(card.Id), card.Premium)
                 - (bundled.TryGetValue(group.Key, out int count) ? count : 0));
         });
     }
@@ -372,7 +377,7 @@ public static class LocalCrafting
     {
         if (premium == 0) return TryGetPrice(cardId, out craftCost, out disenchantValue);
         craftCost = disenchantValue = 0;
-        if (GetIneligibility(cardId) == CraftIneligibility.GrantOnly) return false;
+        if (GetIneligibility(cardId) == CraftIneligibility.GrantOnly || LocalCardCatalog.InactiveCollectionCard(cardId)) return false;
         // Premium copies are rewards (including Core cards), so the Normal craftable-set filter does not apply. The card types
         // are the Normal ones (PricedType): a playable Hero card upgrades to Golden and its Golden copy disenchants.
         return premium >= 1 && premium <= 3 && !string.IsNullOrEmpty(cardId) && Definitions.TryGetValue(cardId, out var card)

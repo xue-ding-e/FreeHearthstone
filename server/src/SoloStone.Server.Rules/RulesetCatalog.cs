@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Loader;
@@ -11,7 +12,15 @@ using SoloStone.Server.Protocol;
 namespace SoloStone.Server.Rules;
 
 public sealed record FormatConfig(MatchMode Mode, FormatType Format, GenerationFormat Pool, string DataVersion,
-    bool LastingPoison = LeechingPoisonRules.DefaultLasting, int FirstSeat = 0);
+    bool LastingPoison = LeechingPoisonRules.DefaultLasting, int FirstSeat = 0)
+{
+    // Match creation owns this value. An archived Wild v4 game was dealt
+    // using the original definitions, including the older ramp costs.
+    public int ConstructedBuild => Format == FormatType.FT_CLASSIC ? 0 :
+        DataVersion is "black-empire-37.2-wild-v4" or "violet-hold-2026-09-wild-v4" or
+            "black-empire-37.2-constructed-v2" or "violet-hold-2026-09" ?
+            ConstructedPrintings.FrozenFactsBuild : ConstructedPrintings.Build;
+}
 
 public sealed class RulesetCatalog : IRuleFactory
 {
@@ -34,13 +43,13 @@ public sealed class RulesetCatalog : IRuleFactory
     }
 
     private static string ConstructedVersion => OfflinePoolPolicy.Load().ActiveMetaId == "black-empire"
-        ? "black-empire-37.2-constructed-v2" : "violet-hold-2026-09";
+        ? "black-empire-37.2-constructed-v3" : "violet-hold-2026-09-constructed-v3";
     public static FormatConfig Format(MatchMode mode) => mode switch
     {
         MatchMode.StandardCasual or MatchMode.StandardRanked =>
             new(mode, FormatType.FT_STANDARD, GenerationFormat.Standard, ConstructedVersion),
         MatchMode.WildRanked => new(mode, FormatType.FT_WILD, GenerationFormat.Wild,
-            OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v4" : ConstructedVersion + "-wild-v4"),
+            OfflinePoolPolicy.Load().ActiveMetaId=="black-empire" ? "black-empire-37.2-wild-v5" : "violet-hold-2026-09-wild-v5"),
         MatchMode.ClassicCasual when ClassicAvailable.Value =>
             new(mode, FormatType.FT_CLASSIC, GenerationFormat.Classic, "classic-2014"),
         _ => throw new MatchException("ruleset_unavailable")
@@ -85,6 +94,9 @@ public sealed class RulesetCatalog : IRuleFactory
 
     internal static bool Admitted(MatchMode mode, Card card)
     {
+        // Zilliax Deluxe 3000 Module and Art Piece tokens are noncollectible sideboard picks: admitted only when
+        // validating the Wild sideboard of a TOY_330 deck, never as main-deck cards or generation-pool entries.
+        if (ZilliaxRules.IsComponent(card)) return mode == MatchMode.WildRanked && card.Implemented;
         if (!card.Implemented || !card.Collectible && !FabledRules.IsCompanion(card.Id)) return false;
         if (card.Id.StartsWith("HERO_",StringComparison.Ordinal) || card.Set==CardSet.HERO_SKINS) return false;
         if (card[(GameTag)2931] > 0 && !DeckbuildingRules.HasSideboard(card.Id)) return false;
@@ -94,22 +106,32 @@ public sealed class RulesetCatalog : IRuleFactory
             ? WildCatalog.IsConstructed(card.Id) : OfflinePoolPolicy.Load().IsStandard(card));
     }
 
-    public static IEnumerable<Card> CardPool(MatchMode mode, string heroId, RoomRulesDto policy, string? sideboard = null)
+    // mainDeck lets the deck editor offer the Perils in Paradise cards a Tourist in the current draft opens.
+    // Callers without a deck (ban policy, preset pools, diagnostics) keep the base class/Neutral pool.
+    public static IEnumerable<Card> CardPool(MatchMode mode, string heroId, RoomRulesDto policy, string? sideboard = null,
+        IReadOnlyCollection<Card> mainDeck = null)
     {
         var hero = Hero(mode, heroId);
         var format = Format(mode);
         if (policy.BannedHeroes?.Contains(hero.Id) == true) yield break;
         var banned = (policy.BannedCards ?? []).Select(IdentityOf).ToHashSet();
-        foreach (var card in Cards.All)
+        foreach (var definition in Cards.All)
         {
+            var card = mode == MatchMode.ClassicCasual ? definition : ConstructedPrintings.Current(definition);
+            if (sideboard != null && sideboard == DeckbuildingRules.Zilliax && ZilliaxRules.IsComponent(card))
+            {
+                if (card.Implemented && !banned.Contains(card.Identity) && DeckbuildingRules.Eligible(sideboard, card, format.Format, hero.Class))
+                    yield return card;
+                continue;
+            }
             if (!card.Collectible || FabledRules.IsCompanion(card.Id) || !Admitted(mode, card)
                 || banned.Contains(card.Identity)) continue;
             if (sideboard == null)
             {
-                if (!CardClassRules.IsAllowedInDeck(card, hero.Class)
+                if (!(mainDeck == null ? CardClassRules.IsAllowedInDeck(card, hero.Class) : TouristRules.IsAllowedInDeck(card, hero.Class, mainDeck))
                     || FabledRules.Bundle(card.Id).Any(id => banned.Contains(IdentityOf(id)))) continue;
             }
-            else if (!DeckbuildingRules.Eligible(sideboard, card, format.Format)) continue;
+            else if (!DeckbuildingRules.Eligible(sideboard, card, format.Format, hero.Class)) continue;
             yield return card;
         }
     }
@@ -126,16 +148,24 @@ public sealed class RulesetCatalog : IRuleFactory
         {
             if (string.IsNullOrWhiteSpace(id) || !Cards.TryFromId(id, out var card) || !card.Implemented
                 || !card.Collectible && !FabledRules.IsCompanion(id)) throw new MatchException("unsupported_card");
+            if (mode != MatchMode.ClassicCasual) card = ConstructedPrintings.Current(card);
             if (!Admitted(mode, card)) throw new MatchException("card_not_in_format");
-            if (!CardClassRules.IsAllowedInDeck(card, hero.Class)) throw new MatchException("wrong_class");
             cards.Add(card);
+        }
+        // Tourist is a main-deck deckbuilding rule: one Tourist of the hero's own class opens its named class's
+        // Perils in Paradise (set 1905) cards. A second Tourist, or a cross-class card outside that window, fails.
+        // A tourist-limit failure is "invalid_deck"; an unanchored other-class list stays "wrong_class".
+        switch (TouristRules.ValidateMainDeck(cards, hero.Class))
+        {
+            case MainDeckViolation.WrongClass: throw new MatchException("wrong_class");
+            case MainDeckViolation.TooManyTourists: throw new MatchException("invalid_deck");
         }
         int required = FabledRules.DeckSize(player.DeckCardIds);
         if (complete && player.DeckCardIds.Count != required)
             throw new MatchException("deck_must_have_" + required + "_cards");
         if (cards.GroupBy(c => c.Identity).Any(g => g.Count() > g.Min(c => c.MaxAllowedInDeck)))
             throw new MatchException("copy_limit");
-        if (!RuneRules.IsLegalForClass(RuneRules.FromCards(cards), hero.Class)) throw new MatchException("rune_limit");
+        if (!RuneRules.IsLegalForDeck(RuneRules.FromCards(cards), hero.Class, cards)) throw new MatchException("rune_limit");
         if (FabledRules.DeckErrors(player.DeckCardIds).Any()) throw new MatchException("invalid_bundle");
         if (player.Sideboards != null)
         {
@@ -145,15 +175,19 @@ public sealed class RulesetCatalog : IRuleFactory
                     || row.Value.Length > DeckbuildingRules.SlotCount(row.Key)) throw new MatchException("invalid_sideboard");
                 foreach (var id in row.Value)
                     if (string.IsNullOrWhiteSpace(id) || !Cards.TryFromId(id, out var card) || !Admitted(mode, card)
-                        || !DeckbuildingRules.Eligible(row.Key, card, format.Format))
+                        || !DeckbuildingRules.Eligible(row.Key, card, format.Format, hero.Class))
                         throw new MatchException("invalid_sideboard");
                 if (row.Value.GroupBy(IdentityOf).Any(g => g.Count() > g.Min(id => Cards.FromId(id).MaxAllowedInDeck)))
+                    throw new MatchException("copy_limit");
+                // E.T.C.'s band copies count together with the main deck's copies of the same card (reprints included).
+                if (row.Key == DeckbuildingRules.Etc && row.Value.GroupBy(IdentityOf).Any(g =>
+                    cards.Count(c => c.Identity == g.Key) + g.Count() > g.Min(id => Cards.FromId(id).MaxAllowedInDeck)))
                     throw new MatchException("copy_limit");
                 if (row.Key == DeckbuildingRules.Beatrix && row.Value.Select(IdentityOf).Intersect(cards.Select(c => c.Identity)).Any())
                     throw new MatchException("invalid_sideboard");
             }
         }
-        try { DeckbuildingRules.Validate(player.DeckCardIds, player.Sideboards, format.Format, complete); }
+        try { DeckbuildingRules.Validate(player.DeckCardIds, player.Sideboards, format.Format, complete, deckClass: hero.Class); }
         catch (InvalidOperationException) { throw new MatchException("invalid_sideboard"); }
     }
 
@@ -198,6 +232,12 @@ public sealed class RulesetCatalog : IRuleFactory
     {
         ValidateDeck(mode, first);
         ValidateDeck(mode, second);
+        if (policy.BannedHeroes?.Count > 0 || policy.BannedCards?.Count > 0 || policy.BannedDecks?.Count > 0)
+        {
+            var bans = RoomPolicy.Normalize(policy);
+            CheckBans(mode, bans, first);
+            CheckBans(mode, bans, second);
+        }
         return new SabberStoneRuleEngine(Configured(mode,policy), seed, NormalizeSeat(first), NormalizeSeat(second));
     }
 
@@ -228,7 +268,10 @@ public sealed class RulesetCatalog : IRuleFactory
 
     public void CheckBans(MatchMode mode, RoomRulesDto rules, PlayerSeatSetup player)
     {
-        string? error = Restriction(mode, rules)(BaseHeroId(player.HeroId), player.DeckCardIds);
+        var check = Restriction(mode, rules);
+        string? error = check(BaseHeroId(player.HeroId), player.DeckCardIds);
+        if (error == null && mode == MatchMode.WildRanked && player.DeckCardIds.Count == 1)
+            error = SingleCardDecks.Restriction(player.DeckCardIds[0], check);
         if (error != null) throw new MatchException(error);
         if (player.Sideboards?.Count > 0 && rules.BannedCards!.Count > 0)
         {

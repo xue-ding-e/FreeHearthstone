@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.Serialization;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -55,8 +56,14 @@ namespace SabberStoneCore.Actions
             // Do not change archived replay state for matches that cannot produce Malacrass.
             var malacrassCard = Cards.FromId(malacrass);
             bool hasDirect = malacrassCard != null && players.Any(p => p.DeckCards.Any(card => card.IsSameCardAs(malacrassCard)) || p.HandZone.Any(card => card.Card.IsSameCardAs(malacrassCard)));
+            // TTN_718 Starlight Whelp: "Get a random card from your starting hand." Record the post-mulligan
+            // starting hand for games that can contain it, mirroring the Malacrass capture above.
+            var starlightCard = Cards.FromId(WildCardIds.StarlightWhelp);
+            bool hasStarlight = starlightCard != null && players.Any(p => p.DeckCards.Any(card => card.IsSameCardAs(starlightCard))
+                || p.HandZone.Any(card => card.Card.IsSameCardAs(starlightCard)));
             bool hasGenerator = players.Any(p => p.DeckCards.Any(card => card.Power != null));
-            if (!hasDirect
+            bool clues = CardSets.Client.CompleteRevendreth.NeedsClues(game);
+            if (!hasDirect && !hasStarlight && !clues
                 && (game.LegacyPoolReplay
                     || game.UnversionedRandomPoolReplay
                     || !hasGenerator
@@ -69,6 +76,7 @@ namespace SabberStoneCore.Actions
                 // The engine adds a generated Coin before the mulligan. Even a short deck must exclude it.
                 var coin = PayloadRules.CoinDefinition(owner, Cards.FromId("GAME_005"));
                 var hand = owner.HandZone.Where(card => card.Card != coin || card[GameTag.CREATOR] != owner.PlayerId).ToArray();
+                if (clues) CardSets.Client.CompleteRevendreth.CaptureClues(owner, hand);
                 owner.NativeTags[MulliganHandCount] = hand.Length;
                 for (int i = 0; i < hand.Length; i++)
                     owner.NativeTags[(GameTag)(MulliganHandStart + i)] = hand[i].Card.AssetId;
@@ -104,6 +112,7 @@ namespace SabberStoneCore.Actions
             owner.NativeTags.Remove(OpeningCount);
             for (int i = 0; i < owner[MulliganHandCount]; i++)
                 owner.NativeTags.Remove((GameTag)(MulliganHandStart + i));
+            CardSets.Client.CompleteRevendreth.RedactClues(owner, owner[MulliganHandCount]);
             owner.NativeTags.Remove(MulliganHandCount);
         }
 

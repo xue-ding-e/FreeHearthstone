@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -95,6 +95,8 @@ namespace SabberStoneCore.Actions
 						c.UsedMana += amount;
 				}
 				c.Game.Facts.BaseManaChanged(c,baseMana);
+                // Wild Rank: Mana Crystals reaching 5/10 upgrade Rank 1/2 cards held in hand.
+                CardSets.Client.WildEffectHooks.ManaCrystalsChanged?.Invoke(c);
 
 				return true;
 			};
@@ -176,6 +178,8 @@ namespace SabberStoneCore.Actions
 
 			c.Game.Log(LogLevel.INFO, BlockType.PLAY, "AddHandPhase", !c.Game.Logging ? "" : $"adding to hand {playable}.");
 			c.HandZone.Add(playable, position);
+            // Wild Rank: a Rank 1/2 card entering hand with 5/10 Mana Crystals arrives already upgraded.
+            CardSets.Client.WildEffectHooks.HandEntered?.Invoke(playable);
 
 			return true;
 		}
@@ -518,6 +522,7 @@ namespace SabberStoneCore.Actions
 				//	throw new InvalidOperationException($"{p} is not in Hand. ({p.Zone})");
 
                 OldGodRules.Reset(p);
+                TitanRules.Reset(p);
                 PayloadRules.Clear(p);
                 SwapRules.ChangingDefinition(p);
                 if (p.Card.Shatter != null || newCard.Shatter != null) ShatterRules.ChangingDefinition(p, newCard);
@@ -845,6 +850,9 @@ namespace SabberStoneCore.Actions
 				return;
 
 			if (source is Spell s && s.IsCountered)
+				return;
+
+			if (CardSets.Client.WildEffectHooks.OverloadBlocked?.Invoke(controller, source) == true)
 				return;
 
 			if (history)

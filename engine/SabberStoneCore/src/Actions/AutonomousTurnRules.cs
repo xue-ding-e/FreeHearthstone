@@ -102,6 +102,8 @@ namespace SabberStoneCore.Actions
         {
             // shortcut: deterministic visible-information policy; replace only when retail AI evidence pins preferences.
             return (PlayerTask)tasks.OfType<ActivateOldGodTask>().FirstOrDefault()
+                ?? tasks.OfType<ActivateTitanAbilityTask>().FirstOrDefault()
+                ?? tasks.OfType<LaunchStarshipTask>().FirstOrDefault()
                 ?? tasks.Where(t => t is PlayCardTask).OrderByDescending(t => t.Source.Cost).FirstOrDefault()
                 ?? tasks.FirstOrDefault(t => (t is MinionAttackTask || t is HeroAttackTask) && t.ActionTarget is Hero)
                 ?? tasks.FirstOrDefault(t => t is MinionAttackTask || t is HeroAttackTask)

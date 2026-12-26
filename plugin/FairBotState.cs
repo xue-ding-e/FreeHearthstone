@@ -1396,12 +1396,20 @@ public sealed class FairBotState
         nameof(TriggerManager.EndTurnTrigger), nameof(TriggerManager.TurnStartTrigger),
         nameof(TriggerManager.DrawTrigger), nameof(TriggerManager.ZoneTrigger), nameof(TriggerManager.DiscardTrigger)
     };
-    private static bool HasBoundaryState(IEntity entity) =>
-        (entity.AppliedEnchantments?.Count ?? 0) != 0
-        // Custom rule state lives in tags; unfamiliar state is never certified quiet.
-        // Starting deck eligibility is immutable across turn boundaries.
-        || entity.NativeTags.Any(t => t.Value != 0 && (int)t.Key >= 30000 && t.Key != EngineController.SingletonOverride)
-        || entity[SabberStoneCore.Actions.TemporaryRules.Temporary] != 0;
+    private static bool HasBoundaryState(IEntity entity)
+    {
+        if ((entity.AppliedEnchantments?.Count ?? 0) != 0
+            || entity[SabberStoneCore.Actions.TemporaryRules.Temporary] != 0) return true;
+        foreach (var tag in entity.NativeTags) {
+            if ((int)tag.Key < 30000 || tag.Value == 0) continue;
+            // Starting deck eligibility is immutable. WildWarriorSupport's drawn/played/destroyed
+            // counters only affect GDB_142's adaptive hand cost, covered by the hand aura check.
+            if (entity is EngineController && (tag.Key == EngineController.SingletonOverride
+                || tag.Key == (GameTag)34810 || tag.Key == (GameTag)34811 || tag.Key == (GameTag)34812)) continue;
+            return true;
+        }
+        return false;
+    }
 #endif
     internal double EndpointFailureValue(double value, DeckPlanEvaluator evaluator)
     {

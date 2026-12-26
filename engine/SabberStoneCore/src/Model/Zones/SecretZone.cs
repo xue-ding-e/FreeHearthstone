@@ -137,7 +137,7 @@ namespace SabberStoneCore.Model.Zones
             if (entity.IsAuraSigilOrObjective) { MoveTo(entity, zonePosition); return; }
 			if (entity.Card.IsQuest && QuestDefinition.TryGet(entity.Card.AssetId, out _))
             {
-                if (!Actions.QuestRules.CanInstall(Controller, entity.Card))
+                if (!Actions.QuestRules.CanPlace(Controller, entity))
                     throw new ZoneException("Another quest is active or the secret area is full.");
                 (_modernQuests ??= new List<Spell>()).Add(entity);
                 RevealQuest(entity);
@@ -149,7 +149,7 @@ namespace SabberStoneCore.Model.Zones
             }
             if (entity.Card.IsQuest)
             {
-				if (!Actions.QuestRules.CanInstall(Controller, entity.Card))
+				if (!Actions.QuestRules.CanPlace(Controller, entity))
 					throw new ZoneException("Another quest is active or the secret area is full.");
 
 				Quest = entity;

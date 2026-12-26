@@ -102,6 +102,8 @@ namespace SabberStoneCore.Actions
                         hand.Add(first, 0);
                         c.Game.Facts.CardBurned(second);
                         c.GraveyardZone.Add(second);
+                        // GDB_142 无界空宇: the right half burned as an overdraw, so it is destroyed.
+                        CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(second);
                         if (c.Game.History) c.Game.PowerHistory.BurnedCard(second.Id);
                     }
                     else

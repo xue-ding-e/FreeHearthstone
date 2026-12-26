@@ -167,11 +167,19 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild.Dragons
                     using (DragonsModules.SubSpell(game, primary.Id, handCopies.Select(e => e.Id).ToList(), FlikSecondaryPrefab))
                         foreach (var card in handCopies)
                             if (card.Zone == owner.HandZone)
+                            {
                                 owner.GraveyardZone.Add(owner.HandZone.Remove(card));
+                                // GDB_142 无界空宇: Flik Skyshiv destroys the hand copies too.
+                                CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(card);
+                            }
                 }
 
                 foreach (var card in owner.DeckZone.Where(e => e.Card.IsSameCardAs(definition)).ToArray())
+                {
                     owner.GraveyardZone.Add(owner.DeckZone.Remove(card));
+                    // GDB_142 无界空宇: Flik Skyshiv destroys the deck copies too.
+                    CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(card);
+                }
             }
         }
     }

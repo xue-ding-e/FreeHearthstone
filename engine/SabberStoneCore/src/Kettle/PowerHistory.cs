@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -32,7 +32,8 @@ namespace SabberStoneCore.Kettle
         // Older decision tags belong to frozen engine histories; native transport filters their full range.
         internal static Dictionary<GameTag, int> SnapshotTags(IDictionary<GameTag, int> tags) =>
             tags.Where(pair => !Actions.TurnQueueRules.IsInternalTag(pair.Key) && !Actions.RepeatRules.IsInternalTag(pair.Key) && pair.Key != Actions.OutcastRules.PlayedFromEdgeTag && !Actions.LeylineRules.IsInternalTag(pair.Key) && !Actions.ShatterRules.IsInternalTag(pair.Key) && !Actions.HandProgressRules.IsInternalTag(pair.Key)
-                && !Actions.CardClassRules.IsInternalTag(pair.Key) && !IsPrivateAdventureTag(pair.Key))
+                && !Actions.CardClassRules.IsInternalTag(pair.Key) && !IsPrivateAdventureTag(pair.Key)
+                && !Actions.StarshipRules.IsInternalTag(pair.Key) && !Actions.WildRuleState.IsInternalTag(pair.Key))
                 .ToDictionary(pair => pair.Key, pair => pair.Value);
 
         private static bool IsPrivateAdventureTag(GameTag tag) =>
@@ -188,7 +189,7 @@ namespace SabberStoneCore.Kettle
                 }
             }
 
-            foreach (var tag in tags.Keys.Where(IsPrivateAdventureTag).ToArray())
+            foreach (var tag in tags.Keys.Where(tag => IsPrivateAdventureTag(tag) || Actions.WildRuleState.IsInternalTag(tag)).ToArray())
                 tags.Remove(tag);
 
 			return new PowerHistoryFullEntity

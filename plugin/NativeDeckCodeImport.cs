@@ -23,7 +23,8 @@ internal sealed class DeckCodePlan
     internal List<LocalSideboard> Sideboards = new List<LocalSideboard>();
     // Copies the code held (main deck plus sideboards) and what became of the ones that were not kept.
     internal int CodeCards, Unusable, WrongClass, OverLimit, SideboardCardsDropped;
-    // Preserved by a lossless import but not playable in this build yet (unimplemented/unadmitted cards, native E.T.C./Zilliax boards).
+    // Preserved by a lossless import but not playable in this build yet (unimplemented/unadmitted cards, native Zilliax modules
+    // and E.T.C. band picks the engine cannot play yet).
     internal int AwaitingSupport;
     internal int Dropped => Unusable + WrongClass + OverLimit + SideboardCardsDropped;
 }
@@ -99,15 +100,23 @@ internal static class NativeDeckCodeImport
         var plan = new DeckCodePlan { Hero = hero, IsClassic = classic, IsWild = wild, CodeCards = (int)total, Name = Name(hero, codeName, fallbackName) };
         var heroClass = LocalDecks.HeroClass(hero);
 
-        // 1. Usable, class-legal cards in code order. Fabled companions are never listed: each primary brings its own.
-        var legal = new List<string>();
+        // 1. Companions may be explicit or implicit. Consume each matching
+        // primary slot once, so duplicate companions cannot silently disappear.
+        var bundled = mainRows.Where(row => row.id != null)
+            .SelectMany(row => LocalDecks.FabledBundle(row.id).Select(id => (id, row.qty)))
+            .GroupBy(row => row.id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Sum(row => row.qty), StringComparer.Ordinal);
+        // The class pass is deck-aware: a main deck's single base-legal Tourist opens its named class's Perils in
+        // Paradise cards, so it runs over the whole candidate list rather than one row at a time.
+        var candidates = new List<string>();
         foreach (var row in mainRows)
             for (int copy = 0; copy < row.qty; copy++)
             {
                 // A companion rides with its primary; one listed without its primary is dropped and counted.
                 if (row.id != null && LocalDecks.IsFabledCompanion(row.id))
                 {
-                    if (!mainRows.Any(other => other.id != null && other.qty > 0 && LocalDecks.FabledBundle(other.id).Contains(row.id))) plan.Unusable++;
+                    if (!bundled.TryGetValue(row.id, out int slots) || slots == 0) plan.Unusable++;
+                    else bundled[row.id] = slots - 1;
                     continue;
                 }
                 if (preserveUnsupported)
@@ -119,26 +128,51 @@ internal static class NativeDeckCodeImport
                     if (row.id != null) { try { card = Cards.FromId(row.id); } catch (KeyNotFoundException) { } }
                     if (card == null || !card.Collectible || card.Id.StartsWith("HERO_", StringComparison.Ordinal)
                         || card.Set == SabberStoneCore.Enums.CardSet.HERO_SKINS) { plan.Unusable++; continue; }
-                    legal.Add(row.id);
+                    candidates.Add(row.id);
                     continue;
                 }
                 bool usable = classic ? LocalDecks.IsLegalClassicCard(row.id)
                     : wild ? WildUsable(row.id) && !LocalDecks.IsUnsupportedSideboardOwner(row.id)
                     : Usable(row.id) && !LocalDecks.IsUnsupportedSideboardOwner(row.id);
                 if (!usable) { plan.Unusable++; continue; }
-                if (!LocalDecks.IsAllowedInDeck(Cards.FromId(row.id), heroClass)) { plan.WrongClass++; continue; }
-                legal.Add(row.id);
+                candidates.Add(row.id);
+            }
+        var legal = new List<string>();
+        EngineCard chosenTourist = null;
+        foreach (string id in candidates)
+        {
+            EngineCard card = Cards.FromId(id);
+            if (LocalDecks.IsTouristCard(card) && LocalDecks.IsAllowedInDeck(card, heroClass)) { chosenTourist = card; break; }
+        }
+        if (preserveUnsupported)
+            // Lossless Wild import keeps cross-class picks (including a Tourist the hero cannot anchor) as a saved draft;
+            // the class rule is enforced when the deck becomes complete/playable. The anchor Tourist is still used below
+            // for the three-rune budget a Death Knight-granting Tourist imposes.
+            legal = candidates;
+        else
+            foreach (string id in candidates)
+            {
+                EngineCard card = Cards.FromId(id);
+                // Base class/Neutral, or the named class's Perils in Paradise (set 1905) card through the anchor Tourist.
+                if (LocalDecks.IsAllowedInDeck(card, heroClass) || LocalDecks.IsAllowedByTourist(card, chosenTourist)) legal.Add(id);
+                else plan.WrongClass++;
             }
 
-        // 2. Trim to the playable copy limits (two, one for a Legendary, across printings of one card) and the rune limit.
+        // 2. Trim to the playable copy limits (two, one for a Legendary, across printings of one card), the rune limit,
+        // and the one-Tourist rule. Only the anchor Tourist may stay in an ordinary import; later Tourist copies are
+        // over the deckbuilding limit. Lossless Wild import keeps every Tourist and lets playability reject the deck.
         var kept = new List<string>();
         var perGroup = new Dictionary<string, int>(StringComparer.Ordinal);
+        bool touristKept = false;
         foreach (string id in legal)
         {
             string group = LocalCardCatalog.DeckCopyGroup(id);
             perGroup.TryGetValue(group, out int copies);
-            if (copies + 1 > CopyLimit(id) || !RunesFit(kept, id, heroClass)) { plan.OverLimit++; continue; }
+            bool tourist = LocalDecks.IsTouristCard(Cards.FromId(id));
+            bool excessTourist = !preserveUnsupported && tourist && (chosenTourist == null || id != chosenTourist.Id || touristKept);
+            if (copies + 1 > CopyLimit(id) || excessTourist || !RunesFit(kept, id, heroClass, chosenTourist)) { plan.OverLimit++; continue; }
             perGroup[group] = copies + 1;
+            if (tourist && chosenTourist != null && id == chosenTourist.Id) touristKept = true;
             kept.Add(id);
         }
 
@@ -167,11 +201,12 @@ internal static class NativeDeckCodeImport
         {
             var wanted = owner.SelectMany(row => Enumerable.Repeat(row.id, row.qty)).ToList();
             var board = new List<string>();
-            if (preserveUnsupported && !classic && owner.Key.Length > 0 && ids.Contains(owner.Key) && LocalDecks.IsUnsupportedSideboardOwner(owner.Key))
+            if (preserveUnsupported && !classic && owner.Key.Length > 0 && ids.Contains(owner.Key)
+                && (LocalDecks.IsUnsupportedSideboardOwner(owner.Key) || LocalDecks.PreservesPendingSideboard(owner.Key)))
             {
-                // E.T.C. Band Manager / Zilliax Deluxe 3000: the native client owns these picks (including module tokens). Keep
-                // every known row in order; an unknown id is still counted as dropped. There is no engine eligibility check:
-                // the deck is saved unplayable until the owner is modelled.
+                // Zilliax Deluxe 3000 / E.T.C. Band Manager: the native client owns these picks (including module tokens and
+                // band cards the engine has not implemented or admitted yet). Keep every known row in order; an unknown id is
+                // still counted as dropped. Playability is counted below, so the deck stays saved until every pick is playable.
                 foreach (string id in wanted) { if (id != null && Known(id)) board.Add(id); }
                 if (board.Count > 0) plan.Sideboards.Add(new LocalSideboard { Source = owner.Key, Cards = board });
                 plan.SideboardCardsDropped += wanted.Count - board.Count;
@@ -180,9 +215,10 @@ internal static class NativeDeckCodeImport
             if (!classic && owner.Key.Length > 0 && ids.Contains(owner.Key) && LocalDecks.HasModelledSideboard(owner.Key))
                 foreach (string id in wanted)
                     // Drop unsupported picks here so one invalid sideboard cannot prevent saving the main deck.
-                    if (id != null && LocalDecks.SideboardEligible(owner.Key, id) && (!wild || WildUsable(id))
+                    if (id != null && LocalDecks.SideboardEligible(owner.Key, id, heroClass)
+                        && (!wild || WildUsable(id) || LocalDecks.SideboardCardSupported(owner.Key, id))
                         && board.Count < LocalDecks.SideboardSlotCount(owner.Key)) board.Add(id);
-            bool accepted = board.Count > 0 && (preserveUnsupported || FitsSideboard(ids, owner.Key, board));
+            bool accepted = board.Count > 0 && (preserveUnsupported || FitsSideboard(ids, owner.Key, board, heroClass));
             if (accepted) plan.Sideboards.Add(new LocalSideboard { Source = owner.Key, Cards = board });
             plan.SideboardCardsDropped += wanted.Count - (accepted ? board.Count : 0);
         }
@@ -197,7 +233,11 @@ internal static class NativeDeckCodeImport
             foreach (var board in plan.Sideboards)
             {
                 if (!LocalDecks.HasModelledSideboard(board.Source)) { awaiting += board.Cards.Count; continue; }
-                awaiting += board.Cards.Count(id => !(wild ? LocalDecks.IsPlayableWildCard(id) : Usable(id)) && !LocalDecks.IsFabledCompanion(id));
+                // A Zilliax Deluxe 3000 sideboard is supported only as a complete two-Module-plus-Art configuration;
+                // its noncollectible Module/Art tokens count as supported picks, an invalid/partial row still awaits support.
+                if (!LocalDecks.SideboardSelectionComplete(board.Source, board.Cards)) { awaiting += board.Cards.Count; continue; }
+                awaiting += board.Cards.Count(id => !(wild ? LocalDecks.IsPlayableWildCard(id) : Usable(id)) && !LocalDecks.IsFabledCompanion(id)
+                    && !LocalDecks.SideboardCardSupported(board.Source, id));
             }
             plan.AwaitingSupport = awaiting;
         }
@@ -207,15 +247,27 @@ internal static class NativeDeckCodeImport
     private static int CopyLimit(string id) => LocalCoreProgression.ById.TryGetValue(id, out var core) ? core.Copies
         : Cards.FromId(id).Rarity == SabberStoneCore.Enums.Rarity.LEGENDARY ? 1 : 2;
 
-    private static bool RunesFit(List<string> kept, string id, SabberStoneCore.Enums.CardClass heroClass)
+    private static bool RunesFit(List<string> kept, string id, SabberStoneCore.Enums.CardClass heroClass, EngineCard chosenTourist)
     {
-        try { LocalDecks.ValidateRunes(kept.Concat(new[] { id }).Select(Cards.FromId), heroClass); return true; }
+        try
+        {
+            var ids = kept.Concat(new[] { id });
+            // The anchor Tourist may appear later in the code; include it so a Death Knight-granting Tourist's
+            // three-rune budget applies from the first rune card trimmed, not only once the Tourist itself is reached.
+            if (chosenTourist != null && chosenTourist.Id != id && !kept.Contains(chosenTourist.Id)) ids = ids.Concat(new[] { chosenTourist.Id });
+            LocalDecks.ValidateRunes(ids.Select(Cards.FromId), heroClass);
+            return true;
+        }
         catch (InvalidOperationException) { return false; }
     }
 
-    private static bool FitsSideboard(IEnumerable<string> main, string owner, List<string> board)
+    private static bool FitsSideboard(IEnumerable<string> main, string owner, List<string> board, SabberStoneCore.Enums.CardClass heroClass)
     {
-        try { LocalDecks.ValidateNativeSave(main, new[] { new LocalSideboard { Source = owner, Cards = board } }); return true; }
+        // E.T.C.'s band has no meaning with fewer than its three slots; Beatrix/Underbelly keep their existing import rule.
+        if (owner == "ETC_080" && board.Count != LocalDecks.SideboardSlotCount(owner)) return false;
+        // Zilliax Deluxe 3000 needs exactly two distinct Modules and one Art Piece; a partial or invalid row drops whole.
+        if (!LocalDecks.SideboardSelectionComplete(owner, board)) return false;
+        try { LocalDecks.ValidateNativeSave(main, new[] { new LocalSideboard { Source = owner, Cards = board } }, deckClass: heroClass); return true; }
         catch (InvalidOperationException) { return false; }
     }
 

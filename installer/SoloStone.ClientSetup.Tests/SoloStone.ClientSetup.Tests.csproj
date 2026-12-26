@@ -12,6 +12,8 @@
     <Compile Include="../SoloStone.ClientSetup/BoardPrep.cs" Link="BoardPrep.cs" />
     <Compile Include="../SoloStone.ClientSetup/PersonalDecks.cs" Link="PersonalDecks.cs" />
     <Compile Include="../../plugin/DeckCodeText.cs" Link="DeckCodeText.cs" />
+    <Compile Include="../../shared/DeckIndex/CardLookup.cs" Link="CardLookup.cs" />
+    <Compile Include="../../tests/shared/KingsbaneFixture.cs" Link="KingsbaneFixture.cs" />
     <Compile Include="../SoloStone.ClientSetup/BoardCopyWorker.cs" Link="BoardCopyWorker.cs" />
     <Compile Include="../../shared/Diagnostics/BoardLog.cs" Link="BoardLog.cs" />
     <Compile Include="../../shared/Diagnostics/LinkedGame.cs" Link="LinkedGame.cs" />

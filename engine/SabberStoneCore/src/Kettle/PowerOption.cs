@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -134,6 +134,11 @@ namespace SabberStoneCore.Kettle
                 result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
                     MainOption = new PowerSubOption { EntityId = prepare.Source.Id, PowerKeyword = (int)GameTag.PREPARE } });
 
+            // Forge is dragged to the deck like Trade/Prepare; the client selects its option by keyword FORGE.
+            foreach (PlayerTask forge in list.Where(p => p.PlayerTaskType == PlayerTaskType.FORGE_CARD))
+                result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
+                    MainOption = new PowerSubOption { EntityId = forge.Source.Id, PowerKeyword = (int)GameTag.FORGE } });
+
 			var minionAttacks = list.Where(p => p.PlayerTaskType == PlayerTaskType.MINION_ATTACK).ToList();
 			foreach (int sourceId in minionAttacks.Select(p => p.Source.Id).Distinct())
 			{
@@ -192,6 +197,12 @@ namespace SabberStoneCore.Kettle
                         Targets = group.Where(task => task.ActionTarget != null).Select(task => task.ActionTarget.Id).Distinct().ToList() } });
 
             foreach (var activation in list.OfType<ActivateOldGodTask>())
+                result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
+                    MainOption = new PowerSubOption { EntityId = activation.Source.Id } });
+            foreach (var activation in list.OfType<ActivateTitanAbilityTask>())
+                result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
+                    MainOption = new PowerSubOption { EntityId = activation.Source.Id } });
+            foreach (var activation in list.OfType<LaunchStarshipTask>())
                 result.PowerOptionList.Add(new PowerOption { OptionType = OptionType.POWER,
                     MainOption = new PowerSubOption { EntityId = activation.Source.Id } });
 			return result;

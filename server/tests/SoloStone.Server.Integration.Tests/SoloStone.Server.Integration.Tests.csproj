@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../samples/SoloStone.Player/ExternalSeat.cs" Link="ExternalSeat.cs" />
+    <Compile Include="../../../tests/shared/KingsbaneFixture.cs" Link="KingsbaneFixture.cs" />
+    <Compile Include="../../../plugin/DeckCodeText.cs" Link="DeckCodeText.cs" />
     <ProjectReference Include="..\..\src\SoloStone.Server.Host\SoloStone.Server.Host.csproj" />
     <ProjectReference Include="..\..\src\SoloStone.Server.Protocol\SoloStone.Server.Protocol.csproj" />
   </ItemGroup>

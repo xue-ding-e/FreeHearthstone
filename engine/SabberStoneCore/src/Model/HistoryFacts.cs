@@ -25,8 +25,13 @@ namespace SabberStoneCore.Model
 		internal HistoryDefinition(Card card)
 		{
 			_source = card;
-			_card = ReferenceEquals(card, Cards.FromId(card.Id)) ? card : Freeze(card);
+			_card = Installed(card) ? card : Freeze(card);
 		}
+		// SnapshotCodec records installed editions by build and ID. Deep-copying
+		// one here would turn a fixed recipe into a generated definition whose
+		// nested reference identities can change across a game snapshot.
+		private static bool Installed(Card card) => ReferenceEquals(card, Cards.FromId(card.Id)) ||
+			CardSets.Client.ConstructedPrintings.IsCurrentDefinition(card);
 		// Match the snapshot graph, retaining only immutable catalogue/callback recipe identities.
 		private static Card Freeze(Card card)
 		{
@@ -37,7 +42,7 @@ namespace SabberStoneCore.Model
 				var type = value.GetType();
 				if (type.IsPrimitive || type.IsEnum || value is string || value is Delegate || value is System.Type || value is MemberInfo)
 					return value;
-				if (!ReferenceEquals(value, card) && value is Card nested && ReferenceEquals(nested, Cards.FromId(nested.Id)))
+				if (!ReferenceEquals(value, card) && value is Card nested && Installed(nested))
 					return value;
 				if (seen.TryGetValue(value, out var existing)) return existing;
 				var clone = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(value, null);

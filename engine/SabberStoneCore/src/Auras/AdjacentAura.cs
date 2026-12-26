@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -16,6 +16,11 @@ namespace SabberStoneCore.Auras
 		private bool _toBeRemoved;
 
 		private readonly IEffect[] _effects;
+		// Asymmetric positional auras (TTN_862 Argus: the left neighbour gets Rush, the right neighbour Lifesteal):
+		// when present these arrays replace _effects for the corresponding side. Symmetric auras keep both pointing at
+		// _effects, so every existing consumer behaves exactly as before.
+		private readonly IEffect[] _leftEffects;
+		private readonly IEffect[] _rightEffects;
         private readonly GameTag? _attackAmountTag;
 		private readonly Minion _owner; 
 		private readonly BoardZone _board;
@@ -30,6 +35,16 @@ namespace SabberStoneCore.Auras
 		public AdjacentAura(params IEffect[] effects)
 		{
 			_effects = effects;
+			_leftEffects = effects;
+			_rightEffects = effects;
+		}
+
+		/// <summary>A positional aura with different effects for the left and right neighbour.</summary>
+		public AdjacentAura(IEffect[] leftEffects, IEffect[] rightEffects)
+		{
+			_effects = System.Array.Empty<IEffect>();
+			_leftEffects = leftEffects ?? System.Array.Empty<IEffect>();
+			_rightEffects = rightEffects ?? System.Array.Empty<IEffect>();
 		}
 
 		/// <summary>Snapshot a source-owned attack magnitude when the aura activates.</summary>
@@ -45,9 +60,11 @@ namespace SabberStoneCore.Auras
 		{
 			EnchantmentCard = prototype.EnchantmentCard;
 			_attackAmountTag = prototype._attackAmountTag;
-            _effects = _attackAmountTag.HasValue && !cloning
+			_effects = _attackAmountTag.HasValue && !cloning
                 ? new IEffect[] { Effects.Attack_N(owner[_attackAmountTag.Value]) }
                 : prototype._effects ?? EnchantmentCard.Power.Enchant.Effects;
+			_leftEffects = prototype._leftEffects ?? _effects;
+			_rightEffects = prototype._rightEffects ?? _effects;
 			_owner = owner;
 			_history = owner.Game.History;
 			owner.OngoingEffect = this;
@@ -69,9 +86,9 @@ namespace SabberStoneCore.Auras
 			if (_toBeRemoved)
 			{
 				if (_left != null)
-					DeApply(_left);
+					DeApply(_left, toLeft: true);
 				if (_right != null)
-					DeApply(_right);
+					DeApply(_right, toLeft: false);
 				_left = null;
 				_right = null;
 				_board.AdjacentAuras.Remove(this);
@@ -89,7 +106,7 @@ namespace SabberStoneCore.Auras
 			{
 				if (_left.Zone?.Type != Zone.PLAY || _left.ZonePosition != pos - 1)
 				{
-					DeApply(_left);
+					DeApply(_left, toLeft: true);
 					_left = null;
 				}
 			}
@@ -98,7 +115,7 @@ namespace SabberStoneCore.Auras
 				Minion left = (_board.HasLocations ? _board.GetSlot(pos - 1) as Minion : _board[pos - 1]);
 				if (left != null && !left.Untouchable)
 				{
-					Apply(left);
+					Apply(left, toLeft: true);
 					_left = left;
 				}
 			}
@@ -108,7 +125,7 @@ namespace SabberStoneCore.Auras
 			{
 				if (_right.Zone?.Type != Zone.PLAY || _right.ZonePosition != pos + 1)
 				{
-					DeApply(_right);
+					DeApply(_right, toLeft: false);
 					_right = null;
 				}
 			}
@@ -117,7 +134,7 @@ namespace SabberStoneCore.Auras
 				Minion right = (_board.HasLocations ? _board.GetSlot(pos + 1) as Minion : _board[pos + 1]);
 				if (right != null && !right.Untouchable)
 				{
-					Apply(right);
+					Apply(right, toLeft: false);
 					_right = right;
 				}
 			}
@@ -142,29 +159,31 @@ namespace SabberStoneCore.Auras
 
         internal void DeApplyDormant(Minion minion)
         {
-            if (_left == minion) { DeApply(minion); _left = null; }
-            if (_right == minion) { DeApply(minion); _right = null; }
+            if (_left == minion) { DeApply(minion, toLeft: true); _left = null; }
+            if (_right == minion) { DeApply(minion, toLeft: false); _right = null; }
             BoardChanged = true;
         }
 
-		private void Apply(Minion m)
+		private void Apply(Minion m, bool toLeft)
 		{
-			for (int i = 0; i < _effects.Length; i++)
-				_effects[i].ApplyAuraTo(m, _owner.Id);
+			IEffect[] effects = toLeft ? _leftEffects : _rightEffects;
+			for (int i = 0; i < effects.Length; i++)
+				effects[i].ApplyAuraTo(m, _owner.Id);
 
 			if (EnchantmentCard != null && _history)
 			{
 				Enchantment.GetInstance(m.Controller, _owner, m, in EnchantmentCard);
-				for (int i = 0; i < _effects.Length; i++)
+				for (int i = 0; i < effects.Length; i++)
 					_owner.Game.PowerHistory.Add(
-						PowerHistoryBuilder.TagChange(_owner.Id, _effects[i].Tag, _owner[_effects[i].Tag]));
+						PowerHistoryBuilder.TagChange(_owner.Id, effects[i].Tag, _owner[effects[i].Tag]));
 			}
 		}
 
-		private void DeApply(Minion m)
+		private void DeApply(Minion m, bool toLeft)
 		{
-			for (int i = 0; i < _effects.Length; i++)
-				_effects[i].RemoveAuraFrom(m, _owner.Id);
+			IEffect[] effects = toLeft ? _leftEffects : _rightEffects;
+			for (int i = 0; i < effects.Length; i++)
+				effects[i].RemoveAuraFrom(m, _owner.Id);
 
 			if (EnchantmentCard != null && (_history || EnchantmentCard.Power.Trigger != null))
 			{
@@ -178,9 +197,9 @@ namespace SabberStoneCore.Auras
 					}
 
 				if (_history)
-					for (int i = 0; i < _effects.Length; i++)
+					for (int i = 0; i < effects.Length; i++)
 						_owner.Game.PowerHistory.Add(
-							PowerHistoryBuilder.TagChange(_owner.Id, _effects[i].Tag, _owner[_effects[i].Tag]));
+							PowerHistoryBuilder.TagChange(_owner.Id, effects[i].Tag, _owner[effects[i].Tag]));
 			}
 		}
 

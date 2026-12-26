@@ -23,6 +23,10 @@ namespace SabberStoneCore.Enchants
 {
 	public class Power
 	{
+        // A version can replace individual tasks without mutating the shared
+        // historical definition. Child tasks are immutable recipes.
+        internal Power CopyDefinition() => (Power)MemberwiseClone();
+
 		public string InfoCardId { get; set; } = null;
 
 		public IAura Aura { get; set; }

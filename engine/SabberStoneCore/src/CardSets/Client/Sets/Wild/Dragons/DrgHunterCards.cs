@@ -113,7 +113,8 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild.Dragons
             DragonsModules.SummonMinion(quest.Game, quest.Controller, quest, "DRG_251t");
 
         private static void SummonLeperGnomes(Spell quest) =>
-            DragonsModules.SummonMinion(quest.Game, quest.Controller, quest, "DRG_255t2", 3);
+            DragonsModules.SummonMinion(quest.Game, quest.Controller, quest,
+                quest.Game.UsesCurrentPrintings ? "EX1_029" : "DRG_255t2", 3);
 
         private static void CastSecretFromDeck(Game game, Controller c, IEntity source, IPlayable target, TaskStack stack)
         {

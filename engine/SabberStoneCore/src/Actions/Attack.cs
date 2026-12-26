@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -369,7 +369,8 @@ namespace SabberStoneCore.Actions
 				if (hero?.Weapon != null && !hero.Weapon.IsImmune)
 				{
 					//hero.Weapon.Durability -= hero.Weapon.Durability > 0 ? 1 : 0;
-					hero.Weapon.Damage += 1;
+					if (CardSets.Client.WildEffectHooks.PreventWeaponDurabilityLoss?.Invoke(hero.Weapon, hero) != true)
+						hero.Weapon.Damage += 1;
 				}
 
 				//if (game.History)

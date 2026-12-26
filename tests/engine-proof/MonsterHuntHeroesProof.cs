@@ -18,7 +18,7 @@ internal static partial class MonsterHuntHeroesProof
 
     private static Game HeroFight(string heroId, string[] startingBoard = null, string[] p1Hand = null,
         string[] p2Board = null, string[] p1Deck = null, string[] p2Deck = null, bool skipMulligan = true, int seed = 11,
-        string[] loadout = null, bool history = true, int playerHealth = 20, bool wildPool = false)
+        string[] loadout = null, bool history = true, int playerHealth = 20, bool wildPool = false, bool unversioned = false)
     {
         Card heroCard = Cards.FromId(heroId);
         var config = new GameConfig {
@@ -37,6 +37,7 @@ internal static partial class MonsterHuntHeroesProof
             SkipCoin = true,
             Player1StartingHealth = playerHealth,
             Player2StartingHealth = 30,
+            UnversionedRandomPoolReplay = unversioned,
             Player1StartingBoard = startingBoard,
             Player1StartingHand = p1Hand,
             Player2StartingBoard = p2Board,

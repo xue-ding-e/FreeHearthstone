@@ -134,7 +134,8 @@ internal static class Invariants
         || DormantRules.IsPrivateTag(tag) || TemporaryRules.IsPrivateTag(tag) || PlayLockRules.IsPrivateTag(tag) || BossRules.IsInternalTag(tag) || CoopRules.IsInternalTag(tag)
         || PayloadRules.IsInternalTag(tag) || AuraSpellRules.IsInternalTag(tag) || HealingRules.IsInternalTag(tag)
         || ShatterRules.IsInternalTag(tag) || HandProgressRules.IsInternalTag(tag) || CthunRules.IsInternalTag(tag)
-        || OldGodRules.IsInternalTag(tag) || AutonomousTurnRules.IsInternalTag(tag) || DiscoverRealRules.IsInternalTag(tag);
+        || OldGodRules.IsInternalTag(tag) || TitanRules.IsInternalTag(tag) || AutonomousTurnRules.IsInternalTag(tag) || DiscoverRealRules.IsInternalTag(tag)
+        || StarshipRules.IsInternalTag(tag) || ExcavateRules.IsInternalTag(tag) || WildRuleState.IsInternalTag(tag);
 
     // The native actor is chosen when the client processes the zone move; a nameless card moved into a public zone
     // stays a Card_Hidden placeholder (bodyless, untargetable) even after a later SHOW names it. GRAVEYARD renders no
@@ -226,7 +227,8 @@ internal static class Invariants
                 yield return new(entity.Card.Id, entity.Id, "ENTITY", "visible", "missing");
                 continue;
             }
-            string identity = PrintedIdentity(entity.Card);
+            string identity = entity.Card.Id == "EX1_323" && entity.Card.Type == CardType.MINION
+                ? "VAN_EX1_323" : PrintedIdentity(entity.Card);
             if (!secretBack && shown.CardId != NativeMatch.TransportCardId(identity))
                 yield return new(entity.Card.Id, entity.Id, "CARD_ID", NativeMatch.TransportCardId(identity), shown.CardId);
             // The defeated hero stays attached to its engine controller. Native death effects

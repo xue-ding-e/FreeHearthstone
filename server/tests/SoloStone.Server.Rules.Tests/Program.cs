@@ -8,8 +8,28 @@ static void Check(bool condition, string message)
 }
 
 var catalog = new RulesetCatalog();
+if (args is ["--card-support-deck"]) { CardSupportDeckProof.Run(catalog); return; }
+if (args is ["--single-card-decks"]) { SingleCardRulesProof.Run(catalog); return; }
+if (args is ["--card-coverage"]) { CardSupportCoverageProof.Run(catalog); return; }
+if (args is ["--card-coverage-strict"]) { CardSupportCoverageProof.Run(catalog, strict: true); return; }
+if (args is ["--card-coverage-audit"]) { CardSupportCoverageProof.Run(catalog, audit: true); return; }
+if (args is ["--card-coverage-report", var coverageReport]) { CardSupportCoverageProof.WriteReport(catalog, coverageReport); return; }
+if (args is ["--card-coverage-index", var coverageIndex]) { CardSupportCoverageProof.VerifyIndex(catalog, coverageIndex); return; }
+if (args is ["--write-card-coverage-baseline", var coverageBaseline]) { CardSupportCoverageProof.WriteBaseline(catalog, coverageBaseline); return; }
 if (args is ["--constructed-identities"]) { ConstructedIdentityProof.Run(catalog); return; }
+if (args is ["--etc-band"]) { EtcBandRulesProof.Run(catalog); return; }
+if (args is ["--starship-rules"]) { StarshipRulesProof.Run(catalog); return; }
+if (args is ["--zilliax-rules"]) { ZilliaxRulesProof.Run(catalog); return; }
+if (args is ["--forge-rules"]) { ForgeRulesProof.Run(catalog); return; }
+if (args is ["--tourist-rules"]) { TouristRulesProof.Run(catalog); return; }
+CardSupportCoverageProof.Run(catalog, audit: true);
+CardSupportDeckProof.Run(catalog);
+ConstructedIdentityProof.Run(catalog);
+SingleCardRulesProof.Run(catalog);
+EtcBandRulesProof.Run(catalog);
 PersonalRulesProof.Run(catalog);
+TouristRulesProof.Run(catalog);
+ZilliaxRulesProof.Run(catalog);
 if (args is ["--weapon-decks", var file]) { WeaponMatchProof.Run(catalog,file); return; }
 WeaponMatchProof.Run(catalog);
 if (args is ["--tuning"]) return;
@@ -200,10 +220,12 @@ PlayerSeatSetup WildSeat(string deckId, string name)
     var deck = wild.Single(d => d.Id == deckId);
     return new(name, name, deck.HeroId, deck.Cards, deck.Sideboards);
 }
+var archivedTrials = new ArchivedTrialRules(catalog);
 foreach (var (seed, boundary) in new[] { (614, 63), (415, 68), (816, 58), (649, 49) })
+foreach (var trial in new IRuleFactory[] { archivedTrials, catalog })
 {
     var game = new GameSession(Guid.NewGuid(), MatchMode.WildRanked, RulesetIdentity.Wild, seed,
-        WildSeat("npc-wild-jade-druid", "A"), catalog);
+        WildSeat("npc-wild-jade-druid", "A"), trial);
     game.Join(WildSeat("npc-wild-xl-reno-tamsin-warlock", "B"));
     foreach (int player in new[] { 1, 2 })
     {
@@ -212,17 +234,37 @@ foreach (var (seed, boundary) in new[] { (614, 63), (415, 68), (816, 58), (649, 
             MulliganEntityIds = swaps }).Accepted, "Wild trial opening");
     }
     bool reached = false;
+    int trialTurn = -1;
     for (int n = 0; n < 450 && game.Phase != MatchPhase.Finished; n++)
     {
         int actor = game.BuildSnapshot(1).ActiveSeat;
         var state = game.BuildSnapshot(actor);
         var action = SoloStone.Practice.PracticePilot.Choose(state)!.Intent();
-        if (state.Version == boundary && action.Kind == ClientActionKind.EndTurn) reached = true;
+        if (action.Kind == ClientActionKind.PlayCard &&
+            state.PlayerView.Hand.Any(c => c.EntityId == action.SourceEntityId && c.CardId == "CAP_405tb1"))
+            trialTurn = state.Turn;
+        // The old trace pins the exact action number. New printing costs can
+        // change an earlier transform, so assert the actual trial's end turn.
+        if (action.Kind == ClientActionKind.EndTurn && state.Turn == trialTurn &&
+            (trial != archivedTrials || state.Version == boundary)) reached = true;
         var result = game.ApplyAction(actor, "step-" + n, state.Version, action);
         Check(result.Accepted, $"Wild trial {seed} v{state.Version} {action.Kind} {result.RejectionCode}");
     }
     Check(reached && game.Phase == MatchPhase.Finished && game.BuildSnapshot(1).EndReason == "game_over",
-        $"Wild trial {seed} must pass its end-turn boundary and finish naturally");
+        $"Wild trial {seed} {trial.Identity(MatchMode.WildRanked).CardDataVersion} must pass its end-turn boundary and finish naturally");
 }
-Console.WriteLine("PASS four Wild trial repeats through the authoritative session");
+Console.WriteLine("PASS four pinned Wild trial repeats and four current deals through the authoritative session");
 Console.WriteLine("SERVER_RULES_TESTS PASS");
+
+// Never move a historical end-turn boundary to make a new printing fit.
+// Use the same rule engine, policy and seats with the version of the original trace.
+sealed class ArchivedTrialRules(RulesetCatalog catalog) : IRuleFactory
+{
+    private static string Version => SabberStoneCore.Model.OfflinePoolPolicy.Load().ActiveMetaId == "black-empire"
+        ? "black-empire-37.2-wild-v4" : "violet-hold-2026-09-wild-v4";
+    public RulesetIdentity Identity(MatchMode mode) => catalog.Identity(mode) with { CardDataVersion = Version };
+    public void ValidateDeck(MatchMode mode, PlayerSeatSetup player) => catalog.ValidateDeck(mode, player);
+    public void CheckBans(MatchMode mode, RoomRulesDto rules, PlayerSeatSetup player) => catalog.CheckBans(mode, rules, player);
+    public IRuleEngine Create(MatchMode mode, long seed, PlayerSeatSetup first, PlayerSeatSetup second) =>
+        new SabberStoneRuleEngine(RulesetCatalog.Format(mode) with { DataVersion = Version }, seed, first, second);
+}

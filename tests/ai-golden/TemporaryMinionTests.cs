@@ -219,6 +219,70 @@ public static class TemporaryMinionTests
         Check(CostRules.HasTurnExpiry(game, game.Turn), "controller rule missing");
     }
 
+    public static void TestControllerCountersAndAdaptiveHandCost()
+    {
+        var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);
+        var game = Fixture(); game.Turn = 12;
+        var body = Board(game, true, "CS2_182");
+        foreach (var player in new[] { game.Player1, game.Player2 })
+            foreach (int tag in new[] { 34810, 34811, 34812 }) player[(GameTag)tag] = 2;
+        foreach (var state in new[] { View(game), View(Variant(game)) }) {
+            Check(!state.NeedsEndpointProjection(evaluator), "controller event totals alone must stay quiet");
+            Check(state.Evaluate(evaluator) == state.ForReplyEndTurn().Evaluate(evaluator), "event totals changed boundary value");
+        }
+        body[(GameTag)34810] = 1;
+        Check(View(game).NeedsEndpointProjection(evaluator), "controller counter on a minion is unknown state");
+        body[(GameTag)34810] = 0;
+        var card = Cards.FromId("GDB_142");
+        Check(card.AssetId == 111914, "adaptive cost fixture");
+        Entity.FromCard(game.Player1, card, zone: game.Player1.HandZone);
+        var adaptive = View(game);
+        Check(adaptive.NeedsEndpointProjection(evaluator), "an adaptive hand cost must project the masked draw");
+        Check(adaptive.ForReplyEndTurn().Facts.Own.Hand.Single().Cost == adaptive.Facts.Own.Hand.Single().Cost - 1,
+            "the opponent's draw must update the live cost");
+    }
+
+    public static void TestTemporaryMinionDestinationsAndLethalDeathrattle()
+    {
+        var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);
+        foreach (var effect in new[] { Cards.FromId("MAW_002e"), Cards.FromId("VAC_926e"), Cards.FromId("VAC_959t01e") }) {
+            bool destroy = effect.Id == "MAW_002e", shuffle = effect.Id == "VAC_926e";
+            Check(effect.AssetId == (destroy ? 79541 : shuffle ? 111677 : 108977), "temporary minion fixture " + effect.Id);
+            var game = Fixture(); game.Turn = 12; game.Player1.Hero.Health = 2;
+            var body = Board(game, true, "EX1_097");
+            Generic.AddEnchantmentBlock(game, effect, body, body);
+            var state = View(game);
+            var card = state.Facts.Own.Board.Single();
+            Check(card.Doomed == destroy && state.NeedsEndpointProjection(evaluator), effect.Id + " public expiry classification");
+            double score = state.Evaluate(evaluator);
+            Check(Math.Abs(state.EndpointFailureValue(score, evaluator) - (score - (destroy ? evaluator.FriendlyBoardCredit(card) : 0))) < 1e-9,
+                effect.Id + " only proven death can forfeit the body on projection failure");
+            var ended = state.ForReplyEndTurn();
+            var result = FairGame(ended);
+            Check(ended.IsTerminal == destroy && (ended.Facts.Own.PlayState == PlayState.LOST) == destroy,
+                effect.Id + " only destruction should trigger lethal Deathrattle");
+            Check(result.HistoryFacts.Query.Deaths().Any(d => d.EntityId == body.Id) == destroy, effect.Id + " death record");
+            Check(!result.Player1.BoardZone.Any(m => m.Id == body.Id)
+                && result.Player1.DeckZone.Any(c => c.Id == body.Id) == shuffle
+                && result.Player2.BoardZone.Any(m => m.Id == body.Id) == (!destroy && !shuffle), effect.Id + " destination");
+            Check(!state.IsTerminal && state.Facts.Own.Board.Single().EntityId == body.Id, effect.Id + " mutated continuation");
+        }
+    }
+
+    public static void TestFailedControlReturnResolvesLethalDeathrattle()
+    {
+        var game = Fixture(); game.Turn = 12; game.Player1.Hero.Health = 2;
+        var body = Board(game, true, "EX1_097");
+        Generic.AddEnchantmentBlock(game, Cards.FromId("VAC_959t01e"), body, body);
+        for (int i = 0; i < 7; i++) Board(game, false, "CS2_182");
+        var state = View(game);
+        Check(!state.Facts.Own.Board.Single().Doomed && state.NeedsEndpointProjection(new DeckPlanEvaluator(DeckPlans.DragonWarrior)),
+            "control return depends on board space and must be resolved");
+        var ended = state.ForReplyEndTurn();
+        Check(ended.IsTerminal && ended.Facts.Own.PlayState == PlayState.LOST,
+            "a full receiving board destroys the returning minion and triggers its lethal Deathrattle");
+    }
+
     public static void TestBatchAManaBoundaryStaysQuiet()
     {
         var evaluator = new DeckPlanEvaluator(DeckPlans.DragonWarrior);

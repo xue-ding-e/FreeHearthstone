@@ -170,6 +170,31 @@ internal static partial class Program
         }
     }
 
+    // Keep the exact printed bodies, donors and one/two-half choices under test across
+    // catalog changes. Search only the three integer draws, never play extra matches.
+    private static int ThawFixtureSeed(SabberStoneCore.Model.Game game, string body, string[] pair, int preferred)
+    {
+        const string recipe = "BE_257";
+        var hero = game.Player1.HeroClass;
+        var pool = AssembleRules.Candidates(game, game.Player1, recipe, Cards.FromId(recipe).AssetId);
+        var bodies = pool.Where(c => AssembleRules.PrimaryMatches(c, recipe, hero)
+            && pool.Any(d => AssembleRules.DonorMatches(c, d, recipe, hero))).ToList();
+        int bodyIndex = bodies.FindIndex(c => c.Id == body);
+        Check(bodyIndex >= 0, $"Thaw body unavailable: {body}");
+        var donors = pool.Where(d => AssembleRules.DonorMatches(bodies[bodyIndex], d, recipe, hero)).Select(c => c.Id).ToList();
+        int first = donors.IndexOf(pair[0]), second = donors.IndexOf(pair[1]);
+        Check(first >= 0 && second >= 0 && first != second, "Thaw donor printing missing: " + string.Join(",", pair));
+        if (second > first) second--;
+        bool Picks(int seed)
+        {
+            var draws = new SabberStoneCore.Model.Util.DeepCloneableRandom(seed);
+            return draws.Next(bodies.Count) == bodyIndex && draws.Next(donors.Count) == first &&
+                draws.Next(donors.Count - 1) == second;
+        }
+        if (Picks(preferred)) return preferred;
+        return Enumerable.Range(0, 1_000_000).First(Picks);
+    }
+
     private static void AssembleAdmission()
     {
         using var catalog = JsonDocument.Parse(File.ReadAllText("data/runs/loot-v1.json"));
@@ -183,9 +208,9 @@ internal static partial class Program
             MissionId = catalog.RootElement.GetProperty("client").GetProperty("scenario").GetInt32()
         };
         foreach (var fixture in new (int Seed, string Body, string[] Donors, int Pick, int Halves)[] {
-            (58, "CATA_458", new[] { "Mother Duck", "Curious Cumulus" }, 0, 1),
-            (58, "CATA_458", new[] { "Mother Duck", "Curious Cumulus" }, 1, 2),
-            (0, "CORE_EX1_559", new[] { "Primordial Drake", "Bronze Keeper" }, 0, 2) })
+            (58, "CATA_458", new[] { "EDR_492", "EDR_942" }, 0, 1),
+            (58, "CATA_458", new[] { "EDR_492", "EDR_942" }, 1, 2),
+            (0, "CORE_EX1_559", new[] { "CORE_UNG_848", "CATA_476" }, 0, 2) })
         {
             for (int half = 0; half < fixture.Halves; half++)
             {
@@ -196,12 +221,15 @@ internal static partial class Program
                 var game = match.Game; var p = game.Player1;
                 p.BaseMana = 10;
                 var source = p.HandZone.SingleOrDefault(c => c.Card.Id == "BE_257") ?? Generic.Draw(p, p.DeckZone.Single(c => c.Card.Id == "BE_257"));
-                game.SetRandomSeed(fixture.Seed);
+                int selectedSeed = ThawFixtureSeed(game, fixture.Body, fixture.Donors, fixture.Seed);
+                game.SetRandomSeed(selectedSeed);
                 FlushFieldHistory(match);
                 var choice = ChoiceRetirementPlay(match, capture, source, 0);
                 AdmitGeneralChoice(match, capture, choice);
-                Check(choice.HideChosen && choice.Entities.Select(i => game.IdEntityDic[i].Card.Name)
-                    .SequenceEqual(fixture.Donors), "Thaw donor previews");
+                var offered = choice.Entities.Select(i => game.IdEntityDic[i].Card).ToArray();
+                Check(choice.HideChosen && offered.Select(c => c.Id).SequenceEqual(fixture.Donors)
+                    && offered.Select(c => c.AssetId).SequenceEqual(fixture.Donors.Select(id => Cards.FromId(id).AssetId)),
+                    $"Thaw donor previews seed={selectedSeed} body={p.HandZone.Last().Card.Id} actual={string.Join(",", offered.Select(c => c.Id))}");
                 int selected = choice.Entities[fixture.Pick], cursor = capture.Packets.Count;
                 match.SendChoices(choice.Id, new List<int> { selected });
                 var next = capture.Last<EntityChoices>(17);

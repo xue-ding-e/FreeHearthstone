@@ -1,5 +1,4 @@
 using System.Text.Json;
-using SabberStoneCore.Actions;
 using SabberStoneCore.Model;
 using SoloStone.Server.Core;
 using SoloStone.Server.Rules;
@@ -18,7 +17,7 @@ internal static class DeckCompatibility
             foreach (var deck in catalog.Presets(mode))
             {
                 var code = DeckCodes.Encode(mode, deck);
-                var cards = deck.Cards.Where(c => !FabledRules.IsCompanion(c)).GroupBy(Db)
+                var cards = deck.Cards.GroupBy(Db)
                     .Select(g => new[] { g.Key, g.Count() }).ToArray();
                 var side = deck.Sideboards?.SelectMany(pair => pair.Value.GroupBy(Db)
                     .Select(g => new[] { g.Key, g.Count(), Db(pair.Key) })).ToArray() ?? [];

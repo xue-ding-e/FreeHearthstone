@@ -31,6 +31,9 @@ namespace SabberStoneCore.Model
 		/// Object holding the information of all known cards.
 		/// </summary>
 		private static readonly CardContainer Data;
+        // Exact deckstring and snapshot lookups need the reserve DBF. These
+        // representations never add pack drops, extra copies or random candidates.
+        private static readonly Dictionary<string, Card> Printings = new Dictionary<string, Card>(StringComparer.Ordinal);
 		private static readonly object _assetIndexLock = new object();
 		private static volatile Dictionary<int, Card> _assetIndex;
 		private static volatile int _assetIndexCount;
@@ -170,8 +173,20 @@ namespace SabberStoneCore.Model
 			// filtered out cards ... cosmetic purpose
 			Data.Cards.Remove("HERO_01c"); // HERO Deathwing
 
+            foreach (var row in ConstructedIds.All.Where(row => row.Equivalent))
+            {
+                if (Data.Cards.ContainsKey(row.Id) || !Data.Cards.TryGetValue(row.Target, out var source)
+                    || source.AssetId != row.TargetDbf || !WildCatalog.IsPrinting(source))
+                    throw new InvalidOperationException("Invalid historical printing: " + row.Id);
+                Printings.Add(row.Id, source.AsPrinting(row.Id, row.Dbf, (CardSet)1810));
+            }
+            CardSets.Client.ReservePrintings.AddGenerated(Data.Cards, Printings);
+
 			// Keep the first definition for each asset ID, as the original linear lookup did.
 			RebuildAssetIndexLocked();
+            CardSets.Client.HarthStonebrew.VerifyHands();
+            CardSets.Client.SingleCardDecks.Bind();
+            CardSets.Client.ConstructedPrintings.Bind();
 		}
 
 		private static Dictionary<int, Card> RebuildAssetIndexLocked()
@@ -180,6 +195,7 @@ namespace SabberStoneCore.Model
 			foreach (var card in Data.Cards.Values)
 				if (!index.ContainsKey(card.AssetId))
 					index.Add(card.AssetId, card);
+            foreach (var card in Printings.Values) index.Add(card.AssetId, card);
 			_assetIndex = index;
 			_assetIndexCount = Data.Cards.Count;
 			return index;
@@ -358,7 +374,7 @@ namespace SabberStoneCore.Model
 		/// <returns></returns>
 		public static Card FromId(string cardId)
 		{
-			return Data.Cards[cardId];
+			return Data.Cards.TryGetValue(cardId, out var card) ? card : Printings[cardId];
 		}
 
 		/// <summary>
@@ -367,7 +383,7 @@ namespace SabberStoneCore.Model
 		/// </summary>
 		public static bool TryFromId(string cardId, out Card card)
 		{
-			return Data.Cards.TryGetValue(cardId, out card);
+			return Data.Cards.TryGetValue(cardId, out card) || Printings.TryGetValue(cardId, out card);
 		}
 
 		/// <summary>

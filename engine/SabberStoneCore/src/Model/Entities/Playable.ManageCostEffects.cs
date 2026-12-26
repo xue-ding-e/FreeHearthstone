@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using SabberStoneCore.Auras;
@@ -342,7 +342,7 @@ namespace SabberStoneCore.Model.Entities
             _explicitCost = null;
 			if (OngoingEffect is AdaptiveCostEffect ace)
 				ace.Remove();
-            else if (Card.Id == "CATA_470t1" && Zone?.Type == Enums.Zone.HAND && OngoingEffect is MultiAura combined)
+            else if ((Card.Id == "CATA_470t1" || Actions.ZilliaxRules.IsComposed(Card)) && Zone?.Type == Enums.Zone.HAND && OngoingEffect is MultiAura combined)
                 combined.Remove();
 
 			if (_history)

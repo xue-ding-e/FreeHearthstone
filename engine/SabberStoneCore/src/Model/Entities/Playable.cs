@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -321,6 +321,9 @@ namespace SabberStoneCore.Model.Entities
 
 		public void ActivateTask(in PowerActivation activation = PowerActivation.POWER, in IPlayable target = null, in int chooseOne = 0, in IPlayable source = null, bool fromDeath = true)
 		{
+			// YOP_012 Deathwarden: while an active Deathwarden is in play, no Deathrattle task may activate.
+			if (activation == PowerActivation.DEATHRATTLE
+			    && CardSets.Client.WildEffectHooks.DeathrattlesBlocked?.Invoke(Game) == true) return;
 
             using var historyActivation = Game.Facts.Activation(this,activation,source,out var historyCast);
 			if (activation == PowerActivation.POWER && Game.LegacyChoiceResolution && (source ?? this).Card.Id == "TRL_343") return;
@@ -328,12 +331,7 @@ namespace SabberStoneCore.Model.Entities
 			{
 				if (Actions.Generic.UsesChooseBoth(this)
 				    && Card.Id != "TRL_343"	// TRL_343et1 combines all four forms
-				    && !Card.Id.Equals("EX1_165")	// OG_044a, using choose one 0 option
-				    && !Card.Id.Equals("BRM_010")	// OG_044b, using choose one 0 option
-				    && !Card.Id.Equals("AT_042")	// OG_044c, using choose one 0 option
-					&& !Card.Id.Equals("UNG_101")	// UNG_101t3
-					&& !Card.Id.Equals("ICC_051")	// ICC_051t3
-					&& !Card.Id.Equals("ICC_047"))	// using choose one 0 option
+				    && !Loader.ChooseOneOptions.HasCombinedForm(Card))
 				{
 					ChooseOnePlayables[0].ActivateTask(activation, target, chooseOne, this, fromDeath);
 					ChooseOnePlayables[1].ActivateTask(activation, target, chooseOne, this, fromDeath);
@@ -347,21 +345,23 @@ namespace SabberStoneCore.Model.Entities
 				}
 			}
 
-			if (Power == null) return;
-
 			ISimpleTask task = null;
 			switch (activation)
 			{
 				case PowerActivation.POWER:
-					task = Power.PowerTask;
+					task = Power?.PowerTask;
 					break;
 				case PowerActivation.DEATHRATTLE:
-					task = Power.DeathrattleTask;
+					task = Power?.DeathrattleTask;
 					break;
 				case PowerActivation.COMBO:
-					task = Power.ComboTask;
+					task = Power?.ComboTask;
 					break;
 			}
+			// A launched Starship inherits the Deathrattle scripts of the Starship Pieces that formed it; its own token
+			// card has no printed DeathrattleTask, so the shared Starship rules supply the combined task from the ledger.
+			if (task == null && activation == PowerActivation.DEATHRATTLE)
+				task = Actions.StarshipRules.DeathrattleTask(this);
 			if (task == null) return;
 
 			// clone task here
@@ -641,7 +641,7 @@ namespace SabberStoneCore.Model.Entities
 
 		public bool Combo => Card.Combo;
 
-		public bool ChooseOne => Card.ChooseOne;
+		public bool ChooseOne => Card.ChooseOne || this[Actions.SpaceLastRules.UluuChoices] != 0;
 
 		//public bool JustPlayed
 		//{

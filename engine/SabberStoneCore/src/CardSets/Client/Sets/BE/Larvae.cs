@@ -15,14 +15,22 @@ namespace SabberStoneCore.CardSets.Client.Sets
         // Fixed exported family, not collectible generation. Teal is a placeholder, not an eligible power.
         private static readonly string[] Tokens = { "BE_720t1", "BE_720t2", "BE_720t3", "BE_720t4", "BE_720t5",
             "BE_720t6", "BE_720t7", "BE_720t8", "BE_720t9", "BE_720t10", "BE_720t11" };
-        internal static void Generate(Controller controller, IEntity source, int count)
+        internal static void Generate(Controller controller, IEntity source, int count, bool free = false)
         {
             var pool = Tokens.Where(id => Cards.FromId(id).Class != controller.HeroClass).ToArray();
             for (int i = 0; i < count; i++)
             {
                 string id = pool.Choose(controller.Game.Random);
                 controller.Game.OnRandomHappened(true);
-                new EffectContext(controller.Game, controller.Id, source.Id).AddToHand(id);
+                if (!free)
+                {
+                    new EffectContext(controller.Game, controller.Id, source.Id).AddToHand(id);
+                    continue;
+                }
+                var larva = Entity.FromCard(controller, Cards.FromId(id));
+                larva[GameTag.DISPLAYED_CREATOR] = source.Id;
+                Effects.SetCost(0).ApplyTo(larva);
+                Generic.AddHandPhase(controller, larva);
             }
         }
         internal static void Configure(Card card)

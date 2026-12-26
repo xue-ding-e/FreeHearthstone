@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -114,7 +114,7 @@ namespace SabberStoneCore.Auras
 			Effects = prototype.Effects;
 			Condition = prototype.Condition;
 			RemoveTrigger = prototype.RemoveTrigger;
-			EnchantmentCard = Loader.ClassicMatchCatalog.Resolve(owner.Game, prototype.EnchantmentCard);
+			EnchantmentCard = prototype.EnchantmentCard == null ? null : owner.Game.MatchCard(prototype.EnchantmentCard);
 			Restless = prototype.Restless;
 			On = prototype.On;
 
@@ -648,6 +648,11 @@ namespace SabberStoneCore.Auras
 
         private void ApplyControllerEffect(IEffect effect, Controller controller, bool remove)
         {
+            // Current turn limits specify seconds. The controller adds aura values to its
+            // native timer (75 normally, 15 when both decks enabled the shorter turns).
+            if (effect.Tag == GameTag.TIMEOUT && Game.UsesCurrentPrintings &&
+                effect is Effect limit && limit.Operator == EffectOperator.SET && limit.Value > 0)
+                effect = limit.ChangeValue(limit.Value - controller.GetNativeGameTag(GameTag.TIMEOUT));
             if (SabberStoneCore.Actions.DeathrattleRules.IsMultiplier(effect.Tag))
             {
                 if (Game.History) Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(controller.Id,effect.Tag,controller[effect.Tag]));
@@ -752,6 +757,11 @@ namespace SabberStoneCore.Auras
 					break;
 				case AuraType.SELF:
 					Renew(Owner);
+					break;
+				case AuraType.ATTACHED:
+					// Enchantment-owned auras attach to the enchantment's target (ETC_107e/108e/109e while-alive fans).
+					if (Owner is Enchantment attached && attached.Target is IPlayable attachedTarget)
+						Renew(attachedTarget);
 					break;
 				default:
 					throw new NotImplementedException($"Restless aura of type {Type} is not implemented.");

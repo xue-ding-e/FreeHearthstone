@@ -46,6 +46,10 @@ internal static partial class Program
         // This journal predates #574. Reproduce the original four-card mulligan without changing modern games.
         typeof(GameConfig).GetProperty("LegacyMulliganOrder", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
             .SetValue(config, true);
+        // The pinned native journal also predates the GDB_142 counters. Its
+        // original policy, fingerprints and per-action RNG checks remain intact.
+        typeof(GameConfig).GetProperty("LegacyJournalCounters", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .SetValue(config, true);
         var game = new SabberStoneCore.Model.Game(config);
         typeof(SabberStoneCore.Model.Game).GetProperty("OfflinePools").SetValue(game, policy.BuildManifest());
         game.StartGame();

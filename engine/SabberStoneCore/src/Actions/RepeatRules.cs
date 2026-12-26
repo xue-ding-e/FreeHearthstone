@@ -10,12 +10,38 @@ namespace SabberStoneCore.Actions
     /// <summary>Player-play qualification and durable repeat/payload state; completion owns execution.</summary>
     public static class RepeatRules
     {
+        internal static Card TripleBattlecryGrant { get; set; }
+        private const GameTag RestrictedBattlecry = (GameTag)40800;
+
+        // The grant belongs to the player until a Battlecry starts. The damage restriction
+        // belongs only to that source through its final activation (including a suspended one).
+        internal static bool BeginTriple(IPlayable source)
+        {
+            if (source.Card[GameTag.BATTLECRY] == 0 || TripleBattlecryGrant == null) return false;
+            var grant = source.Controller.AppliedEnchantments?.FirstOrDefault(e => e.Card.IsSameCardAs(TripleBattlecryGrant));
+            if (grant == null) return false;
+            grant.Remove();
+            source.NativeTags[RestrictedBattlecry] = source.Controller.Opponent.Id;
+            return true;
+        }
+
+        internal static bool IsTriple(IPlayable source) => source.NativeTags.ContainsKey(RestrictedBattlecry);
+        internal static void EndTriple(IPlayable source) => source.NativeTags.Remove(RestrictedBattlecry);
+        internal static bool BlocksBattlecryDamage(IPlayable source, Hero victim) =>
+            source != null && source.NativeTags.TryGetValue(RestrictedBattlecry, out int opponent) && opponent == victim.Controller.Id;
+
         internal const GameTag Origin = (GameTag)32109, SchoolMask = (GameTag)32110, TargetWitness = (GameTag)32111;
         internal const GameTag Remaining = (GameTag)32100, PrimaryDone = (GameTag)32101,
             TargetDefinition = (GameTag)32102, ChooseBoth = (GameTag)32108, Payload = (GameTag)32103, Charge = (GameTag)32104;
-        public const GameTag OneCost = (GameTag)32105, OtherClass = (GameTag)32106;
+        public const GameTag OneCost = (GameTag)32105, OtherClass = (GameTag)32106, TwoOrLess = (GameTag)32124;
+        // RLK_541 Vexallus: "Your Arcane spells cast twice." A declared repeat-source kind; never stored on an entity
+        // (Source kinds live only in the definition-only Sources map), so the internal-tag range simply admits the value.
+        public const GameTag Arcane = (GameTag)32125;
+        // REV_942 Relic Vault: stored on the one-turn repeat enchantment to restrict the charge to Relic spells.
+        // Renumbered to 32126 so it cannot collide with RLK_541's Arcane source kind at 32125.
+        public const GameTag RelicOnly = (GameTag)32126;
         public const GameTag PlayedCost = (GameTag)32107;
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 32100 && (int)tag <= 32123;
+        public static bool IsInternalTag(GameTag tag) => tag == RestrictedBattlecry || (int)tag >= 32100 && (int)tag <= (int)RelicOnly;
 
         private const GameTag PowerSource = (GameTag)32112, PowerRemaining = (GameTag)32113,
             PowerTarget = (GameTag)32114, PowerTargetDefinition = (GameTag)32115, PowerChoice = (GameTag)32116,
@@ -33,10 +59,11 @@ namespace SabberStoneCore.Actions
         /// <summary>True while a Hero Power of <paramref name="owner"/> resolves its effect (not its Inspire): cards drawn now are "drawn from your Hero Power".</summary>
         public static bool IsResolvingHeroPower(Controller owner) => owner[HeroPowerResolving] > 0;
 
-        public static bool DoublesHeroPower(Controller owner) => owner.BoardZone.Any(m => m.Card.Id == "TIME_064"
+        public static bool DoublesHeroPower(Controller owner) => owner.BoardZone.Any(m => (m.Card.Id == "TIME_064" || m.Card.Id == "TOY_528")
             && !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed);
 
-        public static bool DoublesEndEffect(IPlayable source) => DoublesHeroPower(source.Controller)
+        public static bool DoublesEndEffect(IPlayable source) => source.Controller.BoardZone.Any(m => m.Card.Id == "TIME_064"
+            && !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed)
             && (!(source is HeroPower power) || !power.IsPassiveHeroPower && !ImbueRules.IsPassivePower(power.Card));
 
         internal static readonly Tasks.SimpleTasks.CustomTask EndEffectBoundary = new Tasks.SimpleTasks.CustomTask(
@@ -107,11 +134,15 @@ namespace SabberStoneCore.Actions
             if (!(card is Spell)) return 0;
             if (OverloadPowerCasts.Count != 0 && card.Card.HasOverload && card.Controller.Hero?.HeroPower is HeroPower power
                 && OverloadPowerCasts.ContainsKey(power.Card.AssetId)) return power.Id;
+            var permanent = CardSets.Client.WildEffectHooks.SpellRepeatSource?.Invoke(card.Controller);
+            if (permanent != null) return permanent.Id;
             bool other = card.Card.Class != CardClass.NEUTRAL && !CardClassRules.IsAllowedInDeck(card.Card,card.Controller.HeroClass);
             return card.Controller.BoardZone.FirstOrDefault(m => !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed &&
                 (m.Card.Id == "TIME_852t1" && card.Card[GameTag.SPELL_SCHOOL] == 1
                     && card.Controller.BoardZone.Any(dragon => dragon != m && dragon.Card.IsRace(Race.DRAGON) && !dragon.IsDormant && !dragon.ToBeDestroyed)
-                || Sources.TryGetValue(m.Card.AssetId,out var kind) && (kind == OneCost && cost == 1 || kind == OtherClass && other)))?.Id ?? 0;
+                || Sources.TryGetValue(m.Card.AssetId,out var kind) && (kind == OneCost && cost == 1 || kind == OtherClass && other
+                    || kind == TwoOrLess && cost <= 2
+                    || kind == Arcane && card.Card[GameTag.SPELL_SCHOOL] == 1)))?.Id ?? 0;
         }
 
         // A live repeat source grants a cast at the witnessed target, including a victim
@@ -122,11 +153,13 @@ namespace SabberStoneCore.Actions
             if (spell[Origin] == 0) spell[Origin] = source.Id;
         }
 
-        public static void Grant(Controller controller, IPlayable source, string enchantment, int count = 1, int schools = 0)
+        public static void Grant(Controller controller, IPlayable source, string enchantment, int count = 1, int schools = 0,
+            bool relicOnly = false)
         {
             var entry = Enchantment.GetInstance(controller, source, controller, Cards.FromId(enchantment), count);
             entry[SchoolMask] = schools;
             entry[Charge] = 1;
+            if (relicOnly) entry[RelicOnly] = 1;
         }
 
         public static void Mark(IPlayable spell, IPlayable source, string enchantment)
@@ -160,7 +193,7 @@ namespace SabberStoneCore.Actions
 
         public static void GrantPayload(Controller controller, IPlayable source, string enchantment)
         {
-            var entry = Enchantment.GetInstance(controller, source, controller, Cards.FromId(enchantment));
+            var entry = Enchantment.GetInstance(controller, source, controller, controller.Game.MatchCard(Cards.FromId(enchantment)));
             entry[Payload] = 1;
         }
 
@@ -182,6 +215,8 @@ namespace SabberStoneCore.Actions
             {
                 if (entry[Charge] != 0)
                 {
+                    // Relic-only repeat (Relic Vault): non-Relic spells must neither consume the charge nor be repeated.
+                    if (entry[RelicOnly] != 0 && !IsRelic(spell.Card.AssetId)) continue;
                     int schools = entry[SchoolMask];
                     if (schools != 0 && (school <= 0 || (schools & (1 << school)) == 0)) continue;
                     if (spell[Remaining] == 0) spell[Remaining] = 1;
@@ -201,6 +236,10 @@ namespace SabberStoneCore.Actions
                 }
             }
         }
+
+        private static readonly HashSet<int> Relics = new HashSet<int>();
+        internal static void RegisterRelic(Card card) => Relics.Add(card.AssetId);
+        internal static bool IsRelic(int dbf) => Relics.Contains(Loader.ConstructedIds.EffectDbf(dbf));
 
         internal static bool IsRepeating(IEntity source) => source.Game.SpellCompletion?.SourceId == source.Id && source[PrimaryDone] != 0;
 

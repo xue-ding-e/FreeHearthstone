@@ -117,13 +117,22 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						Weapon weapon = controller.Hero.Weapon;
 						if (weapon == null) return TaskState.STOP;
 
-						for (int i = 0; i < _amount; i++)
+                        // Use the ordinary zone-copy path so the composed definition, provenance
+                        // and destination survive copying an equipped weapon back to hand or deck.
+                        if (zone == Zone.HAND || zone == Zone.DECK || zone == Zone.SETASIDE)
                         {
-                            var copy = Entity.FromCard(c, Cards.FromId(weapon.Card.Id));
+                            toBeCopied = weapon;
+                            break;
+                        }
+                        if (!addToStack || stack == null) return TaskState.STOP;
+                        for (int i = 0; i < amount; i++)
+                        {
+                            var copy = Entity.FromCard(c, weapon.Card);
                             PayloadRules.MarkCopy(weapon, copy);
                             result.Add(copy);
                         }
-						return TaskState.COMPLETE;
+                        stack.Playables = result;
+                        return TaskState.COMPLETE;
 					default:
 						throw new NotImplementedException();
 				}

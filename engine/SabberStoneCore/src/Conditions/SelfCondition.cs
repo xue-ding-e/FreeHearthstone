@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -14,6 +14,7 @@
 using System;
 using System.Linq;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Conditions
@@ -74,7 +75,7 @@ namespace SabberStoneCore.Conditions
 			me.Game.CurrentEventData.EventTarget.Card.Type == CardType.MINION);
 		public static SelfCondition HasArmorLessThan(int amount) => new SelfCondition(me => me.Controller.Hero.Armor < amount);
 		public static readonly SelfCondition IsAttacking = new SelfCondition(me => me is ICharacter && ((ICharacter)me).IsAttacking);
-		public static readonly SelfCondition IsCthun = new SelfCondition(me => me.Card.Id.Equals("OG_280"));
+		public static readonly SelfCondition IsCthun = new SelfCondition(me => me.Card.IsSameCardAs(Cards.FromId("OG_280")));
 		public static readonly SelfCondition IsSilverHandRecruit = new SelfCondition(Actions.LifecycleRules.IsRecruit);
 		public static readonly SelfCondition IsTreant = new SelfCondition(me => me.Card.Name == "Treant");
 
@@ -122,7 +123,7 @@ namespace SabberStoneCore.Conditions
 		public static readonly SelfCondition IsBattlecryMinion = new SelfCondition(me => me is Minion minion && minion.HasBattleCry);
 		public static readonly SelfCondition HasRush = new SelfCondition(me => me is Minion minion && minion.IsRush);
 
-		public static readonly SelfCondition IsCthunDead = new SelfCondition(me => me.Controller.GraveyardZone.Any(p => p.Card.Id.Equals("OG_280")));
+		public static readonly SelfCondition IsCthunDead = new SelfCondition(me => me.Controller.GraveyardZone.Any(p => p.Card.IsSameCardAs(Cards.FromId("OG_280"))));
 
 		public static readonly SelfCondition NotPlayedAnySpellThisTurn =
 			new SelfCondition(me => me.Controller.CardsPlayedThisTurn.All(p => p.Type != CardType.SPELL));

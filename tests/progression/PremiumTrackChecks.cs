@@ -185,9 +185,13 @@ internal static class PremiumTrackChecks
                 .OrderBy(id => id, StringComparer.Ordinal).SequenceEqual(pool), "all-card mastery pool mismatch " + meta);
             Check(view.All.Select(row => row.NativeId).Distinct().Count() == view.All.Count, "all-card ids collide " + meta);
             Check(view.All.All(row => LocalAchievementFeats.IsNativeAchievementId(row.NativeId)), "all-card ids outside ranges " + meta);
-            var missing = view.All.Where(row => row.Generated).SelectMany(row => row.Cards).Where(row => row.DbfId <= 0).Select(row => row.CardId).ToArray();
-            Check(missing.SequenceEqual(meta == "black-empire" ? new[] { "BE_EVENT_103" } : Array.Empty<string>()),
+            var previews = view.All.Where(row => row.Generated).SelectMany(row => row.Cards).ToArray();
+            var missing = previews.Where(row => row.DbfId <= 0).Select(row => row.CardId).ToArray();
+            Check(missing.Length == 0,
                 "unexpected missing native card preview " + meta + ": " + string.Join(",", missing));
+            if (meta == "black-empire")
+                Check(previews.Any(row => row.CardId == "BE_EVENT_103" && row.DbfId == 129818),
+                    "37.2 Black Empire reward uses the registered event printing");
         }
         LocalClassRewards.ActiveMetaOverride = "violet-hold";
     }

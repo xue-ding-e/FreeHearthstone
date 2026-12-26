@@ -87,6 +87,27 @@ public static class LocalCardCatalog
         return card != null;
 #endif
     }
+    // The save ledger recognizes printings across releases. Keep inactive ones out of the live
+    // collection without losing their identity or treating rotated Wild sets as unreleased.
+    private static bool ReleasedCollectionPrinting(EngineCard card)
+    {
+        if (InActiveMeta(card)) return true;
+#if ENGINE_SOURCE
+        // The 37.2 Wild event printings postdate the frozen Standard extra-card list.
+        // Their expansion must be installed. Dated extras still follow their own window.
+        var policy = OfflinePoolPolicy.Load();
+        return card.Id.StartsWith("BE_EVENT_", StringComparison.Ordinal) && policy.Sets.Contains("BE")
+            && !policy.Metas.Any(meta => meta.ExtraCards.Contains(card.Id))
+            && SabberStoneCore.Loader.WildCatalog.IsPrinting(card);
+#else
+        return false;
+#endif
+    }
+    private static readonly Lazy<HashSet<string>> inactiveCollectionIds = new Lazy<HashSet<string>>(() =>
+        new HashSet<string>(Cards.All.Where(card => card.Collectible && !ReleasedCollectionPrinting(card))
+            .Select(card => card.Id), StringComparer.Ordinal));
+    internal static bool InactiveCollectionCard(string id) => inactiveCollectionIds.Value.Contains(id);
+
     // #87: Standard deck legality. Active-meta sets (Core included) and listed extras; Basic, Classic and Hall of Fame are
     // Wild. InActiveMeta stays wider: it also decides what the collection may hold and show.
     internal static bool IsStandard(EngineCard card)
@@ -186,10 +207,22 @@ public static class LocalCardCatalog
     internal static string DeckCopyGroup(string id)
     {
 #if ENGINE_SOURCE
+        id = LedgerPrinting(id);
         if (id != null && DeckIdentities.Value.TryGetValue(id, out int identity))
             return Cards.FromAssetId(identity).Id;
 #endif
         return id == null ? null : CopyGroup(id);
+    }
+
+    // Reserve IDs share their existing collection ledger. Keep the physical ID
+    // in the draft and count main-deck and sideboard copies together.
+    internal static string LedgerPrinting(string id)
+    {
+#if ENGINE_SOURCE
+        var row = SabberStoneCore.Loader.ConstructedIds.Lookup(id);
+        if (row?.Equivalent == true) return row.Target;
+#endif
+        return id;
     }
 
     internal static bool IsCore(string id) => id != null && (id.StartsWith("CORE_", StringComparison.OrdinalIgnoreCase)

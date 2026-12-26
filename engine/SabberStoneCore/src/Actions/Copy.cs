@@ -64,6 +64,10 @@ namespace SabberStoneCore.Actions
                 foreach (GameTag tag in new List<GameTag>(tags.Keys))
                     if (PayloadRules.IsInternalTag(tag) || tag == HealingRules.DamageWound) tags.Remove(tag);
                 if (preserveCapturedState && targetZone == Zone.SETASIDE) tags[PayloadRules.Stored] = 1;
+                // A granted Charge is native board state. External auras are recalculated on entry.
+                if (controller.Game.UsesCurrentPrintings && sourceZone == Zone.PLAY && targetZone == Zone.PLAY &&
+                    source is Minion && source.NativeTags.TryGetValue(GameTag.CHARGE, out int charge) && charge > 0)
+                    tags[GameTag.CHARGE] = charge;
                 // Spellburst is live state on the board, not printed text: a board copy of a spent minion stays spent.
                 // Copies made from elsewhere (fresh resurrection/summon) still start from the printed keyword.
                 if (sourceZone == Zone.PLAY && targetZone == Zone.PLAY && source.Card[GameTag.SPELLBURST] != 0)
@@ -164,6 +168,8 @@ namespace SabberStoneCore.Actions
                 CostRules.CopyState((Playable)source, (Playable)copiedEntity);
                 CostRules.CopyMemory(source, copiedEntity);
                 LifecycleRules.CopyState(source, copiedEntity);
+                Tasks.PlayerTasks.TradeCardTask.CopyUpgrade(source, copiedEntity);
+                CardSets.Client.WildEffectHooks.CopyPolarity?.Invoke(source, copiedEntity);
                 if (source is Spell && source[GameTag.SPELLPOWER] != 0) copiedEntity[GameTag.SPELLPOWER] = source[GameTag.SPELLPOWER];
                 if (source[GameTag.CHOOSE_BOTH] != 0) copiedEntity[GameTag.CHOOSE_BOTH] = source[GameTag.CHOOSE_BOTH];
                 if (source.Card.Shatter != null) ShatterRules.CopyCosts(source, copiedEntity);
@@ -208,7 +214,7 @@ namespace SabberStoneCore.Actions
 				copiedEntity.NativeTags.Add(GameTag.DISPLAYED_CREATOR, creator.Id);
 			}
 
-            if (sourceZone == Zone.PLAY && targetZone == Zone.PLAY) OldGodRules.CopyState(source,copiedEntity);
+            if (sourceZone == Zone.PLAY && targetZone == Zone.PLAY) { OldGodRules.CopyState(source,copiedEntity); TitanRules.CopyState(source,copiedEntity); }
             ObjectiveRules.CopyComposition(source, copiedEntity);
             if (copyEnchantments) PayloadRules.CopyState(source, copiedEntity, targetZone == Zone.HAND);
             else if ((sourceZone == Zone.GRAVEYARD || resummonHeraldFactor > 0) && targetZone == Zone.PLAY)
@@ -316,6 +322,10 @@ namespace SabberStoneCore.Actions
                         if (sourceZone == Zone.PLAY && source is BoardObject originalLocation)
                         {
                             location.Location = originalLocation.Location.Clone();
+                            // Preserve a printed variable magnitude when a location is copied in play.
+                            if (source.Card[GameTag.TAG_SCRIPT_DATA_NUM_1] != 0 &&
+                                source.NativeTags.ContainsKey(GameTag.TAG_SCRIPT_DATA_NUM_1))
+                                location[GameTag.TAG_SCRIPT_DATA_NUM_1] = source[GameTag.TAG_SCRIPT_DATA_NUM_1];
                             location[GameTag.HEALTH] = originalLocation[GameTag.HEALTH];
                             location[GameTag.DAMAGE] = originalLocation[GameTag.DAMAGE];
                             location.IsExhausted = originalLocation.IsExhausted;
@@ -336,6 +346,7 @@ namespace SabberStoneCore.Actions
 				source.OngoingEffect.Clone(copiedEntity);
 
 			OldGodRules.FinishCopy(copiedEntity);
+			TitanRules.FinishCopy(copiedEntity);
             return copiedEntity;
 		}
         internal static bool AuraAttachment(IAura aura, Card card)

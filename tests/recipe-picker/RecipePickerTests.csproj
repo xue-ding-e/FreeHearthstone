@@ -5,6 +5,7 @@
     <DefineConstants>$(DefineConstants);ENGINE_SOURCE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../shared/KingsbaneFixture.cs" Link="KingsbaneFixture.cs" />
     <Compile Include="../../plugin/NativeRecipePickerModel.cs" />
     <Compile Include="../../plugin/NativeRecipeProfile.cs" />
     <Compile Include="../../plugin/NativeDeckCodeProfile.cs" />

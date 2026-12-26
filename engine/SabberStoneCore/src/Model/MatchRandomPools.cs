@@ -30,8 +30,8 @@ namespace SabberStoneCore.Model.RandomPools
         internal static IReadOnlyList<OfflinePoolPolicy.Member> WildExtra(OfflinePoolManifest manifest) =>
             Loader.WildCatalog.PoolMembers(manifest);
 
-        private sealed class Slot { public readonly ConcurrentDictionary<(GenerationFormat, PoolDestination, GenerationBans.Groups), MatchRandomPool> Pools =
-            new ConcurrentDictionary<(GenerationFormat, PoolDestination, GenerationBans.Groups), MatchRandomPool>(); }
+        private sealed class Slot { public readonly ConcurrentDictionary<(GenerationFormat, PoolDestination, GenerationBans.Groups, int), MatchRandomPool> Pools =
+            new ConcurrentDictionary<(GenerationFormat, PoolDestination, GenerationBans.Groups, int), MatchRandomPool>(); }
         private static readonly ConditionalWeakTable<OfflinePoolManifest, Slot> PerManifest = new ConditionalWeakTable<OfflinePoolManifest, Slot>();
         private static readonly MatchRandomPool LegacyStandard = new MatchRandomPool(FormatType.FT_STANDARD);
         private static readonly MatchRandomPool LegacyWild = new MatchRandomPool(FormatType.FT_WILD);
@@ -65,15 +65,16 @@ namespace SabberStoneCore.Model.RandomPools
         }
 
         private MatchRandomPool(OfflinePoolManifest manifest, GenerationFormat format, PoolDestination destination,
-            GenerationBans.Groups unlocked)
+            GenerationBans.Groups unlocked, int build)
         {
             Format = format; Destination = destination; ManifestHash = manifest.Hash;
             var members = new List<OfflinePoolPolicy.Member>();
             var cards = new List<Card>();
             IEnumerable<OfflinePoolPolicy.Member> source = manifest.Standard;
             if (format == GenerationFormat.Wild) source = source.Concat(WildExtra(manifest));
-            foreach (var m in source)
+            foreach (var item in source)
             {
+                var m = CardSets.Client.ConstructedPrintings.Member(item, build);
                 // Hero cards never belong to a random pool (legacy pools excluded them too). Neither did they hold
                 // locations: each task keeps its current card-type behaviour (owner ruling, 2026-11-16).
                 if (m.Type == "HERO" || m.Type == "LOCATION") continue;
@@ -81,13 +82,15 @@ namespace SabberStoneCore.Model.RandomPools
                 // (same destination rule as OfflineCardPools.Candidates).
                 if (m.Tags.TryGetValue(2247, out int colossal) && colossal > 0 &&
                     destination != PoolDestination.Hand && destination != PoolDestination.Deck) continue;
-                var card = OfflinePoolManifest.Definition(m);
+                var card = CardSets.Client.ConstructedPrintings.Resolve(OfflinePoolManifest.Definition(m), build);
                 if (card == null || !card.Implemented) continue;
+                if (card.Type == CardType.HERO || card.Type == CardType.LOCATION) continue;
                 // Retail-banned groups (#481): always-banned groups (Old Gods, quests, Fabled, three-rune, ...) never
                 // roll; conditional groups (Herald, Imbue, C'Thun, Galakrond/Invoke) roll only for a controller whose
                 // starting deck unlocked them.
                 if (GenerationBans.Banned(card, m, unlocked)) continue;
-                members.Add(m); cards.Add(card);
+                members.Add(m);
+                cards.Add(card);
             }
             _members = members.ToArray(); _all = cards.ToArray();
             _byId = new Dictionary<string, OfflinePoolPolicy.Member>(StringComparer.Ordinal);
@@ -114,7 +117,8 @@ namespace SabberStoneCore.Model.RandomPools
             var manifest = game.OfflinePools ?? (game.FormatType == FormatType.FT_CLASSIC ? OfflinePoolManifest.Classic : OfflinePoolManifest.Installed);
             var slot = PerManifest.GetValue(manifest, _ => new Slot());
             var unlocked = GenerationBans.Unlocked(controller ?? source?.Controller);
-            return slot.Pools.GetOrAdd((game.PoolFormat, destination, unlocked), key => new MatchRandomPool(manifest, key.Item1, key.Item2, key.Item3));
+            return slot.Pools.GetOrAdd((game.PoolFormat, destination, unlocked, game.ConstructedBuild),
+                key => new MatchRandomPool(manifest, key.Item1, key.Item2, key.Item3, key.Item4));
         }
 
         /// <summary>Every generatable card (the AllStandard shape): no heroes.</summary>

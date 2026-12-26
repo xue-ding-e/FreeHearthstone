@@ -39,6 +39,9 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             void Target(Card c) => c.SetPlayRequirements(new Dictionary<PlayReq,int> { {PlayReq.REQ_TARGET_TO_PLAY,0} });
             void MinionTarget(Card c) => c.SetPlayRequirements(new Dictionary<PlayReq,int> {
                 {PlayReq.REQ_MINION_TARGET,0}, {PlayReq.REQ_TARGET_TO_PLAY,0} });
+            // Shadow of Demise (RLK_567) is the Wild printing of CORE_RLK_567: one held-form module,
+            // enrolled on hand entry and transformed by the shared RLK_567e2 defining enchantment.
+            register(86092,"RLK_567",Sets.ShadowOfDemise.Configure);
             Add(111972,"GDB_310",new Power {
                 Trigger=SpellburstRules.AfterSpell(ComplexTask.DrawFromDeck(2,SelfCondition.IsSpell))
             });
@@ -73,6 +76,13 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
                 int amount=SpellDamageRules.Amount((IPlayable)s,0);
                 if (amount>0) new DamageTask(amount,EntityType.TARGET).Process(g,c,s,t,k);
             })},Target);
+
+            // DMF_512 Cloak of Shadows: Give your hero Stealth until your next turn.
+            // The shared one-turn Stealth enchantment applies through Character._modifiedStealth and removes itself
+            // on the controller's next TURN_START, so it stays active through the opponent's turn like Conceal.
+            Add(61154,"DMF_512",new Power {
+                PowerTask=new AddEnchantmentTask("DMF_512e",EntityType.HERO) });
+            Add(61155,"DMF_512e",Power.OneTurnStealthEnchantmentPower);
 
             Add(61159,"DMF_515",new Power {
                 PowerTask=ComplexTask.DrawFromDeck(1,SelfCondition.IsSpell),

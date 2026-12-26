@@ -15,6 +15,8 @@ namespace SabberStoneCore.Model
                 location.ZonePosition = -1;
                 // Free the slot and emit GRAVEYARD now; enchantment removal queues granted Deathrattles.
                 location.Controller.GraveyardZone.MoveTo(location);
+                // GDB_142 无界空宇: a location leaving play for the graveyard is a card destroyed.
+                CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(location);
                 location[GameTag.DAMAGE] = 0;
             }
             // Final charges free their slot now; GraveYard queues their Deathrattle after the recipe.
@@ -46,6 +48,8 @@ namespace SabberStoneCore.Model
                 minion.Zone.Remove(minion);
                 if (minion.HasDeathrattle) minion.ActivateTask(PowerActivation.DEATHRATTLE);
                 minion.Controller.GraveyardZone.Add(minion);
+                // GDB_142 无界空宇: every card that dies is a card destroyed.
+                CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(minion);
                 minion.Controller.NumFriendlyMinionsThatDiedThisTurn++;
                 CurrentPlayer.NumMinionsPlayerKilledThisTurn++;
                 NumMinionsKilledThisTurn++;

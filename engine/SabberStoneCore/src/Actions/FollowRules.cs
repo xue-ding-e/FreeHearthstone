@@ -14,7 +14,7 @@ namespace SabberStoneCore.Actions
     {
         public static bool IsGrant(Enchantment actor) => IsGrantCard(actor.Card.Id);
 
-        public static bool IsGrantCard(string id) => id is "CAP_002e" or "CAP_101e" or "CAP_402e" or "CAP_802e1";
+        public static bool IsGrantCard(string id) => id is CardSets.Client.WildCardIds.CapsuleGrant002e or CardSets.Client.WildCardIds.CapsuleGrant101e or CardSets.Client.WildCardIds.CapsuleGrant402e or CardSets.Client.WildCardIds.CapsuleGrant802e1 or CardSets.Client.WildCardIds.Gdb136e;
 
         internal static void HandExit(IPlayable bearer, bool trade = false)
         {

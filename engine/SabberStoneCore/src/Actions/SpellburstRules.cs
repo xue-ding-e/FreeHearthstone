@@ -1,6 +1,7 @@
-﻿#region copyright
+#region copyright
 // SoloStone rules built on SabberStone. SabberStone is AGPL; see LICENSE.
 #endregion
+using System;
 using SabberStoneCore.Conditions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -21,22 +22,45 @@ namespace SabberStoneCore.Actions
         /// <summary>
         /// The listener is still live at dispatch: spent or silenced owners have no keyword left, a spell that killed the
         /// owner removed the listener with the death, and a weapon must still be equipped. Untouchable minions (including
-        /// Dormant ones) are outside the game and never fire even when a trigger of theirs somehow got activated. A minion
+        /// Dormant ones) are outside the game and never fire even when a trigger of theirs somehow got activated. A
+        /// location (GDB_136t The Galaxy's Lens) must still be on its controller's board with Durability left. A minion
         /// summoned by the resolving spell activates after the sequence was validated, so it stays unvalidated for that
         /// spell and does not fire off its own summoning spell (retail rule).
         /// </summary>
         private static readonly SelfCondition ListenerLive = new SelfCondition(owner =>
             owner[GameTag.SPELLBURST] <= 0 ? false
                 : owner is Minion m ? m.Zone == m.Controller.BoardZone && !m.ToBeDestroyed && !m.Untouchable && !m.IsSilenced
-                : owner is Weapon w && w.Controller.Hero.Weapon == w);
+                : owner is Weapon w ? w.Controller.Hero.Weapon == w
+                : owner is BoardObject b ? b.Zone == b.Controller.BoardZone && !b.ToBeDestroyed && b.Durability > 0
+                : false);
 
         /// <summary>
         /// A one-shot Spellburst trigger. Fires after the owner's controller casts a spell (only the first time), spends
         /// the keyword (SPELLBURST=0 with a TAG_CHANGE the client turns into removing the lightning-bolt icon) and then
         /// removes itself, so a second spell cannot fire it and copies of the owner carry no fresh Spellburst.
+        /// <paramref name="keepKeyword"/> adds the SPACE GDB_127 K'ara exception: when the predicate accepts the cast
+        /// spell (Shadow spells), the effect still fires but SPELLBURST stays live and the listener stays registered;
+        /// any other spell spends the keyword as usual, after which ListenerLive keeps the spent listener silent.
         /// </summary>
-        internal static Trigger AfterSpell(ISimpleTask effect)
+        internal static Trigger AfterSpell(ISimpleTask effect, Func<Spell, bool> keepKeyword = null)
         {
+            if (keepKeyword != null)
+            {
+                return new SpellburstTrigger
+                {
+                    TriggerSource = TriggerSource.FRIENDLY,
+                    // Removal is decided by the spell's school at each dispatch, so the listener stays subscribed; once a
+                    // non-kept spell sets SPELLBURST=0, ListenerLive rejects every later cast.
+                    RemoveAfterTriggered = false,
+                    OwnerCondition = ListenerLive,
+                    SingleTask = ComplexTask.Create(
+                        new CustomTask((g, c, s, t, stack) =>
+                        {
+                            if (!(t is Spell cast) || !keepKeyword(cast)) s[GameTag.SPELLBURST] = 0;
+                        }),
+                        effect)
+                };
+            }
             return new SpellburstTrigger
             {
                 TriggerSource = TriggerSource.FRIENDLY,

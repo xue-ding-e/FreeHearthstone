@@ -82,6 +82,10 @@ public static class LocalBot
         }
 #if ENGINE_SOURCE
         if (task is ActivateOldGodTask) return 30;
+        if (task is ActivateTitanAbilityTask) return 30;
+        // Launching turns the waiting Permanent into a board minion; the search then judges the result. Keep it above
+        // ordinary card plays so a bot that can afford the 5-mana launch actually does so.
+        if (task is LaunchStarshipTask) return 30;
         if (task.PlayerTaskType == PlayerTaskType.ACTIVATE_LOCATION)
         {
             if (id == "TLC_446t1") return 45.0 - task.ActionTarget.Cost;

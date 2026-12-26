@@ -402,7 +402,8 @@ public static class Program
         // Repairs replay with the recorded pool and transform-option policies unless the pool policy is being renewed.
         Simulation.Finish(fresh, Simulation.Run(fresh, pools: pools, frozenRandomPools: old.RandomPoolPolicyVersion == null && !renewPools,
             legacyTransformOptionTags: !old.IndependentTransformOptionTags, legacyChoiceResolution: !old.ResolvedChooseOneBranches,
-            legacyPoolReplay: schema == 2, legacyCombatQueue: !old.IsolatedCombatWave));
+            legacyPoolReplay: schema == 2, legacyCombatQueue: !old.IsolatedCombatWave,
+            legacyBranchAndSecretHistory: !old.TracksBranchAndSecretHistory));
         if (schema == 3)
         {
             if (fresh.PoolManifestHash != old.PoolManifestHash) throw new InvalidOperationException("pool snapshot was not used");

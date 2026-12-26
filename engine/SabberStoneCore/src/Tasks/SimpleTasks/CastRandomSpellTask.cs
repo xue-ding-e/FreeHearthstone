@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -24,11 +24,13 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 	{
 		private readonly Func<Card, bool> _condition;
 		private readonly bool _phaseShift;
+		private readonly ICharacter _preferredTarget;
 
-		public CastRandomSpellTask(Func<Card, bool> condition = null, bool phaseShift = true)
+		public CastRandomSpellTask(Func<Card, bool> condition = null, bool phaseShift = true, ICharacter preferredTarget = null)
 		{
 			_condition = condition;
 			_phaseShift = phaseShift;
+			_preferredTarget = preferredTarget;
 		}
 
 		public override TaskState Process(in Game game, in Controller controller, in IEntity source,
@@ -68,13 +70,20 @@ namespace SabberStoneCore.Tasks.SimpleTasks
                 randChooseOne = rnd.Next(1, spellToCast.ChooseOnePlayables.Length + 1);
                 var profile = Generic.SpellTargetingProfile(spellToCast, randChooseOne);
                 var legal = profile.ValidPlayTargets.Where(profile.IsValidPlayTarget).ToArray();
-                randTarget = legal.Length == 0 ? null : legal[rnd.Next(legal.Length)];
+                // TITANS TTN_090 Prison of Yogg-Saron: prefer the chosen character when it is a legal target.
+                randTarget = _preferredTarget != null && Array.IndexOf(legal, _preferredTarget) >= 0
+                    ? _preferredTarget
+                    : legal.Length == 0 ? null : legal[rnd.Next(legal.Length)];
                 if (randTarget != null) spellToCast.CardTarget = randTarget.Id;
             }
             else
             {
                 // Preserve legacy RNG order for existing non-mode random casts.
-                randTarget = spellToCast.GetRandomValidTarget();
+                randTarget = IsLegalPreferredTarget(spellToCast, _preferredTarget)
+                    ? _preferredTarget
+                    : spellToCast.GetRandomValidTarget();
+                if (_preferredTarget != null && ReferenceEquals(randTarget, _preferredTarget))
+                    spellToCast.CardTarget = randTarget.Id;
                 randChooseOne = spellToCast.IsSecret && c.SecretZone.IsFull ? 0 : rnd.Next(1, 3);
             }
 
@@ -104,6 +113,16 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			c.Choice = choiceTemp;
 
 			return TaskState.COMPLETE;
+		}
+
+		// TITANS TTN_090 Prison of Yogg-Saron: the chosen character is used as the target only while it is still a
+		// living, targetable board character for this spell; otherwise the normal random selection runs.
+		private static bool IsLegalPreferredTarget(Playable spell, ICharacter preferred)
+		{
+			if (preferred == null || preferred.Game != spell.Game || preferred.ToBeDestroyed) return false;
+			if (preferred is Minion minion && (minion.IsDead || minion.Zone != minion.Controller.BoardZone)) return false;
+			if (preferred is Hero hero && hero.Health <= 0) return false;
+			return spell.TargetingRequirements(preferred);
 		}
 	}
 }

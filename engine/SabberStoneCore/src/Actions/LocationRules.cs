@@ -34,19 +34,33 @@ namespace SabberStoneCore.Actions
                 source.ToBeDestroyed || source.Durability <= 0 || source.Location.ConditionLocked || activation?.Task == null)
                 return false;
             if (activation.RequiresFreeSlot && controller.BoardZone.IsFull && source.Durability != 1) return false;
-            if (activation.Target == LocationTargetKind.None) return target == null &&
-                (activation.TargetCondition == null || activation.TargetCondition(controller, null));
-            if (activation.Target == LocationTargetKind.Character && target is Hero hero)
+            LocationTargetKind targetKind = TargetKind(controller, source);
+            bool conditionMet(IPlayable candidate) =>
+                CardSets.Client.WildEffectHooks.LocationTargetAllowed?.Invoke(controller, source, candidate)
+                ?? (activation.TargetCondition == null || activation.TargetCondition(controller, candidate));
+            if (targetKind == LocationTargetKind.None) return target == null && conditionMet(null);
+            if (targetKind == LocationTargetKind.Character && target is Hero hero)
                 return hero.Game == game && hero == hero.Controller.Hero && !hero.ToBeDestroyed &&
                     (hero.Controller == controller || !hero.IsImmune && !hero.CantBeTargetedByOpponents) &&
-                    (activation.TargetCondition == null || activation.TargetCondition(controller, target));
-            return (activation.Target == LocationTargetKind.Minion || activation.Target == LocationTargetKind.Character) && target is Minion minion &&
+                    conditionMet(target);
+            return (targetKind == LocationTargetKind.Minion || targetKind == LocationTargetKind.Character) && target is Minion minion &&
                 minion.Game == game && game.IdEntityDic.TryGetValue(minion.Id, out var actual) && actual == minion &&
                 (minion.Zone == controller.BoardZone || minion.Zone == controller.Opponent.BoardZone) &&
-                (activation.TargetCondition == null || activation.TargetCondition(controller, target)) &&
+                conditionMet(target) &&
                 !minion.Untouchable && !minion.IsDormant && !minion.ToBeDestroyed &&
                 (minion.Controller == controller ||
                  (!minion.IsImmune && !minion.HasStealth && !minion.CantBeTargetedByOpponents));
+        }
+
+        /// <summary>Effective activation target kind: a Wild hook may adapt it per location (GDB_136t The Galaxy's Lens
+        /// activates untargeted until it absorbs a spell that needs a target); otherwise the printed
+        /// LocationActivation.Target. Read by <see cref="CanActivate"/> and by Controller option generation so the
+        /// offered ActivateLocationTask options and the accepted activations agree.</summary>
+        public static LocationTargetKind TargetKind(Controller controller, IPlayable location)
+        {
+            var activation = location?.Power?.LocationActivation;
+            if (activation == null) return LocationTargetKind.None;
+            return CardSets.Client.WildEffectHooks.LocationTargetKind?.Invoke(controller, location) ?? activation.Target;
         }
 
         public static bool Activate(Controller controller, IPlayable actor, IPlayable target = null)
@@ -105,6 +119,9 @@ namespace SabberStoneCore.Actions
                 }
             }
             source.Location.UsesCompleted++;
+            // Wild listeners ("After you use a location"): run after the charge/durability accounting above, before
+            // death processing, so armor/rewards observe the completed activation.
+            CardSets.Client.WildEffectHooks.LocationUsed?.Invoke(controller, source);
             // Deathrattles can summon; finish their deferred summon events before the next decision.
             do { game.DeathProcessingAndAuraUpdate(); }
             while (game.SummonedMinions.Count != 0 || game.DeadMinions.Count != 0 || game.DeadBoardObjects.Count != 0);
@@ -142,9 +159,22 @@ namespace SabberStoneCore.Actions
             .Where(e => !e.ToBeDestroyed && e.Durability > 0).ToArray();
         public static bool ValidReopenTarget(Controller c, IPlayable target) => target != null && ReopenTargets(c).Any(e => ReferenceEquals(e, target));
         public static void Reopen(BoardObject source) { source.IsExhausted = false; source[GameTag.EXHAUSTED] = 0; source[GameTag.LOCATION_ACTION_COOLDOWN] = 0; }
-        public static bool TargetsLocations(Card card) => card.Power?.BattlecryLocationTarget is LocationTargetKind.EnemyLocation or LocationTargetKind.Location;
-        public static BoardObject[] PlayTargets(Controller c, Card card) => card.Power?.BattlecryLocationTarget == LocationTargetKind.Location ? ReopenTargets(c) : BattlecryTargets(c);
-        public static bool ValidPlayTarget(Controller c, Card card, IPlayable target) => card.Power?.BattlecryLocationTarget == LocationTargetKind.Location ? ValidReopenTarget(c, target) : IsValidBattlecryTarget(c, target);
+        public static bool TargetsLocations(Card card) => card.Power?.BattlecryLocationTarget is LocationTargetKind.EnemyLocation or LocationTargetKind.Location or LocationTargetKind.FriendlyLocation;
+        public static BoardObject[] PlayTargets(Controller c, Card card) => card.Power?.BattlecryLocationTarget switch
+        {
+            LocationTargetKind.Location => ReopenTargets(c),
+            LocationTargetKind.FriendlyLocation => c.BoardZone.GetLocations().Where(e => !e.ToBeDestroyed && e.Durability > 0).ToArray(),
+            _ => BattlecryTargets(c)
+        };
+        public static bool ValidPlayTarget(Controller c, Card card, IPlayable target) => card.Power?.BattlecryLocationTarget switch
+        {
+            LocationTargetKind.Location => ValidReopenTarget(c, target),
+            LocationTargetKind.FriendlyLocation => target == null
+                ? !c.BoardZone.GetLocations().Any(e => !e.ToBeDestroyed && e.Durability > 0)
+                : target is BoardObject location && location.Controller == c && location.Zone == c.BoardZone &&
+                    !location.ToBeDestroyed && location.Durability > 0,
+            _ => IsValidBattlecryTarget(c, target)
+        };
 
         public static BoardObject[] BattlecryTargets(Controller controller) =>
             controller.Opponent.BoardZone.GetLocations().Where(location => !location.ToBeDestroyed && location.Durability > 0).ToArray();

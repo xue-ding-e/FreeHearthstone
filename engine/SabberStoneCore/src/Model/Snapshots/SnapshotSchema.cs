@@ -16,12 +16,48 @@ namespace SabberStoneCore.Model.Snapshots
     // Field-layout fingerprints reject incompatible engine revisions instead of losing new state.
     internal static class SnapshotSchema
     {
+        // Historical definition bytes encode extension type IDs by position. The PlayerTasks namespace block was
+        // published as one sorted snapshot; newly added task classes (e.g. ForgeCardTask) or compiler-generated
+        // closures (e.g. TradeCardTask+<>c) must be appended after the published extensions instead of being
+        // inserted into that block, which would renumber every historical type after them.
+        private sealed class PlayerTaskClosureSlot1 { }
+        private sealed class PlayerTaskClosureSlot2 { }
+        private sealed class PlayerTaskClosureSlot3 { }
+        private sealed class PlayerTaskClosureSlot4 { }
+        private sealed class PlayerTaskClosureSlot5 { }
+        private sealed class PlayerTaskClosureSlot6 { }
+        private static Type Closure(Type owner, string name, Type fallback) =>
+            owner.GetNestedType(name, BindingFlags.NonPublic) ?? fallback;
+        private static readonly Type[] HistoricalPlayerTasks =
+        {
+            typeof(Tasks.PlayerTasks.ActivateLocationTask),
+            typeof(Tasks.PlayerTasks.ChooseTask),
+            Closure(typeof(Tasks.PlayerTasks.ChooseTask), "<>c", typeof(PlayerTaskClosureSlot1)),
+            typeof(Tasks.PlayerTasks.ConcedeTask),
+            typeof(Tasks.PlayerTasks.EndTurnTask),
+            typeof(Tasks.PlayerTasks.HeroAttackTask),
+            typeof(Tasks.PlayerTasks.HeroPowerTask),
+            typeof(Tasks.PlayerTasks.MinionAttackTask),
+            typeof(Tasks.PlayerTasks.PlayCardTask),
+            Closure(typeof(Tasks.PlayerTasks.PlayCardTask), "<>c__DisplayClass1_0", typeof(PlayerTaskClosureSlot2)),
+            Closure(typeof(Tasks.PlayerTasks.PlayCardTask), "<>c__DisplayClass3_0", typeof(PlayerTaskClosureSlot3)),
+            Closure(typeof(Tasks.PlayerTasks.PlayCardTask), "<>c__DisplayClass5_0", typeof(PlayerTaskClosureSlot4)),
+            Closure(typeof(Tasks.PlayerTasks.PlayCardTask), "<>c__DisplayClass7_0", typeof(PlayerTaskClosureSlot5)),
+            Closure(typeof(Tasks.PlayerTasks.PlayCardTask), "<>c__DisplayClass9_0", typeof(PlayerTaskClosureSlot6)),
+            typeof(Tasks.PlayerTasks.PlayerTask),
+            typeof(Tasks.PlayerTasks.PlayerTaskType),
+            typeof(Tasks.PlayerTasks.PrepareCardTask),
+            typeof(Tasks.PlayerTasks.TradeCardTask),
+        };
+        private static readonly Type[] NewPlayerTaskTypes = typeof(Game).Assembly.GetTypes()
+            .Where(t => t.Namespace == "SabberStoneCore.Tasks.PlayerTasks"
+                && !HistoricalPlayerTasks.Contains(t) && t != typeof(Tasks.PlayerTasks.ActivateOldGodTask))
+            .OrderBy(t => t.FullName, StringComparer.Ordinal).ToArray();
         // Append extensions after the original sorted table: historical definition bytes use these IDs.
         private static readonly Type[] Extensions = new[] { typeof(Rewind.RewindTransaction), typeof(Rewind.RewindStage),
             typeof(Kettle.PowerHistoryResetGame) }
             // Published Kettle options retain their executable task cache, including abstract list element types.
-            .Concat(typeof(Game).Assembly.GetTypes().Where(t => t.Namespace == "SabberStoneCore.Tasks.PlayerTasks" && t != typeof(Tasks.PlayerTasks.ActivateOldGodTask))
-                .OrderBy(t => t.FullName, StringComparer.Ordinal))
+            .Concat(HistoricalPlayerTasks)
             .Concat(new[] { typeof(Tasks.SimpleTasks.LeylineRepeatTask) })
             // Card-state extensions also stay outside the historical sorted type IDs.
             .Concat(new[] { typeof(DormantDefinition), typeof(Actions.ShatterDefinition),
@@ -72,7 +108,12 @@ namespace SabberStoneCore.Model.Snapshots
             // historical definition type IDs keep their numbers and pinned definitions/goldens stay unchanged.
             .Concat(new[] { typeof(Actions.SpellburstRules.SpellburstTrigger) })
             .Concat(new[] { typeof(Actions.RunDeckMutation), typeof(Actions.RunDeckMutationKind) })
-            .Concat(new[] { typeof(HeistProgressFact), typeof(HeistProgressKind) }).ToArray();
+            .Concat(new[] { typeof(HeistProgressFact), typeof(HeistProgressKind) })
+            // New PlayerTasks-namespace types (real task classes and compiler-generated closures) ride at the end:
+            // inserting them into the historical sorted block would renumber published definition type IDs.
+            .Concat(NewPlayerTaskTypes)
+            // The delayed host-destruction task must not shift any encoded history definition.
+            .Append(typeof(Tasks.SimpleTasks.DestroyAttachedMinionTask)).ToArray();
         private static readonly string[] Namespaces = {
             "SabberStoneCore.Model", "SabberStoneCore.Model.Entities", "SabberStoneCore.Model.Zones",
             "SabberStoneCore.Config", "SabberStoneCore.Enums", "SabberStoneCore.Enchants",

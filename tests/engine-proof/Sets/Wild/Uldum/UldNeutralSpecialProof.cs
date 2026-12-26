@@ -9,6 +9,17 @@ internal static class UldNeutralSpecialProof
 {
     private static void Expect(bool value, string message) => Core2026Proof.Check(value, message);
 
+    // Resolve the one-off Battlecry before testing other Discover sources. A later pick
+    // must receive only the ongoing discount(s), even with Archaeologist still alive.
+    private static void ResolveArchaeologist(Game game, Controller owner, string id)
+    {
+        Play(game, owner, id);
+        CoreCostProof.Answer(game, owner.Choice.Choices.First());
+        var reward = owner.HandZone.Single();
+        Expect(reward.AppliedEnchantments?.Any(e => e.Card.Id == "ULD_309e") == true, "own Discover receives the discount");
+        owner.SetasideZone.Add(owner.HandZone.Remove(reward));
+    }
+
     internal static void Run()
     {
         UldumProof.Case("ULD_209", (g, p, id) =>
@@ -22,7 +33,7 @@ internal static class UldNeutralSpecialProof
         UldumProof.Case("ULD_209", (g, p, id) =>
         {
             var quest = (Spell)Play(g, p, "TLC_460");
-            Play(g, p, "ULD_309");
+            Play(g, p, "TLC_483");
             Play(g, p, id);
             int choice = p.Choice.Choices.First(i => g.IdEntityDic[i].Card.Id != "ULD_209t");
             CoreCostProof.Answer(g, choice);
@@ -58,7 +69,8 @@ internal static class UldNeutralSpecialProof
         });
         UldumProof.Case("ULD_309", (g, p, id) =>
         {
-            Play(g, p, id);
+            // The ongoing discount belongs to Vault Breaker. Archaeologist now discounts only its own Battlecry.
+            Play(g, p, "TLC_483");
             foreach (var source in new[] { "DED_002", "TIME_432", "TIME_701" })
             {
                 var game = g.CloneExact(history: true);
@@ -78,16 +90,22 @@ internal static class UldNeutralSpecialProof
                     ? own.Zone == owner.HandZone : own.Zone == owner.DeckZone && own.Cost == own.Card.Cost),
                     source + " preserves originals on copy");
             }
-            Play(g, p, "ULD_188");
+            var before = g.CloneExact(history: true);
+            Play(before, before.Player1, "ULD_188");
+            CoreCostProof.Answer(before, before.Player1.Choice.Choices.First());
+            var copy = before.Player1.HandZone.Single();
+            Expect(copy.Cost == Math.Max(0, Add(before.Player1, copy.Card.Id).Cost - 1), "ULD_188 discount after Discover");
+            Play(g, p, id);
             CoreCostProof.Answer(g, p.Choice.Choices.First());
             var picked = p.HandZone.Single();
             var baseline = Add(p, picked.Card.Id);
             Expect(picked.AppliedEnchantments?.Any(e => e.Card.Id == "ULD_309e") == true
-                && picked.Cost == Math.Max(0, baseline.Cost - 1), "discount after Discover");
+                && picked.Cost == Math.Max(0, baseline.Cost - 2), "Battlecry and ongoing discount stack");
         });
         UldumProof.Case("ULD_309", (g, p, id) =>
         {
-            Play(g, p, id);
+            ResolveArchaeologist(g, p, id);
+            Play(g, p, "TLC_483");
             Play(g, p, "TLC_483");
             var quest = (Spell)Play(g, p, "TLC_460");
             QuestRules.Advance(quest, quest.QuestTotalProgress - 1);
@@ -113,7 +131,8 @@ internal static class UldNeutralSpecialProof
         });
         UldumProof.Case("ULD_309", (g, p, id) =>
         {
-            Play(g, p, id);
+            ResolveArchaeologist(g, p, id);
+            Play(g, p, "TLC_483");
             var location = DiscoverRealProof.Deck(p, "JAIL_877").Single();
             Play(g, p, "CORE_DS1_184");
             CoreCostProof.Answer(g, p.Choice.Choices.Single());

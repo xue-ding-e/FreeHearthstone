@@ -6,6 +6,11 @@
     <Nullable>disable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../tests/shared/KingsbaneFixture.cs" Link="KingsbaneFixture.cs" />
+    <Compile Include="../../../shared/DeckIndex/CardLookup.cs" Link="CardLookup.cs" />
     <ProjectReference Include="..\..\src\SoloStone.Server.Rules\SoloStone.Server.Rules.csproj" />
+    <None Update="card-coverage-baseline.violet-hold.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="card-coverage-baseline.black-empire.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../tests/deck-codes/latest-wild-decks.json" Link="latest-wild-decks.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

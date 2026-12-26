@@ -53,7 +53,8 @@ namespace SabberStoneCore.Actions
             if (definition.Id == "CATA_470t1" || definition.Id == "JAIL_EVENT_100t") StoreCard(c, GeneratedDecision, definition, 0);
         }
         internal static Card DecisionDefinition(Controller c, int dbfId) => dbfId == 127644 || dbfId == 133446
-            ? Entries(c, GeneratedDecision).LastOrDefault()?.Card : Cards.FromAssetId(dbfId);
+            ? Entries(c, GeneratedDecision).LastOrDefault()?.Card
+            : c.Game.UsesCurrentPrintings ? c.Game.MatchCard(Cards.FromAssetId(dbfId)) : Cards.FromAssetId(dbfId);
         internal static void ClearGeneratedDecision(Controller c)
         {
             foreach (var entry in Entries(c, GeneratedDecision)) Remove(entry);
@@ -75,10 +76,20 @@ namespace SabberStoneCore.Actions
         public static bool CopiedFromOpponent(IPlayable card) => card[CopySourceController] == card.Controller.Opponent.PlayerId;
         private const int PlayEligibilityTagBase = 0x60000000;
         public static bool HeldOpponentCopy(IPlayable card) => card[HeldCopyPlayed] != 0;
-        public static void MarkCopy(IPlayable source, IPlayable copy) => MarkCopy(source.Controller, copy);
+        public static void MarkCopy(IPlayable source, IPlayable copy)
+        {
+            if ((copy.Game[Tracking] & 2) != 0) copy[CopySourceController] = source.Controller.PlayerId;
+            CardSets.Client.CompleteRevendreth.MarkOpponentCopy(source.Controller, copy, source.Id);
+        }
         public static void MarkCopy(Controller sourceController, IPlayable copy)
         {
             if ((copy.Game[Tracking] & 2) != 0) copy[CopySourceController] = sourceController.PlayerId;
+            if (sourceController == copy.Controller.Opponent)
+            {
+                // Definition-only opponent-deck Discovers have no pre-bound physical source.
+                var original = sourceController.DeckZone.FirstOrDefault(p => p.Card.IsSameCardAs(copy.Card));
+                CardSets.Client.CompleteRevendreth.MarkOpponentCopy(sourceController, copy, original?.Id ?? 0);
+            }
         }
         internal static void CaptureTracking(Game game)
         {

@@ -192,69 +192,8 @@ internal sealed class PersonalDecks
     }
 }
 
-internal sealed class CardLookup
+internal sealed partial class CardLookup
 {
-    private readonly Dictionary<int,string[]> rows=new();
-    private readonly Dictionary<string,int> dbfs=new(StringComparer.Ordinal);
-    internal string Meta { get; }
-    internal CardLookup(Stream source)
-    {
-        using var input=new StreamReader(source,new UTF8Encoding(false,true));
-        var header=input.ReadLine()?.Split('\t');
-        if(header==null||header.Length!=2||header[0]!="arena-card-index-v1")throw new InvalidDataException();
-        Meta=header[1];
-        while(input.ReadLine() is string row)
-        {
-            var fields=row.Split('\t');
-            if(fields.Length!=6 || !int.TryParse(fields[0],out int dbf)||dbf<=0||!int.TryParse(fields[4],out _))throw new InvalidDataException();
-            rows.Add(dbf,fields);
-            dbfs.Add(fields[1],dbf);
-        }
-    }
-    // The game still checks the local craft ledger and requires confirmation. Combat
-    // capability is not a prerequisite for a player to request a collection copy.
-    internal bool Available(string id)=>dbfs.TryGetValue(id,out var dbf) && (Bits(dbf)&(32|64|128|256))==32;
-    private int Number(string key) => dbfs.TryGetValue(key,out var n)?n:throw new InvalidDataException("unknown_card");
-    private int Bits(int db) => rows.TryGetValue(db,out var row)?int.Parse(row[4],CultureInfo.InvariantCulture):0;
-    private string Card(int db) => rows.TryGetValue(db,out var r)?r[5]+" · "+r[1]:"未知 DBF "+db;
-    internal string ClassName(int db)=>rows.TryGetValue(db,out var r)?r[2] switch
-    {
-        "DEATHKNIGHT"=>"死亡骑士","DEMONHUNTER"=>"恶魔猎手","DRUID"=>"德鲁伊","HUNTER"=>"猎人",
-        "ROGUE"=>"潜行者","MAGE"=>"法师","PALADIN"=>"圣骑士","PRIEST"=>"牧师","SHAMAN"=>"萨满",
-        "WARLOCK"=>"术士","WARRIOR"=>"战士",_=>"其他职业"
-    }:"未知职业";
-    private string Reason(int card,int format,int owner=0)
-    {
-        if (!rows.ContainsKey(card))return "未知编号";
-        if ((Bits(card)&64)!=0)return "英雄外观不能作为套牌卡牌";
-        if ((Bits(card)&256)!=0)return "此印刷版本效果有差异";
-        if (owner!=0 && (Bits(owner)&16)==0)return "副牌未支持";
-        int allowed = format==1?2:format==2?1:0;
-        if ((Bits(card)&(allowed|(owner==0?4:0)))!=0)return "";
-        if (allowed==0) return "模式未支持";
-        return (Bits(card)&8)==0 ? ((Bits(card)&32)!=0 ? "可收藏，卡效待补" : "尚未实现") : "池外";
-    }
-    internal int Pending(DeckCodeData data)
-    {
-        return ((Bits(data.Hero)&64)==0?1:0)
-            +data.Cards.Where(r=>Reason(r.dbId,data.Format).Length!=0).Sum(r=>r.qty)
-            +data.Sideboards.Where(b=>Reason(b.dbId,data.Format,b.owner).Length!=0).Sum(b=>b.qty);
-    }
-    internal IEnumerable<string> Entries(DeckCodeData data)
-    {
-        string Line(int card,int count,int owner=0)
-        {
-            string reason=Reason(card,data.Format,owner);
-            return (reason.Length==0?"":"["+reason+"] ")+count+" × "+Card(card);
-        }
-        if ((Bits(data.Hero)&64)==0)yield return "[英雄编号无法识别] "+Card(data.Hero);
-        foreach(var row in data.Cards)yield return Line(row.dbId,row.qty);
-        foreach(var group in data.Sideboards.GroupBy(x=>x.owner))
-        {
-            yield return "备选 · "+Card(group.Key);
-            foreach(var part in group)yield return Line(part.dbId,part.qty,group.Key);
-        }
-    }
     // Current account only. The operator cannot supply a path, request saves through the
     // network or see hidden information. A user must explicitly request this local scan.
     internal (string Text,int Skipped) ExtractProfiles(string folder)

@@ -110,13 +110,98 @@ internal static class DeckCodeChecks
         var trio = Plan(Hunter, Main((underbelly, 1), (neutral[0], 2)), new[] { (underbelly, beast1, 1), (underbelly, beast2, 1), (underbelly, beast3, 1) });
         Check(trio.Sideboards.Single().Source == underbelly && trio.Sideboards.Single().Cards.Count == 3 && trio.SideboardCardsDropped == 0,
             "King of the Underbelly keeps its three picks");
-        // E.T.C. Band Manager and Zilliax Deluxe 3000 own sideboards in the client; this engine has neither, so each is an unusable card:
-        // it and its sideboard are dropped and the rest of the deck is imported. (A modelled-engine owner the profile refuses in a main
-        // deck is dropped by LocalDecks.IsUnsupportedSideboardOwner the same way.)
+        // In a Standard/Mage plan Wild-only E.T.C. and Wild-only Zilliax Deluxe 3000 are not usable Standard cards, so each
+        // owner and its sideboard are dropped and the rest of the deck is imported. Wild admission of both owners is below.
         var unsupported = Plan(Mage, Main(("ETC_080", 1), ("TOY_330", 1), (neutral[0], 2)),
             new[] { ("ETC_080", neutral[1], 1), ("TOY_330", neutral[2], 2) });
         Check(unsupported.Cards.SequenceEqual(new[] { neutral[0], neutral[0] }) && unsupported.Sideboards.Count == 0
-            && unsupported.SideboardCardsDropped == 3 && unsupported.Unusable == 2, "E.T.C. and Zilliax owners are dropped with their sideboards");
+            && unsupported.SideboardCardsDropped == 3 && unsupported.Unusable == 2, "Standard import drops Wild-only E.T.C. and Zilliax with their sideboards");
+
+        // E.T.C. Band Manager and Zilliax Deluxe 3000 are both modelled sideboard owners now.
+        const string etc = "ETC_080", rogue = "HERO_03";
+        Check(!LocalDecks.IsUnsupportedSideboardOwner(etc) && !LocalDecks.IsUnsupportedSideboardOwner("TOY_330")
+            && LocalDecks.HasModelledSideboard(etc) && LocalDecks.SideboardSlotCount(etc) == 3
+            && LocalDecks.HasModelledSideboard("TOY_330") && LocalDecks.SideboardSlotCount("TOY_330") == 3,
+            "E.T.C. and Zilliax Deluxe 3000 are modelled three-slot sideboard owners");
+        var rogueClass = LocalDecks.HeroClass(rogue);
+        var etcBand = new[] { "ULD_003", "WORK_005", "EX1_015" };
+        Check(etcBand.All(id => LocalDecks.SideboardEligible(etc, id, rogueClass) && LocalDecks.IsPlayableWildCard(id)),
+            "E.T.C. band accepts implemented neutral/Rogue minions and spells");
+        Check(LocalDecks.SideboardEligible(etc, "CS2_029", LocalDecks.HeroClass(Mage))
+            && !LocalDecks.SideboardEligible(etc, "CS2_029", rogueClass)
+            && !LocalDecks.SideboardEligible(etc, "TOY_330t97", rogueClass) && LocalDecks.SideboardEligible(etc, "DMF_516", rogueClass),
+            "E.T.C. band follows the deck class and rejects noncollectible tokens");
+        var etcFill = Cards.All.Where(card => card.Collectible && card.Implemented && card.Type == CardType.MINION
+                && card.Rarity != Rarity.LEGENDARY && card.Class == CardClass.NEUTRAL && card.Set == CardSet.EXPERT1
+                && card.Id != etc && card.Id != "REV_018" && !etcBand.Contains(card.Id)
+                && LocalDecks.IsPlayableWildCard(card.Id) && LocalDecks.DeckSize(new[] { card.Id }) == 30
+                && LocalDecks.FabledBundle(card.Id).Count == 0 && !LocalDecks.HasModelledSideboard(card.Id))
+            .OrderBy(card => card.Id, StringComparer.Ordinal).DistinctBy(card => card.Identity).Take(19).Select(card => card.Id).ToArray();
+        Check(etcFill.Length == 19, "fixture: nineteen implemented neutral Wild fillers for a legal 40-card Rogue deck");
+        var etcMain = new[] { etc, "REV_018" }.Concat(etcFill.SelectMany(id => new[] { id, id })).ToArray();
+        var etcPlan = NativeDeckCodeImport.Plan(rogue, "ETC Rogue", "New deck",
+            etcMain.Select(id => (id, 1)), etcBand.Select(id => (etc, id, 1)), wild: true);
+        Check(etcPlan.Dropped == 0 && etcPlan.AwaitingSupport == 0 && etcPlan.Cards.Count == 40
+            && etcPlan.Sideboards.Count == 1 && etcPlan.Sideboards[0].Source == etc && etcPlan.Sideboards[0].Cards.SequenceEqual(etcBand),
+            "Wild E.T.C. Rogue imports whole with its three-card band, nothing dropped and playable");
+        var etcDeck = LocalDecks.WildDraft("ETC Rogue", rogue, etcPlan.Cards.ToArray(), etcPlan.Sideboards, true);
+        Check(etcDeck.CardIds.Count == 40 && LocalDecks.DeckSize(etcDeck.CardIds) == 40 && etcDeck.CardIds.Contains(etc)
+            && etcDeck.Sideboards[etc].SequenceEqual(etcBand) && etcDeck.Build().Count == 40,
+            "complete 40-card Wild Rogue E.T.C. deck validates and builds with its band intact outside the main deck");
+        var etcPartial = NativeDeckCodeImport.Plan(rogue, "ETC Rogue", "New deck",
+            etcMain.Select(id => (id, 1)), etcBand.Take(2).Select(id => (etc, id, 1)), wild: true);
+        Check(etcPartial.Sideboards.Count == 0 && etcPartial.SideboardCardsDropped == 2,
+            "an incomplete two-card E.T.C. band is not accepted by ordinary Wild import");
+        Rejects(() => LocalDecks.WildDraft("Incomplete band", rogue, etcMain,
+            new[] { new LocalSideboard { Source = etc, Cards = etcBand.Take(2).ToList() } }, true),
+            "a complete Wild deck with an incomplete band is refused");
+        var etcOverCopy = new[] { etc, "REV_018", "CS2_182", "CS2_182" }.Concat(Enumerable.Repeat("CS2_179", 36)).ToArray();
+        Rejects(() => LocalDecks.WildDraft("Over copy", rogue, etcOverCopy,
+            new[] { new LocalSideboard { Source = etc, Cards = new List<string> { "CS2_182", "EX1_015", "CS2_200" } } }, true),
+            "Wild admission rejects a band copy beyond the combined main + band limit");
+        var mageBandCard = Cards.All.First(card => card.Collectible && card.Implemented && card.Class == CardClass.MAGE
+            && card.Type == CardType.SPELL && LocalDecks.IsPlayableWildCard(card.Id) && LocalDecks.DeckSize(new[] { card.Id }) == 30).Id;
+        var etcWrongClass = NativeDeckCodeImport.Plan(rogue, "ETC Rogue", "New deck",
+            etcMain.Select(id => (id, 1)), new[] { (etc, mageBandCard, 1), (etc, etcBand[0], 1), (etc, etcBand[1], 1) }, wild: true);
+        Check(etcWrongClass.Sideboards.Count == 0 && etcWrongClass.SideboardCardsDropped == 3,
+            "a Rogue E.T.C. band rejects another class's card and drops the board");
+        var etcUpdated = NativeDeckCodeImport.Plan(rogue, "ETC updated", "New deck",
+            etcMain.Select(id => (id, 1)), new[] { (etc, "DMF_516", 1), (etc, etcBand[0], 1), (etc, etcBand[1], 1) }, wild: true, preserveUnsupported: true);
+        Check(etcUpdated.SideboardCardsDropped == 0 && etcUpdated.Sideboards.Single().Source == etc
+            && etcUpdated.Sideboards.Single().Cards.SequenceEqual(new[] { "DMF_516", etcBand[0], etcBand[1] }) && etcUpdated.AwaitingSupport == 0,
+            "lossless Wild import keeps the newly supported E.T.C. band intact");
+        // Wild Zilliax Deluxe 3000 is admitted: an invalid sideboard (ordinary collectible cards) drops whole while the
+        // main-deck TOY_330 is kept; a complete two-Module-plus-Art row imports whole and is immediately playable.
+        var zilliaxBadBoard = NativeDeckCodeImport.Plan(rogue, "Zilliax", "New deck",
+            Main(("TOY_330", 1), (neutral[0], 2)), new[] { ("TOY_330", neutral[2], 2) }, wild: true);
+        Check(zilliaxBadBoard.Cards.SequenceEqual(new[] { "TOY_330", neutral[0], neutral[0] }) && zilliaxBadBoard.Sideboards.Count == 0
+            && zilliaxBadBoard.Unusable == 0 && zilliaxBadBoard.SideboardCardsDropped == 2,
+            "Wild Zilliax import keeps the main-deck TOY_330 and drops an invalid sideboard whole");
+        var zilliaxFill = new[] { "TOY_330" }.Concat(neutral.Take(14).SelectMany(id => new[] { id, id }).Append(neutral[14])).ToArray();
+        Check(zilliaxFill.Length == 30 && zilliaxFill.Distinct().Count() == 16, "fixture: legal 30-card Wild deck around TOY_330");
+        var zilliaxSlots = new[] { "TOY_330t95", "TOY_330t98", "TOY_330t11" };
+        var zilliaxWild = NativeDeckCodeImport.Plan(rogue, "Zilliax Smith", "New deck",
+            zilliaxFill.Select(id => (id, 1)), zilliaxSlots.Select(id => ("TOY_330", id, 1)), wild: true);
+        Check(zilliaxWild.Cards.Count == 30 && zilliaxWild.Sideboards.Count == 1 && zilliaxWild.Sideboards[0].Source == "TOY_330"
+            && zilliaxWild.Sideboards[0].Cards.SequenceEqual(zilliaxSlots) && zilliaxWild.SideboardCardsDropped == 0
+            && zilliaxWild.Unusable == 0 && zilliaxWild.AwaitingSupport == 0,
+            "Wild Zilliax Deluxe 3000 imports whole with two Modules and one Art Piece, playable");
+        var zilliaxDeck = LocalDecks.WildDraft("Zilliax Smith", rogue, zilliaxWild.Cards.ToArray(), zilliaxWild.Sideboards, true);
+        Check(zilliaxDeck.CardIds.Count == 30 && zilliaxDeck.Sideboards["TOY_330"].SequenceEqual(zilliaxSlots) && zilliaxDeck.Build().Count == 30,
+            "complete Wild Zilliax deck validates and builds with its Module sideboard intact outside the main deck");
+        var zilliaxPartial = NativeDeckCodeImport.Plan(rogue, "Zilliax partial", "New deck",
+            zilliaxFill.Select(id => (id, 1)), new[] { ("TOY_330", "TOY_330t95", 1), ("TOY_330", "TOY_330t11", 1) }, wild: true);
+        Check(zilliaxPartial.Sideboards.Count == 0 && zilliaxPartial.SideboardCardsDropped == 2 && zilliaxPartial.Cards.Count == 30,
+            "an incomplete one-Module-plus-Art Zilliax sideboard is not accepted by ordinary Wild import");
+        var zilliaxDuplicate = NativeDeckCodeImport.Plan(rogue, "Zilliax duplicate", "New deck",
+            zilliaxFill.Select(id => (id, 1)), new[] { ("TOY_330", "TOY_330t95", 2), ("TOY_330", "TOY_330t11", 1) }, wild: true);
+        Check(zilliaxDuplicate.Sideboards.Count == 0 && zilliaxDuplicate.SideboardCardsDropped == 3,
+            "a duplicate-Module Zilliax sideboard is dropped whole by ordinary Wild import");
+        var zilliaxLossless = NativeDeckCodeImport.Plan(rogue, "Zilliax lossless", "New deck",
+            zilliaxFill.Select(id => (id, 1)), zilliaxSlots.Select(id => ("TOY_330", id, 1)), wild: true, preserveUnsupported: true);
+        Check(zilliaxLossless.Sideboards.Single().Source == "TOY_330" && zilliaxLossless.Sideboards.Single().Cards.SequenceEqual(zilliaxSlots)
+            && zilliaxLossless.SideboardCardsDropped == 0 && zilliaxLossless.AwaitingSupport == 0,
+            "lossless Wild import keeps a complete Zilliax configuration as supported, nothing awaiting");
 
         // Expansion pack cards (not in the legacy custom pool) are usable: the editor and the profile accept them (#140 review B1).
         var pack0 = Cards.All.Where(card => LocalShop.IsStandardCard(card) && LocalProfile.KnownLedgerCard(card.Id) && !LocalDecks.IsCustomCard(card.Id) && card.Rarity != Rarity.LEGENDARY
@@ -141,6 +226,12 @@ internal static class DeckCodeChecks
         {
             var orphan = Plan(Mage, Main((LocalDecks.FabledBundle(fabled.Id)[0], 1), (neutral[0], 2)));
             Check(orphan.Cards.Count == 2 && orphan.Unusable == 1, "a Fabled companion without its primary is dropped and counted");
+            var duplicated = NativeDeckCodeImport.Plan(Mage, "Fabled", null,
+                Main((fabled.Id, 1), (LocalDecks.FabledBundle(fabled.Id)[0], 2)), null,
+                wild: true, preserveUnsupported: true);
+            Check(duplicated.Unusable == 1, "each explicit companion occupies a single bundle slot");
+            Refuses(() => NativeDeckCodeImport.RequireCompleteImport(duplicated), DeckCodeRefusalReason.Malformed,
+                "extra companion copies reject the entire import");
         }
 
         // The native fill after an import is skipped silently, once, only for that deck; any other edit paste speaks.
@@ -212,7 +303,10 @@ internal static class DeckCodeChecks
             && Plan(Mage, Main((neutral[0], 2)), name: "​").Name == "New deck", "no usable name falls back to the usual one");
 
         var wild = NativeDeckCodeImport.Plan(Mage, "Wild", null, Main((neutral[0], 2), ("BOT_914", 2)), null, wild: true);
-        Check(wild.Cards.Count == 2 && wild.Unusable == 2, "a Wild code keeps Standard cards and drops unadmitted BOT_914");
+        Check(wild.Cards.Count == 3 && wild.OverLimit == 1 && wild.Dropped == 1,
+            "a duplicate deck generator counts against its legendary copy limit");
+        Refuses(() => NativeDeckCodeImport.RequireCompleteImport(wild), DeckCodeRefusalReason.Malformed,
+            "a lossy draft cannot be committed");
 
         const string druid = "HERO_06", treant = "MEND_046t";
         Check(!Cards.FromId(treant).Collectible && LocalDecks.IsLegalWildCard(treant)

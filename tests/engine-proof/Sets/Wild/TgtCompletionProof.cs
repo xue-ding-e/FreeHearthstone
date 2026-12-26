@@ -78,6 +78,9 @@ internal static class TgtCompletionProof
         Check(ids.All(WildCatalog.IdsAtVersion(10).Except(WildCatalog.IdsAtVersion(9)).Contains),
             "Wave 10 leaves the older eligibility pin intact");
 
+        // Compare the original facts against their replay definitions; current Battlecries
+        // and their 258741 stats are checked independently by CompleteBattlecryProof.
+        var replay = QuestLifecycleProof.Fixture();
         using var facts = JsonDocument.Parse(File.ReadAllText("facts/violet-hold-2026-09.json"));
         var related = "AT_006e AT_011e AT_013e AT_021e AT_024e AT_028e AT_034e AT_036t AT_039e AT_041e AT_049e AT_061e AT_075e AT_089e CS2_101t".Split(' ');
         var expected = ids.Concat(related).ToHashSet(StringComparer.Ordinal);
@@ -86,7 +89,7 @@ internal static class TgtCompletionProof
             if (row.TryGetProperty("snapshot", out _)) continue;
             string id = row.GetProperty("id").GetString();
             if (!expected.Remove(id)) continue;
-            var card = Cards.FromId(id);
+            var card = replay.CardForHistoricalReplay(Cards.FromId(id));
             var tags = row.GetProperty("tags").EnumerateArray().ToDictionary(pair => (GameTag)pair[0].GetInt32(), pair => pair[1].GetInt32());
             Check(card.AssetId == row.GetProperty("dbf").GetInt32() && card.Name == row.GetProperty("name").GetString(),
                 id + " fact identity");
@@ -186,8 +189,9 @@ internal static class TgtCompletionProof
     private static void SpawnOfShadows(Game game, Controller p, IPlayable card)
     {
         Play(game, card);
+        Check(p.Hero.Damage == 4 && p.Opponent.Hero.Damage == 4, "Spawn of Shadows Battlecry hits both heroes");
         Power(game, p.Hero);
-        Check(p.Hero.Damage == 4 && p.Opponent.Hero.Damage == 4, "Spawn of Shadows damages both heroes");
+        Check(p.Hero.Damage == 6 && p.Opponent.Hero.Damage == 8, "Inspire hits both heroes again after healing");
     }
 
     private static void PowerWordGlory(Game game, Controller p, IPlayable spell)
@@ -228,12 +232,14 @@ internal static class TgtCompletionProof
     private static void ConfessorPaletress(Game game, Controller p, IPlayable card)
     {
         Play(game, card);
+        var first = p.BoardZone.Single(m => m != card);
+        Check(first.Card.Rarity == Rarity.LEGENDARY, "Paletress Battlecry summons a Legendary");
         int graveyardBefore = p.GraveyardZone.Count;
         var rngBefore = game.Random.CaptureState();
         Power(game, p.Hero);
         // A Dormant Legendary summon (e.g. TIME_063) sits in a board slot without being Interactable,
         // so scan every slot by entity instead of the Interactable view.
-        var summoned = p.BoardZone.Single(m => m != card);
+        var summoned = p.BoardZone.Single(m => m != card && m != first);
         Check(summoned.Card.Type == CardType.MINION && summoned.Card.Rarity == Rarity.LEGENDARY,
             "Paletress summons a Legendary minion");
         Check(!game.Random.CaptureState().Equals(rngBefore) && p.GraveyardZone.Count == graveyardBefore,
@@ -424,8 +430,10 @@ internal static class TgtCompletionProof
         sleeper[GameTag.DORMANT] = 1;
         var enemy = Summon(p.Opponent, "CS2_050");
         Play(game, card);
-        Power(game);
         Check(sleeper.Untouchable && sleeper.AttackDamage == 0 && enemy.AttackDamage == 1 && totem.AttackDamage == 3,
+            "Valiant Battlecry buffs only friendly interactable Totems");
+        Power(game);
+        Check(sleeper.Untouchable && sleeper.AttackDamage == 0 && enemy.AttackDamage == 1 && totem.AttackDamage == 5,
             "Thunder Bluff Valiant buffs only friendly interactable Totems");
         Check(p.BoardZone.Interactable.Where(m => m.IsRace(Race.TOTEM)).All(m => m.AppliedEnchantments.Any(e => e.Card.Id == "AT_049e")),
             "the Totem summoned by the Hero Power also gains +2 Attack");

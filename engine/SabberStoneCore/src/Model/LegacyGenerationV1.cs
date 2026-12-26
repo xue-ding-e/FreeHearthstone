@@ -52,8 +52,11 @@ namespace SabberStoneCore.Model
             .Select(identity => identity.Substring(0, identity.LastIndexOf(':'))).ToArray();
 
         // Resolve entourage identities only when selected, as before.
-        internal static string[] Entourage(Card source) => Inputs.ContainsKey("Entourage/" + source.Id)
-            ? Ids("Entourage/" + source.Id) : Array.Empty<string>();
+        internal static string[] Entourage(Card source)
+        {
+            string key = "Entourage/" + Loader.ConstructedIds.EffectId(source.Id);
+            return Inputs.ContainsKey(key) ? Ids(key) : Array.Empty<string>();
+        }
 
         internal static string Format(FormatType format) => format == FormatType.FT_STANDARD ? "Standard" : "Wild";
     }

@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using SabberStoneCore.Enchants;
@@ -25,7 +25,7 @@ namespace SabberStoneCore.Auras
 		{
 			// Children are not registered in Game.Auras, so flush their deferred removal here too.
 			for (int i = 0; i < _auras.Count; i++)
-                if (On || Owner.Card.Id != "CATA_470t1" || !(_auras[i] is AdaptiveCostEffect))
+                if (On || !(Owner.Card.Id == "CATA_470t1" || Actions.ZilliaxRules.IsComposed(Owner.Card)) || !(_auras[i] is AdaptiveCostEffect))
 				    _auras[i].Update();
 			if (!On)
 				Owner.Game.Auras.Remove(this);
@@ -74,7 +74,9 @@ namespace SabberStoneCore.Auras
 
 		private void ActivateInternal(IPlayable owner, bool cloning = false)
 		{
-            if (owner.Card.Id == "CATA_470t1")
+            // A combined Zilliax Deluxe 3000 (Pylon + Ticking) keeps only the auras valid for its current zone:
+            // the adaptive cost aura in hand, Pylon's board aura in play.
+            if (owner.Card.Id == "CATA_470t1" || Actions.ZilliaxRules.IsComposed(owner.Card))
             {
                 Actions.GeneratedDefinitionRules.ActivateAuras(this, owner, cloning);
                 return;

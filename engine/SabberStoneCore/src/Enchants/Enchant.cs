@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -42,6 +42,11 @@ namespace SabberStoneCore.Enchants
 		public bool UseScriptTag;
 		public bool IsOneTurnEffect;
 		public bool RemoveWhenPlayed;
+		// 火花机器人 Bonus Effect actors (TTN_719e*) are also the printed Magnetic merge enchantments for TTN_719t..t7
+		// (and Kangor's Endless Army re-attaches their stored script values). With this flag, ActivateTo adds the
+		// supplied script values as Attack/Health before its Effect list. Private so the serialized actor-grant
+		// enchantment stays identical when no Magnetic script values are supplied.
+		private bool _scriptStats;
 
 		public Enchant(GameTag tag, EffectOperator @operator, int value)
 	    {
@@ -68,10 +73,23 @@ namespace SabberStoneCore.Enchants
 		/// <param name="entity">The target entity.</param>
 		/// <param name="num1">Integer value for GameTag.TAG_SCRIPT_DATA_NUM_1.</param>
 		/// <param name="num2">Integer value for GameTag.TAG_SCRIPT_DATA_NUM_2.</param>
+		internal Enchant WithScriptStats()
+		{
+			_scriptStats = true;
+			return this;
+		}
+
 		public virtual void ActivateTo(IEntity entity, int num1 = -1, int num2 = -1)
 		{
 			using var statGain = Actions.StatGainRules.Begin(entity);
 			IEffect[] effects = Effects;
+			bool scriptStats = _scriptStats && num1 >= 0;
+			if (scriptStats && entity is Playable statsTarget)
+			{
+				ATK.Effect(EffectOperator.ADD, num1).ApplyTo(statsTarget);
+				if (statsTarget is Character statsCharacter)
+					Health.Effect(EffectOperator.ADD, num2 >= 0 ? num2 : num1).ApplyTo(statsCharacter);
+			}
 			if (!UseScriptTag)
 				for (int i = 0; i < effects.Length; i++)
 					effects[i].ApplyTo(entity, IsOneTurnEffect);
@@ -92,9 +110,16 @@ namespace SabberStoneCore.Enchants
 			}
 
 			if (entity.Game.History)
+			{
+				if (scriptStats)
+				{
+					entity.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(entity.Id, GameTag.ATK, entity[GameTag.ATK]));
+					entity.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(entity.Id, GameTag.HEALTH, entity[GameTag.HEALTH]));
+				}
 				for (int i = 0; i < effects.Length; i++)
 					entity.Game.PowerHistory.Add(
 						PowerHistoryBuilder.TagChange(entity.Id, effects[i].Tag, entity[effects[i].Tag]));
+			}
 		}
 
         internal void ActivateBoundTo(IEntity entity, int num1, int num2, int enchantmentId, bool oneTurn = false)
@@ -128,7 +153,20 @@ namespace SabberStoneCore.Enchants
 
 		public void RemoveEffect(in IEntity target, int num1, int num2, bool boundCost = false)
 		{
+			// Actor grants store no script values (ScriptTag1/2 read 0); a Magnetic attachment stores its 1/1.
+			bool scriptStats = _scriptStats && (num1 > 0 || num2 > 0);
+			if (scriptStats && target is Playable statsTarget)
+			{
+				ATK.Effect(EffectOperator.ADD, num1).RemoveFrom(statsTarget);
+				if (statsTarget is Character statsCharacter)
+					Health.Effect(EffectOperator.ADD, num2 > 0 ? num2 : num1).RemoveFrom(statsCharacter);
+			}
 			if (!(IsOneTurnEffect || boundCost) || Effects[0].Tag != GameTag.COST) Effects[0].ChangeValue(num1).RemoveFrom(target);
+			if (scriptStats && target.Game.History)
+			{
+				target.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(target.Id, GameTag.ATK, target[GameTag.ATK]));
+				target.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(target.Id, GameTag.HEALTH, target[GameTag.HEALTH]));
+			}
 			if (Effects.Length == 1) return;
             if (!(IsOneTurnEffect || boundCost) || Effects[1].Tag != GameTag.COST)
                 Effects[1].ChangeValue(num2 > 0 ? num2 : num1).RemoveFrom(target);

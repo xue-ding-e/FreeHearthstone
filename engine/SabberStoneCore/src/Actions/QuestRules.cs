@@ -127,7 +127,7 @@ namespace SabberStoneCore.Actions
             ((Minion)source).IsExhausted = true;
             if (game.History) game.PowerHistory.Add(SabberStoneCore.Kettle.PowerHistoryBuilder.BlockStart(BlockType.POWER, source.Id, "", 0, handCard.Id));
             game.TaskQueue.StartEvent();
-            using (controller.HandZone.BeginCardStateMutation()) RetireHiddenHandCard(handCard);
+            using (controller.HandZone.BeginCardStateMutation()) HandTimelineRules.RetireHiddenCard(handCard);
             var context = new EffectSystem.EffectContext(game, controller.Id, source.Id);
             string[] beasts = { "TLC_446t2", "TLC_446t3", "TLC_446t4" };
             for (int i = 0; i < 2 && !controller.BoardZone.IsFull; i++)
@@ -174,8 +174,8 @@ namespace SabberStoneCore.Actions
                     try
                     {
                         int position = Math.Min(first.ZonePosition, second.ZonePosition);
-                        RetireHiddenHandCard(first);
-                        RetireHiddenHandCard(second);
+                        HandTimelineRules.RetireHiddenCard(first);
+                        HandTimelineRules.RetireHiddenCard(second);
                         var result = Entity.FromCard(controller, Cards.FromId(pair.Result), new EntityData {
                             [GameTag.ZONE] = (int)Zone.HAND, [GameTag.DISPLAYED_CREATOR] = first.Id
                         });
@@ -184,19 +184,6 @@ namespace SabberStoneCore.Actions
                     finally { if (history) controller.Game.PowerHistory.Add(SabberStoneCore.Kettle.PowerHistoryBuilder.BlockEnd()); }
                 }
             }
-        }
-
-        private static void RetireHiddenHandCard(IPlayable half)
-        {
-            var controller = half.Controller;
-            half[ShatterRules.PrivateHandOwner] = controller.PlayerId;
-            CardStateBoundary.EnrollAttachments(half);
-            foreach (var effect in half.AppliedEnchantments?.ToArray() ?? Array.Empty<Enchantment>()) effect.Remove();
-            controller.SetasideZone.Add(controller.HandZone.Remove(half));
-            half[GameTag.ZONE] = (int)Zone.REMOVEDFROMGAME;
-            if (controller.Game.History) controller.Game.PowerHistory.Add(new SabberStoneCore.Kettle.PowerHistoryHideEntity {
-                EntityID = half.Id, Zone = Zone.REMOVEDFROMGAME
-            });
         }
 
         public static bool CanInstall(Controller controller, Card card)
@@ -210,6 +197,59 @@ namespace SabberStoneCore.Actions
                     && zone.ModernQuests.Where(q => q.Card[GameTag.SIDEQUEST] == 0).All(q => !q.Card.IsSameCardAs(card)
                         && ComponentGroups.TryGetValue(q.Card.AssetId, out int other) && other == group);
             return !Groups.TryGetValue(card.AssetId, out var components) || zone.FreeSpace >= components.Length;
+        }
+
+        // An effect may explicitly start a legacy quest, a modern quest and
+        // a questline together. Only those generated entities and successors
+        // share the exception. Normal plays still go through CanInstall.
+        private const GameTag ParallelGroup = (GameTag)45001;
+
+        internal static bool CanPlace(Controller controller, Spell spell)
+        {
+            int group = spell[ParallelGroup];
+            if (group == 0) return CanInstall(controller, spell.Card);
+            var zone = controller.SecretZone;
+            return !zone.IsFull && (zone.Quest == null || zone.Quest[ParallelGroup] == group &&
+                QuestDefinition.TryGet(spell.Card.AssetId, out _)) && zone.ModernQuests.All(q =>
+                q.Card[GameTag.SIDEQUEST] != 0 || q[ParallelGroup] == group && !q.Card.IsSameCardAs(spell.Card));
+        }
+
+        internal static bool BeginTogether(IPlayable source, params Card[] cards)
+        {
+            var owner = source.Controller;
+            var zone = owner.SecretZone;
+            if (zone.FreeSpace < cards.Length || zone.Quest != null ||
+                zone.ModernQuests.Any(q => q.Card[GameTag.SIDEQUEST] == 0)) return false;
+            if (cards.Length < 2 || cards.Any(c => !c.IsQuest || !c.Implemented) ||
+                Identity.CardIdentity.Distinct(cards).Length != cards.Length ||
+                cards.Count(c => !QuestDefinition.TryGet(c.AssetId, out _)) > 1)
+                throw new InvalidOperationException("Invalid simultaneous quests.");
+            foreach (var card in cards)
+            {
+                var quest = (Spell)Entity.FromCard(owner, card, new EntityData {
+                    [GameTag.ZONE] = (int)Zone.SECRET, [GameTag.DISPLAYED_CREATOR] = source.Id,
+                    [ParallelGroup] = source.Id
+                });
+                if (QuestDefinition.TryGet(card.AssetId, out _))
+                {
+                    if (!Install(quest)) throw new InvalidOperationException("Failed to install " + card.Id);
+                }
+                else
+                {
+                    quest.Power.Trigger?.Activate(quest);
+                    zone.Add(quest);
+                    quest.IsExhausted = true;
+                }
+            }
+            return true;
+        }
+
+        internal static bool InstallNext(Spell completed, Spell next)
+        {
+            if (completed[ParallelGroup] != 0 && completed.Controller == next.Controller &&
+                next.Card.IsSameCardAs(Cards.FromAssetId(completed.Card[GameTag.QUEST_REWARD_DATABASE_ID])))
+                next[ParallelGroup] = completed[ParallelGroup];
+            return Install(next);
         }
 
         public static bool Install(Spell spell)
@@ -228,11 +268,13 @@ namespace SabberStoneCore.Actions
                 return true;
             }
             if (!QuestDefinition.TryGet(spell.Card.AssetId, out var definition)
-                || !CanInstall(spell.Controller, spell.Card)) return false;
+                || !CanPlace(spell.Controller, spell)) return false;
             spell.QuestState = new QuestState();
             if (DamageListeners.ContainsKey(spell.Card.AssetId)) spell.Controller.MayHaveModernDamageListeners = true;
             spell.QuestProgress = 0;
-            spell[GameTag.QUEST_PROGRESS_TOTAL] = definition.RequiredProgress;
+            // The group installs each half separately. Keep the frozen quest registry for old games.
+            spell[GameTag.QUEST_PROGRESS_TOTAL] = spell.Game.UsesCurrentPrintings && spell.Card.AssetId is 117545 or 119726
+                ? spell.Card[GameTag.QUEST_PROGRESS_TOTAL] : definition.RequiredProgress;
             spell.Controller.SecretZone.Add(spell);
             spell.Power.Trigger?.Activate(spell);
             spell.IsExhausted = true;

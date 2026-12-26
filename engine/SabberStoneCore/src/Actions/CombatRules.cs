@@ -27,10 +27,17 @@ namespace SabberStoneCore.Actions
         internal const GameTag PreventHeroDamage = (GameTag)31371;
         internal const GameTag AttackEntryDepth = (GameTag)31373;
         public const GameTag DoubleHeroDamage = (GameTag)31374;
+        // REV_504 Solid Alibi: the hero can only take 1 damage at a time while this enchantment is attached.
+        internal const GameTag CapHeroDamageOne = (GameTag)31375;
+        // Flat "your hero takes additional damage from all sources" attached to an equipped weapon (e.g. ETC_078t Broken
+        // Microphone). Read in CapHeroDamage so every source hitting the hero (combat, spells, Fatigue, hero powers) is
+        // increased by the weapon's amount while it stays equipped and unsilenced. Uses internal tag 31376: REV_504's
+        // CapHeroDamageOne already occupies 31375, so both hooks extend the internal range 31360..31376.
+        public const GameTag HeroExtraDamage = (GameTag)31376;
         // Unnamed client tag. The card data puts it on Fyrakk the Blazing, Captain Crowley, Tortolla, The Great Dracorex, Razidir and
         // some spells and locations; its meaning is unknown and it is not fire immunity, so no rule reads it. Silence still clears it.
         public const GameTag Tag4128 = (GameTag)4128;
-        public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= (int)DoubleHeroDamage;
+        public static bool IsInternalTag(GameTag tag) => (int)tag >= 31360 && (int)tag <= (int)HeroExtraDamage;
 
         private static readonly CardDefinitionSet NoOutgoingAttackDamage = new CardDefinitionSet();
         private static readonly CardDefinitionSet BrawlWinners = new CardDefinitionSet();
@@ -130,7 +137,7 @@ namespace SabberStoneCore.Actions
             hero?.AppliedEnchantments?.Any(e => e.Card[PreventHeroDamage] != 0) == true;
 
         // The prevention rides on the enchantment actor itself (no Enchant effects), so headless games must keep it.
-        internal static bool RetainActor(Card card) => card[PreventHeroDamage] != 0;
+        internal static bool RetainActor(Card card) => card[PreventHeroDamage] != 0 || card[CapHeroDamageOne] != 0;
 
         // Bolf redirects the remaining hit in PREDAMAGE. Leave its amount intact, regardless of the minions' play order.
         // Otherwise Animated Armor caps the whole hit, including the portion absorbed by Armor.
@@ -138,12 +145,15 @@ namespace SabberStoneCore.Actions
         {
             if (target == null || damage <= 0) return damage;
             damage = DamageArithmetic.Add(damage, HeroDamageBonus(target.Controller) + HeroDamageBonus(target.Controller.Opponent));
+            if (target.Weapon != null && target.Weapon[HeroExtraDamage] > 0 && target.Weapon[GameTag.SILENCED] == 0)
+                damage = DamageArithmetic.Add(damage, target.Weapon[HeroExtraDamage]);
             if (target.Weapon != null && target.Weapon[DoubleHeroDamage] > 0 && target.Weapon[GameTag.SILENCED] == 0)
                 damage = DamageArithmetic.Double(damage, 1);
             if (damage <= 1) return damage;
             if (target.Weapon != null && target.Weapon[HalveHeroDamage] > 0)
                 damage = (int)(((long)damage + 1) / 2);
             if (damage <= 1) return damage;
+            if (target.AppliedEnchantments?.Any(e => e.Card[CapHeroDamageOne] != 0) == true) return 1;
             var board = target.Controller.BoardZone;
             return board.AnyInteractable(m => m.Card.Id == "LOE_119" && !m.IsSilenced && !m.IsDead)
                 && !board.AnyInteractable(m => m.Card.Id == "AT_124" && m.ActivatedTrigger?.IsActive == true) ? 1 : damage;

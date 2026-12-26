@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using SabberStoneCore.Auras;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Kettle;
 using System.Linq;
@@ -49,7 +50,24 @@ namespace SabberStoneCore.Actions
             else
                 power.ActivateTask(activation, target, chooseOne);
             game.ProcessTasks();
+            ApplyDeclaredPowerBonuses(game, owner, power);
             ApplyPoisonedBlade(game, owner, power, blade);
+        }
+
+        // ETC_382 Free Spirit / ETC_385 Groovy Cat: "Your hero power gains 1 more Armor this game" / "gives your hero
+        // 1 more Attack this game" accumulate +1 per Battlecry/Deathrattle in two private controller tags. The tags
+        // default to 0, so every other game is unaffected. Each activation of the controller's hero power then grants
+        // the accumulated extra Armor through ArmorTask (history/armor triggers included) and the accumulated extra
+        // Attack this turn through the official CS2_017o one-turn "+1 Attack this turn" enchantment (the Shapeshift
+        // buff), stacked once per bonus.
+        private static void ApplyDeclaredPowerBonuses(Game game, Controller owner, HeroPower power)
+        {
+            int armorBonus = owner[WildCardIds.HeroPowerArmorBonusTag];
+            if (armorBonus > 0)
+                new ArmorTask(armorBonus).Process(game, owner, power, null, new TaskStack());
+            int attackBonus = owner[WildCardIds.HeroPowerAttackBonusTag];
+            for (int i = 0; i < attackBonus; i++)
+                Generic.AddEnchantmentBlock(game, Cards.FromId("CS2_017o"), power, owner.Hero);
         }
 
         internal static void FinishActivation(HeroPower power)
@@ -254,9 +272,9 @@ namespace SabberStoneCore.Actions
         public static bool RandomTargetsActive(Controller c) => c.BoardZone.Concat(c.Opponent.BoardZone).Any(m =>
             (m.Card.Id == "CORE_CFM_670" || m.Card.Id == "CFM_670") && !m.IsSilenced && !m.IsDormant && !m.ToBeDestroyed);
 
-        /// <summary>The Poisoned Blade (AT_034) currently equipped by <paramref name="owner"/>, or null.</summary>
+        /// <summary>The Poisoned Blade (AT_034 / WON_318) currently equipped by <paramref name="owner"/>, or null.</summary>
         internal static Weapon EquippedPoisonedBlade(Controller owner) =>
-            owner.Hero?.Weapon is Weapon blade && blade.Card.Id == "AT_034" ? blade : null;
+            owner.Hero?.Weapon is Weapon blade && blade.Card.IsSameCardAs(Cards.FromId("AT_034")) ? blade : null;
 
         /// <summary>Every Hero Power activation charges the equipped Poisoned Blade +1 Attack (AT_034) instead of its own equip.</summary>
         internal static void ApplyPoisonedBlade(Game game, Controller owner, HeroPower power, Weapon blade)

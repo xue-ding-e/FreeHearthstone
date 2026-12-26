@@ -19,6 +19,10 @@ namespace SabberStoneCore.Actions
             internal int Turns;
             internal bool OwnerEnd, EveryTick;
             internal ISimpleTask Effect;
+            // Lasting objectives have no turn countdown: at the end of each owner turn, Continue decides whether
+            // the effect stays. OnInstall/OnExpire attach and retire card-owned support actors (e.g. ETC_335e).
+            internal Func<Spell, bool> Continue;
+            internal Action<Spell> OnInstall, OnExpire;
         }
         private static readonly Dictionary<int, Definition> Definitions = new Dictionary<int, Definition>();
         public static bool IsInternalTag(GameTag tag) => (int)tag >= 32900 && (int)tag <= 32902;
@@ -26,11 +30,13 @@ namespace SabberStoneCore.Actions
         public static bool IsActive(IPlayable card) => IsObjective(card) && card.Zone == card.Controller.SecretZone;
         public static int CompletedRituals(Controller owner) => owner[ObjectiveState.CompletedRituals];
         public static int Remaining(IPlayable actor) => Math.Max(0, actor[GameTag.QUEST_PROGRESS_TOTAL] - actor[GameTag.QUEST_PROGRESS]);
-        public static void Declare(Card card, int turns, ISimpleTask effect, bool ownerEnd = false, bool everyTick = false)
+        public static void Declare(Card card, int turns, ISimpleTask effect, bool ownerEnd = false, bool everyTick = false,
+            Action<Spell> onInstall = null, Action<Spell> onExpire = null)
         {
             if (turns < 1 || card.Type != CardType.SPELL || card[(GameTag)2311] != 1)
                 throw new ArgumentException("Objective needs exported identity and positive duration.");
-            Definitions.Add(card.AssetId, new Definition { Turns = turns, OwnerEnd = ownerEnd, EveryTick = everyTick, Effect = effect });
+            Definitions.Add(card.AssetId, new Definition { Turns = turns, OwnerEnd = ownerEnd, EveryTick = everyTick, Effect = effect,
+                OnInstall = onInstall, OnExpire = onExpire });
             card.Implemented = true; card.ExcludeFromLegacyRandomPools = true;
             card.Power = new Power { PowerTask = new CustomTask((g,c,s,t,stack) => Install((Spell)s)) };
             if (ownerEnd) card.Power.Trigger = new Trigger(TriggerType.TURN_END) {
@@ -40,6 +46,30 @@ namespace SabberStoneCore.Actions
         }
         internal static bool NeedsComposition(Card card) =>
             card.Id == "CAP_405tb1" || card.Id == "CAP_405tb2" || card.Id == "CAP_405tb3";
+
+        /// <summary>
+        /// An Objective that lasts while <paramref name="continues"/> holds at the end of its controller's turns
+        /// (e.g. ETC_335 真爱永恒). It never counts down: each owner turn end it either stays or leaves play.
+        /// </summary>
+        public static void DeclareLasting(Card card, Func<Spell, bool> continues,
+            Action<Spell> onInstall = null, Action<Spell> onExpire = null)
+        {
+            if (continues == null) throw new ArgumentNullException(nameof(continues));
+            if (card.Type != CardType.SPELL || card[(GameTag)2311] != 1)
+                throw new ArgumentException("Lasting objective needs exported identity.");
+            int turns = Math.Max(1, card[GameTag.QUEST_PROGRESS_TOTAL]);
+            Definitions.Add(card.AssetId, new Definition {
+                Turns = turns, OwnerEnd = true, Continue = continues, OnInstall = onInstall, OnExpire = onExpire
+            });
+            card.Implemented = true; card.ExcludeFromLegacyRandomPools = true;
+            card.Power = new Power {
+                PowerTask = new CustomTask((g, c, s, t, stack) => Install((Spell)s)),
+                Trigger = new Trigger(TriggerType.TURN_END) {
+                    TriggerSource = TriggerSource.ALL,
+                    SingleTask = new CustomTask((g, c, s, t, stack) => Tick((Spell)s))
+                }
+            };
+        }
 
         internal static void CopyComposition(IPlayable source, IPlayable destination)
         {
@@ -68,15 +98,25 @@ namespace SabberStoneCore.Actions
             actor.Controller.SecretZone.Add(actor);
             if (actor.Game.History) actor.Game.PowerHistory.Add(PowerHistoryBuilder.ShowEntity(actor));
             if (actor.ActivatedTrigger == null) actor.Power.Trigger?.Activate(actor);
+            Definitions[actor.Card.AssetId].OnInstall?.Invoke(actor);
             return actor;
         }
         private static void Tick(Spell actor)
         {
             if (!IsActive(actor) || actor.Controller != actor.Game.CurrentPlayer || actor[ObjectiveState.LastTick] == actor.Game.Turn) return;
             actor[ObjectiveState.LastTick] = actor.Game.Turn;
+            var definition = Definitions[actor.Card.AssetId];
+            if (definition.Continue != null)
+            {
+                if (definition.Continue(actor)) return;
+                definition.OnExpire?.Invoke(actor);
+                actor.Controller.SecretZone.Remove(actor);
+                actor[GameTag.ZONE_POSITION] = 0;
+                actor.Controller.GraveyardZone.Add(actor);
+                return;
+            }
             actor[GameTag.QUEST_PROGRESS]++;
             actor[GameTag.TAG_SCRIPT_DATA_NUM_1] = Remaining(actor);
-            var definition = Definitions[actor.Card.AssetId];
             bool due = Remaining(actor) == 0;
             if (due)
             {
@@ -84,6 +124,7 @@ namespace SabberStoneCore.Actions
                 actor[GameTag.ZONE_POSITION] = 0;
                 actor.Controller.GraveyardZone.Add(actor);
                 if (actor.Card[(GameTag)4960] != 0) actor.Controller[ObjectiveState.CompletedRituals]++;
+                definition.OnExpire?.Invoke(actor);
             }
             if (due || definition.EveryTick)
                 actor.Game.TaskQueue.Execute(definition.Effect, actor.Controller, actor, null, historyTrigger: true);
@@ -104,12 +145,25 @@ namespace SabberStoneCore.Actions
                 owner.Game.DeathProcessingAndAuraUpdate();
                 if (owner.Game.State == State.COMPLETE) return false;
             }
+            if (CardSets.Client.CompleteRevendreth.OpenGuess(owner))
+            {
+                owner.Game[ObjectiveState.PendingStart] = 1;
+                return false;
+            }
             return true;
         }
+        // A turn-start listener may have queued another private question while a previous
+        // one was open. Drain it before advancing to the natural draw, without firing starts twice.
+        internal static Action<Game> ResumeStartQuestions;
         internal static void Resume(Game game)
         {
             if (game[ObjectiveState.PendingStart] == 0 || game.Resolution.HasSuspendedEffect || game.State == State.COMPLETE) return;
             int pending = game[ObjectiveState.PendingStart];
+            if (pending == 2)
+            {
+                ResumeStartQuestions?.Invoke(game);
+                if (game.Resolution.HasSuspendedEffect) return;
+            }
             game[ObjectiveState.PendingStart] = 0;
             // 1: a secret/objective suspended before its tick ran — rerun the whole phase.
             // 2: a start-of-turn trigger (e.g. Sphere of Sapience) suspended mid-phase — only the

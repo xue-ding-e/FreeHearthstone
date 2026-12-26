@@ -95,8 +95,9 @@ namespace SabberStoneCore.Actions
 
         internal static void OffboardDeathrattle(IPlayable card)
         {
-            if (!(card.Card.Id == "JAIL_398" && card is Minion { IsSilenced:false }) &&
-                !(card.Card.Id == "WW_441" && card is Spell)) return;
+			if (!(card.Card.Id == "JAIL_398" && card is Minion { IsSilenced:false }) &&
+				!(card.Card.Id == "WW_441" && card is Spell) &&
+				!(card.Card.Id == "WW_044t" && card is Spell)) return;
             card.Game.TaskQueue.StartEvent();
             try
             {
@@ -109,9 +110,11 @@ namespace SabberStoneCore.Actions
 
         internal static bool DestroyOffboard(IPlayable card)
         {
-            if (card.Card.Id is not ("JAIL_398" or "WW_441") || card.Zone != card.Controller.HandZone && card.Zone != card.Controller.DeckZone)
-                return false;
+			if (card.Card.Id is not ("JAIL_398" or "WW_441" or "WW_044t") || card.Zone != card.Controller.HandZone && card.Zone != card.Controller.DeckZone)
+				return false;
             card.Controller.GraveyardZone.Add(card.Zone.Remove(card));
+            // GDB_142 无界空宇: a card destroyed in hand or deck counts.
+            CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(card);
             OffboardDeathrattle(card);
             return true;
         }

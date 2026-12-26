@@ -37,19 +37,39 @@ if (args.Length >= 1 && args[0] == "--monster-hunt-boss-ai")
     MonsterHuntBossAiProof.Run(args.Skip(1).ToArray());
     return;
 }
+if (args.Contains("--dh-batch-only")) { DhTokenBatchProof.Run(); return; }
 if (args.Contains("--ai-frontier-only")) { AiFrontierProof.Run(); return; }
+if (args.Contains("--knickknack-shack-only")) { KnickknackShackProof.Run(); return; }
+if (args.Contains("--valeera-gift-only")) { ValeeraGiftProof.Run(); return; }
 if (args.Contains("--renew-replay")) { Environment.Exit(PinnedReplayEngineProof.Renew(args)); return; }
 if (args.Contains("--rerecord-replay")) { Environment.Exit(PinnedReplayEngineProof.Rerecord(args)); return; }
 if (args.Contains("--renew-replay-selftest")) { PinnedReplayEngineProof.RenewSelfTest(); return; }
 if (args.Contains("--pinned-replays-only")) { PinnedReplayEngineProof.Run(); return; }
 if (args.Contains("--canonical-policy-only")) { CanonicalPolicyChecks.Run(); return; }
 if (args.Contains("--shadow-trial-only")) { ShadowTrialProof.Run(); return; }
+if (args.Contains("--shadow-of-demise-only")) { ShadowOfDemiseProof.Run(); return; }
 if (args.Contains("--card-facts-only")) { CardFactsProof.Run(); return; }
 if (args.Contains("--issue-698")) { StandardSetsProof.Run(selectedProofs: new Action[] { HellraiserProof.Run, UltragigasaurProof.Run, RaptorHeraldProof.Run }); return; }
 if (args.Contains("--wild-printings-only")) { WildPrintingProof.Run(); return; }
+// Gift cards family (GIFT_02..GIFT_12 and CORE_GIFT printings) proof entry.
+if (args.Contains("--gift-cards-only")) { GiftCardsProof.Run(); return; }
+if (args.Contains("--short-tail-only")) { ShortTailBatchProof.Run(); return; }
+if (args.Contains("--sunken-batch-only")) { SunkenBatchProof.Run(); return; }
+if (args.Contains("--space-batch-only")) { SpaceBatchProof.Run(); return; }
+if (args.Contains("--space-package-only")) { SpacePackageProof.Run(); return; }
+if (args.Contains("--heroes-last-only")) { HeroesLastProof.Run(); return; }
+if (args.Contains("--space-tail-only")) { SpaceTailProof.Run(); return; }
+if (args.Contains("--space-final-only")) { SpaceFinalProof.Run(); return; }
+if (args.Contains("--space-last-only")) { SpaceLastProof.Run(); return; }
+if (args.Contains("--island-batch-only")) { IslandBatchProof.Run(); return; }
+if (args.Contains("--island-tail-only")) { IslandTailProof.Run(); return; }
+if (args.Contains("--starship-batch-only")) { StarshipBatchProof.Run(); return; }
+if (args.Contains("--starship-expansion-only")) { StarshipExpansionProof.Run(); return; }
+if (args.Contains("--rlk-batch-only")) { RlkBatchProof.Run(); return; }
 if (args.Contains("--attack-trigger-cards-only")) { AttackTriggerSweepProof.PositiveControls(); return; }
 if (args.Contains("--attack-trigger-inventory-only")) { AttackTriggerSweepProof.Inventory(); return; }
 if (args.Contains("--core-card-proofs-only")) { Core2026Proof.CardProofs(); return; }
+if (args.Contains("--goldens-only")) { Core2026Proof.GoldensOnly(); return; }
 if (args.Contains("--wrathspike-only")) { StandardSetsProof.Run(selectedProofs: new Action[] { WrathspikeBruteProof.Run }); return; }
 if (args.Contains("--scorching-winds-only")) { StandardSetsProof.Run(selectedProofs: new Action[] { ScorchingWindsProof.Run }); return; }
 if (args.Contains("--nefarian-only")) { NefarianRisesProof.Run(); return; }
@@ -62,6 +82,35 @@ if (args.Contains("--wild-greatest-hits")) { WildGreatestHitsProof.Run(); return
 if (args.Contains("--black-temple")) { BlackTempleProof.Run(); return; }
 if (args.Contains("--dragons")) { DragonsProof.Run(); return; }
 if (args.Contains("--wild-quick-wins")) { WildQuickWinsProof.Run(); return; }
+if (args.Contains("--priest-batch-only")) { PriestBatchProof.Run(); return; }
+if (args.Contains("--warrior-support-cards-only")) { WarriorSupportCardsProof.Run(); return; }
+if (args.Contains("--warrior-mid-batch-only")) { WarriorMidBatchProof.Run(); return; }
+if (args.Contains("--paladin-batch-only")) { PaladinBatchProof.Run(); return; }
+if (args.Contains("--libram-batch-only")) { LibramBatchProof.Run(); return; }
+if (args.Contains("--rogue-batch-only")) { RogueBatchProof.Run(); return; }
+if (args.Contains("--priest2-batch-only")) { PriestControlBatchProof.Run(); return; }
+if (args.Contains("--quickdraw-batch-only")) { QuickdrawBatchProof.Run(); return; }
+if (args.Contains("--wonders-batch-only")) { WondersBatchProof.Run(); return; }
+if (args.Contains("--event-tail-batch-only")) { EventTailBatchProof.Run(); return; }
+if (args.Contains("--special-tail-only")) { SpecialTailProof.Run(); return; }
+if (args.Contains("--whizbang-batch-only")) { WhizbangBatchProof.Run(); return; }
+if (args.Contains("--revendreth-batch-only")) { RevendrethBatchProof.Run(); return; }
+if (args.Contains("--barrens-batch-only")) { BarrensBatchProof.Run(); return; }
+if (args.Contains("--alterac-batch-only")) { AlteracBatchProof.Run(); return; }
+if (args.Contains("--tail-b-batch-only")) { SampleTailBProof.Run(); return; }
+if (args.Contains("--tail-a-batch-only")) { SampleTailAProof.Run(); return; }
+// Mixed-feedback sample tail batch: WW_819 鎴忔按闆忛緳, WW_826 娌欐紶宸㈡瘝, DEEP_025 鐮寸鏄犲儚 (+ LEG_CS3_033 re-check); SC_412 is now implemented by the Starship batch.
+if (args.Contains("--tail-c-batch-only")) { SampleTailCProof.Run(); return; }
+if (args.Contains("--titan-batch-only")) { TitanBatchProof.Run(); return; }
+if (args.Contains("--titan-abilities-only")) { TitanAbilitiesProof.Run(); return; }
+if (args.Contains("--stormwind-batch-only")) { StormwindBatchProof.Run(); return; }
+if (args.Contains("--wildwest-batch-only")) { WildWestBatchProof.Run(); return; }
+if (args.Contains("--wildwest-expansion-only")) { WildWestExpansionProof.Run(); return; }
+if (args.Contains("--wildwest-tail-only")) { WildWestTailProof.Run(); return; }
+if (args.Contains("--wildwest-last-only")) { WildWestLastProof.Run(); return; }
+if (args.Contains("--excavate-only")) { ExcavateProof.Run(); return; }
+if (args.Contains("--battle-batch-only")) { BattleBatchProof.Run(); return; }
+if (args.Contains("--smothering-starfish-only")) { SmotheringStarfishProof.Run(); return; }
 if (args.Contains("--early-wild")) { SabberStoneCore.EngineProof.EarlyWildNaxxBrmLoeProof.Run(); EarlyWildGvgProof.Run(); return; }
 if (args.Contains("--kraken")) { KrakenOgProof.Run(); KrakenKaraGangsProof.Run(); return; }
 if (args.Contains("--tgt-completion")) { TgtCompletionProof.Run(); return; }
@@ -77,6 +126,25 @@ if (args.Contains("--track3"))
         proof();
     return;
 }
+if (args.Contains("--etc-band-manager-only")) { EtcBandManagerProof.Run(); return; }
+if (args.Contains("--zilliax-batch-only")) { ZilliaxBatchProof.Run(); return; }
+if (args.Contains("--sparkbot-batch-only")) { SparkbotBatchProof.Run(); return; }
+if (args.Contains("--titans-batch-only")) { TitansBatchProof.Run(); TitansBatch2Proof.Run(); TitansBatch3Proof.Run(); TitansBatch4Proof.Run(); TitansBatch5Proof.Run(); return; }
+if (args.Contains("--titans-expansion-only")) { TitansBatch6Proof.Run(); return; }
+if (args.Contains("--titans-plague-only")) { TitansBatch7Proof.Run(); return; }
+if (args.Contains("--titans-seedlings-only")) { TitansBatch8Proof.Run(); return; }
+if (args.Contains("--titans-final-only")) { TitansFinalProof.Run(); return; }
+if (args.Contains("--titans-last-only")) { TitansLastProof.Run(); return; }
+if (args.Contains("--warrior-armor-spells-only")) { WarriorArmorSpellsProof.Run(); return; }
+if (args.Contains("--forge-yog-only")) { ForgeYogProof.Run(); return; }
+if (args.Contains("--forge-tail-batch-only")) { ForgeTailBatchProof.Run(); return; }
+if (args.Contains("--forge-blocked-batch-only")) { ForgeBlockedBatchProof.Run(); return; }
+if (args.Contains("--forge-last-batch-only")) { ForgeLastBatchProof.Run(); return; }
+if (args.Contains("--warrior-weapons-only")) { WarriorWeaponsProof.Run(); return; }
+if (args.Contains("--druid2-batch-only")) { DruidGiftBatchProof.Run(); return; }
+if (args.Contains("--druid-batch-only")) { DruidBatchProof.Run(); return; }
+if (args.Contains("--legacy-batch-only")) { LegacyBatchProof.Run(); return; }
+if (args.Contains("--darkmoon-batch-only")) { DarkmoonBatchProof.Run(); return; }
 if (GroupProofs.TryRun(args, proof => StandardSetsProof.Run(selectedProofs: new[] { proof }), allowUnmatched: true,
     runWildCards: proof => WildSetsProof.Run(proof))) return;
 if (args.Length == 2 && args[0] == "--colossal-regression") { ColossalDestinationRegressionProof.Run(args[1]); return; }
@@ -296,6 +364,12 @@ if (args.Contains("--multiaura-only"))
 if (args.Contains("--hero-immune-only"))
 {
     HeroImmuneTargetingProof.Run();
+    return;
+}
+
+if (args.Contains("--cloak-of-shadows-only"))
+{
+    CloakOfShadowsProof.Run();
     return;
 }
 
@@ -719,6 +793,7 @@ WildGreatestHitsProof.Run();
 BlackTempleProof.Run();
 DragonsProof.Run();
 WildQuickWinsProof.Run();
+SmotheringStarfishProof.Run();
 SabberStoneCore.EngineProof.EarlyWildNaxxBrmLoeProof.Run();
 EarlyWildGvgProof.Run();
 KrakenOgProof.Run();
@@ -759,6 +834,7 @@ HeroDivineShieldProof.Run();
 LifestealArmorProof.Run();
 SilenceAuraHealthProof.Run();
 HeroImmuneTargetingProof.Run();
+CloakOfShadowsProof.Run();
 MultipleMinionTypesProof.Run();
 ShatterRulesProof.Run();
 HandProgressRulesProof.Run();

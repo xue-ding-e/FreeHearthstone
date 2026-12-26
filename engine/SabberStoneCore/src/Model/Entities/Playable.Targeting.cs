@@ -151,6 +151,7 @@ namespace SabberStoneCore.Model.Entities
             if (ChooseOne && Actions.Generic.UsesChooseBoth(this))
                 return GetChooseBothPlayTargets();
             var targets = Card.GetValidPlayTargets(Controller);
+            if (BlocksHeroTargets()) targets.RemoveAll(t => t is Hero);
             return Card.SourceTargetingPredicate == null ? targets
                 : targets.Where(t => Card.SourceTargetingPredicate(this, t)).ToList();
 		}
@@ -246,9 +247,15 @@ namespace SabberStoneCore.Model.Entities
 			return randTarget;
 		}
 
+        // Choose One minion options are represented by spells, but their parent uses a Battlecry.
+        private bool BlocksHeroTargets() => this is Spell
+            && CardSets.Client.WildEffectHooks.SpellHeroLock?.Invoke(Controller) == true
+            && !(Game.IdEntityDic.TryGetValue(this[GameTag.PARENT_CARD], out var parent)
+                && parent.Card.Type == CardType.MINION && parent.Card.ChooseOne);
+
 		public virtual bool TargetingRequirements(ICharacter target)
 		{
-            return Card.TargetingRequirements(Controller, target)
+            return (!(target is Hero) || !BlocksHeroTargets()) && Card.TargetingRequirements(Controller, target)
                 && (Card.SourceTargetingPredicate?.Invoke(this, target) ?? true);
 		}
 

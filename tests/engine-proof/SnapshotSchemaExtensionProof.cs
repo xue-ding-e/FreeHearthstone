@@ -23,6 +23,8 @@ internal static class SnapshotSchemaExtensionProof
             "all published snapshot type IDs retain the reviewed pre-achievements mapping");
         Core2026Proof.Check(types.Length >= HeadTypeCount && IdsHash(types, HeadTypeCount) == HeadIdsHash,
             $"all {HeadTypeCount} reviewed snapshot type IDs stay stable; extensions must append");
+        Core2026Proof.Check(SnapshotSchema.Id(typeof(SabberStoneCore.Tasks.SimpleTasks.DestroyAttachedMinionTask)) >= HeadTypeCount,
+            "delayed host destruction appends after the reviewed snapshot schema");
         Core2026Proof.Check(SnapshotSchema.Id(typeof(HistoryRecorder.PlayerActionScope)) >= PublishedTypeCount
             && SnapshotSchema.Id(typeof(HistoryRecorder).GetNestedType("TransferScope", BindingFlags.NonPublic)) >= PublishedTypeCount,
             "both achievement recorder scopes append after the published schema");

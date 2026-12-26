@@ -161,9 +161,16 @@ namespace SabberStoneCore.Actions
                     }
                     if (battlecry && (card is Minion || card is Weapon))
                     {
-                        card.ActivateTask(PowerActivation.POWER, target, mode);
-                        if (DarkGifts.DoublesBattlecry(card) || c.ExtraBattlecry && card.Card[GameTag.BATTLECRY] != 0)
+                        bool triple = RepeatRules.BeginTriple(card);
+                        int count = triple ? 3 : DarkGifts.DoublesBattlecry(card) ||
+                            c.ExtraBattlecry && card.Card[GameTag.BATTLECRY] != 0 ? 2 : 1;
+                        for (int i = 0; i < count; i++)
                             card.ActivateTask(PowerActivation.POWER, target, mode);
+                        if (triple)
+                        {
+                            game.ProcessTasks();
+                            RepeatRules.EndTriple(card);
+                        }
                     }
                 }
                 game.ProcessTasks();

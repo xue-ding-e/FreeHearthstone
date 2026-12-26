@@ -248,13 +248,15 @@ internal static class AchievementEvaluatorProof
         var split = HistoryFactsProof.Fixture();
         Play(split, split.Player1, "EDR_464");
         for (int i = 0; i < 4; i++) Summon(split.Player2, "CS2_231");
-        for (int i = 0; i < 3; i++) Summon(split.Player2, "CS2_182");
+        // Current Flamestrike deals five. Preserve three survivors of the first
+        // cast so this really tests two separate lethal spell bodies.
+        for (int i = 0; i < 3; i++) Summon(split.Player2, "CS2_182").BaseHealth = 6;
         var repeatedClear = Play(split, split.Player1, "CS2_032");
         var splitDeaths = split.HistoryFacts.Query.Deaths().Where(x => x.SourceId == repeatedClear.Id).ToArray();
         int splitDeathCount = splitDeaths.Select(x => x.EntityId).Distinct().Count();
         string splitResolutionCounts = string.Join(",", splitDeaths.GroupBy(x => x.ResolutionId)
             .Select(group => group.Select(x => x.EntityId).Distinct().Count()));
-        Exact(split.Player2.BoardZone.Count == 0 && splitDeathCount == 7
+        Exact(split.Player2.BoardZone.Count == 0 && splitDeathCount == 7 && splitResolutionCounts == "4,3"
             && splitDeaths.GroupBy(x => x.ResolutionId).All(group => group.Select(x => x.EntityId).Distinct().Count() < 7),
             $"real Tyrande repeat clears seven only across separate spell-body resolutions (board={split.Player2.BoardZone.Count}, deaths={splitDeathCount}, groups={splitResolutionCounts})");
         Exact(split.Process(ConcedeTask.Any(split.Player2)), "split-body clear concession accepted");

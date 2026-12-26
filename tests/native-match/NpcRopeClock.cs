@@ -119,6 +119,8 @@ internal static partial class Program
         Check(bot.Choice != null, "legal NPC Discover pending");
         var offer = capture.Packets.Where(p => p.Id == 17).Select(p => (PegasusGame.EntityChoices)p.Message).Last();
         int selected = bot.Choice.Choices[0];
+        Check(offer.HideChosen && offer.Entities.Count == bot.Choice.Choices.Count &&
+            !offer.Entities.Intersect(bot.Choice.Choices).Any(), "timeout keeps opponent offers private");
         turn = game.Turn;
         int before = capture.Packets.Count;
         var choiceReplay = game.CloneExact(history: true);
@@ -127,11 +129,12 @@ internal static partial class Program
         match.Recorder = choiceRecord;
         match.TickTurnTimer(75000);
         Check(choiceRecord.FlushAndWait(5000), "legacy choice journal flush timed out");
-        ReplayTimeoutJournal(choiceReplay, choiceJournal.ToString(), false);
+        ReplayTimeoutJournal(choiceReplay, choiceJournal.ToString(), false, selected);
         Check(bot.Choice == null && game.Turn == turn + 1, "timeout resolves real NPC choice and ends once");
         var chosen = capture.Packets.Skip(before).Where(p => p.Id == 13).Select(p => (PegasusGame.EntitiesChosen)p.Message)
             .Single(p => p.ChooseEntities.Id == offer.Id);
-        Check(chosen.ChooseEntities.Entities.SequenceEqual(new[] { selected }), "timeout acknowledges real NPC choice");
+        Check(chosen.ChooseEntities.Entities.SequenceEqual(new[] { offer.Entities[0] }),
+            "timeout acknowledges the matching private back, without disclosing the selected entity");
         Check(capture.Packets.Skip(before).Any(p => p.Id == 19), "choice continuation and end history published");
         match.TickTurnTimer(75001);
         Check(game.Turn == turn + 1, "timeout cannot end twice");
@@ -176,7 +179,7 @@ internal static partial class Program
 
         Console.WriteLine("PASS opponent rope clock, choice pause, expiry, transition, abort, Nozdormu and Rewind");
     }
-    private static void ReplayTimeoutJournal(SabberStoneCore.Model.Game replay, string journal, bool richDecision)
+    private static void ReplayTimeoutJournal(SabberStoneCore.Model.Game replay, string journal, bool richDecision, int? expectedChoice = null)
     {
         int actions = 0, answers = 0;
         foreach (var line in journal.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -190,6 +193,7 @@ internal static partial class Program
             {
                 answers++;
                 var picks = action.Split(':').Last().Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToArray();
+                if (expectedChoice.HasValue) Check(picks.SequenceEqual(new[] { expectedChoice.Value }), "journal uses the real engine choice");
                 var decision = replay.GetPendingDecisions().Single(d => d.ControllerId == replay.Player2.Id);
                 Check(replay.TryAnswer(new SabberStoneCore.Model.Decisions.DecisionAnswer(decision.Id, decision.ControllerId, picks), out _), "journal timeout answer not replayable");
                 Check(row.TryGetProperty("driverKind", out var driver) == richDecision

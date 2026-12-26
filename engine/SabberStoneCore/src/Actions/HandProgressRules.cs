@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -7,7 +7,12 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Model
 {
-    public enum HandProgressMode { OwnerSpells, OwnerTurnEnds, FriendlyMinionDeaths }
+    public enum HandProgressMode
+    {
+        OwnerSpells, OwnerTurnEnds, FriendlyMinionDeaths,
+        // Race-filtered Infuse counters (e.g. "Infuse (@ Beasts)", "Infuse (@ Demons)", "Infuse (@ Totems)").
+        FriendlyDemonDeaths, FriendlyBeastDeaths, FriendlyTotemDeaths
+    }
 }
 
 namespace SabberStoneCore.Actions
@@ -44,7 +49,8 @@ namespace SabberStoneCore.Actions
             card[Residence] = checked(card[Residence] + 1);
             card[PrivateAttachmentTarget] = card.Id;
             card[LastEnd] = 0;
-            card[GameTag.TAG_SCRIPT_DATA_NUM_1] = definition.Initial;
+            if (!CardSets.Client.CompleteRevendreth.ResumeInfuse(card))
+                card[GameTag.TAG_SCRIPT_DATA_NUM_1] = definition.Initial;
         }
 
         public static (int EntityId, int ResidenceGeneration)[] CaptureCast(Spell spell)
@@ -86,31 +92,43 @@ namespace SabberStoneCore.Actions
                 }
         }
 
-        internal static void FriendlyMinionDied(Controller owner)
+        internal static void FriendlyMinionDied(Controller owner, Minion dead = null)
+        {
+            CardSets.Client.CompleteRevendreth.InfuseDeck(owner, dead);
+            AdvanceDeaths(owner, HandProgressMode.FriendlyMinionDeaths);
+            if (dead == null) return;
+            if (dead.IsRace(Race.DEMON)) AdvanceDeaths(owner, HandProgressMode.FriendlyDemonDeaths);
+            if (dead.IsRace(Race.BEAST)) AdvanceDeaths(owner, HandProgressMode.FriendlyBeastDeaths);
+            if (dead.IsRace(Race.TOTEM)) AdvanceDeaths(owner, HandProgressMode.FriendlyTotemDeaths);
+        }
+
+        private static void AdvanceDeaths(Controller owner, HandProgressMode mode)
         {
             var hand = owner.HandZone;
-            if (!hand.Any(p => p.Card.HandProgress?.Mode == HandProgressMode.FriendlyMinionDeaths)) return;
-            foreach (var entry in hand.Where(p => p.Card.HandProgress?.Mode == HandProgressMode.FriendlyMinionDeaths).ToArray())
+            if (!hand.Any(p => p.Card.HandProgress?.Mode == mode)) return;
+            foreach (var entry in hand.Where(p => p.Card.HandProgress?.Mode == mode).ToArray())
                 if (InHand(entry) && entry.Controller == owner) Advance(entry);
         }
 
-        private static void Advance(IPlayable card)
+        internal static void Advance(IPlayable card)
         {
             int remaining = card[GameTag.TAG_SCRIPT_DATA_NUM_1];
             if (remaining <= 0) return;
             card[GameTag.TAG_SCRIPT_DATA_NUM_1] = remaining - 1;
-            if (remaining == 1) Upgrade(card);
+            if (remaining == 1) Upgrade(card, allowDeck: true);
         }
 
-        public static IPlayable Upgrade(IPlayable card)
+        public static IPlayable Upgrade(IPlayable card) => Upgrade(card, allowDeck: false);
+
+        private static IPlayable Upgrade(IPlayable card, bool allowDeck)
         {
             var definition = card?.Card.HandProgress;
-            if (definition == null || !InHand(card) || card[GameTag.TAG_SCRIPT_DATA_NUM_1] != 0) return card;
+            if (definition == null || (!InHand(card) && (!allowDeck || card.Zone != card.Controller.DeckZone)) || card[GameTag.TAG_SCRIPT_DATA_NUM_1] != 0) return card;
             var old = card.Card; var target = Cards.FromId(definition.TargetId); var c = card.Controller;
             // Enrollment belongs to the entity, including attachments granted by its new definition.
             card[PrivateAttachmentTarget] = card.Id;
             // Detach hand auras before resetting local costs; their current conditions reapply to the target.
-            c.HandZone.Auras.ForEach(a => a.DeApply(card));
+            if (InHand(card)) c.HandZone.Auras.ForEach(a => a.DeApply(card));
             var attachments = card.AppliedEnchantments?.ToArray() ?? Array.Empty<Enchantment>();
             int generation = attachments.Any(e => e.Power?.RetainInHeldForm == true) ? checked(card[Residence] + 1) : 0;
             ((Playable)card).ResetCost();

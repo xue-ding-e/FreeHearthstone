@@ -5,12 +5,23 @@ using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client;
 
 namespace SabberStoneCore.Loader
 {
     internal static class ChooseOneOptions
     {
         internal static readonly Dictionary<string, string[]> Overrides = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        // Some parents own a combined transformation or a single chain of decisions.
+        // Running their two options independently would overwrite the first result.
+        private static readonly HashSet<string> CombinedForms = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "EX1_165", "BRM_010", "AT_042", "UNG_101", "ICC_051", "ICC_047"
+        };
+
+        internal static void RegisterCombinedForm(Card card) => CombinedForms.Add(card.Id);
+        internal static bool HasCombinedForm(Card card) => CombinedForms.Contains(ConstructedIds.EffectId(card.Id));
+
         internal static EntityData OptionData(Controller controller, int parentId, Card parent)
         {
             var data = new EntityData { [GameTag.CREATOR] = parentId, [GameTag.PARENT_CARD] = parentId };
@@ -20,7 +31,7 @@ namespace SabberStoneCore.Loader
             switch (parent.Id)
             {
                 case "CORE_AT_037": case "CORE_EX1_154": case "CORE_EX1_160": case "CORE_OG_047":
-                case "CORE_ONY_018": case "CORE_TSC_650": case "Core_LOE_115":
+                case "CORE_ONY_018": case WildCardIds.Boomkin: case "CORE_TSC_650": case "Core_LOE_115":
                     data[Generic.PrivateDecisionOfferTag] = controller.PlayerId;
                     break;
             }

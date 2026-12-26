@@ -534,7 +534,10 @@ public static class MammothUngoroProof
         var g = NewGame(CardClass.MAGE);
         var p = g.Player1;
         var tempest = (Minion)Play(g, p, "UNG_846");
+        Expect(!tempest.HasDeathrattle && p.HandZone.Count == 1, "UNG_846 grants the spell on play");
+        var reward = p.HandZone.Single();
         Kill(g, tempest);
+        Expect(p.HandZone.Single() == reward, "UNG_846 death gives no second spell");
         Expect(p.HandZone.Count == 1 && p.HandZone[0].Card.Type == CardType.SPELL && CardClassRules.IsClassCard(p.HandZone[0].Card, CardClass.MAGE),
             "UNG_846 adds a random Mage spell to hand");
     }

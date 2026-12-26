@@ -58,14 +58,17 @@ internal static class PersonalDeckChecks
                         "two optional control decks must pass the packaged Wild index");
                     Console.WriteLine("PASS opt-in controls: desktop bulk import, 2 legal Wild catalogs, 0 pending entries");
                 }
-                var ready = input.RootElement.GetProperty("decks").EnumerateArray()
-                    .Where(r=>r.GetProperty("id").GetString() is "pirate-warrior" or "boar-warlock" or "boar-warlock-legend"
-                        or "shadow-priest" or "shadow-priest-legend" or "miracle-rogue" or "miracle-rogue-legend")
-                    .Select(r=>r.GetProperty("code").GetString()).ToHashSet();
-                Check(ready.Count==7 && before.Values.Count(d=>catalog.Pending(d.Data)==0)==7,
-                    "current release accepts seven complete decks from the original regression set");
+                Check(before.Count==16 && before.Values.All(d=>catalog.Pending(d.Data)==0),
+                    "all 17 original entries, including the 40+6 deck, pass the desktop card index");
                 Check(catalog.Available("TTN_922") && catalog.Available("BOT_914") && !catalog.Available("HERO_03bg") &&
-                    !catalog.Available("CORE_ICC_910"),"collection requests independent of combat, portraits and non-equivalent prints");
+                    catalog.Available("CORE_ICC_910") && !catalog.Available("CORE_ICC_221") && !catalog.Available("TOY_330t97"),
+                    "independent printings allow collection requests, aliases and components do not");
+                foreach (var codeToCheck in new[] { KingsbaneFixture.Code, KingsbaneFixture.HistoricalCode })
+                {
+                    var entire = DeckCodeText.TryDecode(codeToCheck, true)!;
+                    Check(entire.CardCount == 40 && entire.Sideboards.Count == 3 && catalog.Pending(entire) == 0 &&
+                        !catalog.Entries(entire).Any(text => text.StartsWith("[")), "40+3 printings pass the desktop index");
+                }
                 if(Environment.GetEnvironmentVariable("FREE_TEST_DECK") is { Length: >0 } testCode)
                 {
                     var user=DeckCodeText.TryDecode(testCode,true)!;
@@ -76,17 +79,29 @@ internal static class PersonalDeckChecks
                 {
                     Check(catalog.ClassName(deck.Data.Hero)!="未知职业","hero mapping");
                     Check(!catalog.Entries(deck.Data).Any(p=>p.Contains("未知 DBF")),"card/sides mapping");
-                    if(ready.Contains(deck.Code))
-                    {
-                        Check(catalog.Pending(deck.Data)==0 && !catalog.Entries(deck.Data).Any(line=>line.StartsWith("[")),
-                            "complete deck still shows pending cards");
-                        continue;
-                    }
-                    Check(catalog.Pending(deck.Data)>0,"do not mark an unsupported fixture playable");
-                    var reasonRows=catalog.Entries(deck.Data).Where(line=>line.StartsWith("[")).ToArray();
-                    Check(reasonRows.Length>0 && reasonRows.Sum(line=>int.Parse(line.Split("] ")[1].Split(' ')[0]))==catalog.Pending(deck.Data),
-                        "per-card reasons explain every pending copy, sideboards included");
+                    Check(catalog.Pending(deck.Data)==0 && !catalog.Entries(deck.Data).Any(line=>line.StartsWith("[")),
+                        "complete deck still shows pending cards");
                 }
+                const int modular = 102983, firstModule = 104949, secondModule = 104951, art = 110446;
+                string Modular(params int[] picks) => DeckCodeText.Write(1, 637, new[] { (modular, 1) },
+                    picks.Select(pick => (pick, 1, modular)));
+                Check(catalog.Pending(DeckCodeText.TryDecode(Modular(firstModule, art, secondModule), true)!) == 0,
+                    "two distinct modules and one art in any order");
+                foreach (string bad in new[] { Modular(), Modular(firstModule, secondModule),
+                    Modular(firstModule, firstModule, art), Modular(firstModule, art, art), Modular(firstModule, secondModule, 315),
+                    DeckCodeText.Write(1, 637, new[] { (firstModule, 1) }),
+                    DeckCodeText.Write(1, 637, new[] { (315, 1) }, new[] { (firstModule, 1, modular) }),
+                    DeckCodeText.Write(1, 637, new[] { (90749, 1) }, new[] { (firstModule, 1, 90749), (315, 2, 90749) }),
+                    DeckCodeText.Write(2, 637, new[] { (modular, 1) }, new[] { (firstModule, 1, modular), (secondModule, 1, modular), (art, 1, modular) }),
+                    unknown })
+                {
+                    var invalid = DeckCodeText.TryDecode(bad, true)!;
+                    var reasons = catalog.Entries(invalid).Where(line => line.StartsWith("[")).ToArray();
+                    Check(catalog.Pending(invalid) > 0 && reasons.Length > 0 &&
+                        reasons.Sum(line => int.Parse(line.Split("] ")[1].Split(' ')[0])) == catalog.Pending(invalid),
+                        "each invalid copy has a reason, including unbound, duplicated or misplaced components");
+                }
+                Console.WriteLine("PASS desktop card gate: 16 distinct decks, 40+3 originals/reprints, 40+6, module ownership and invalid picks");
                 string linked=Path.Combine(root,"profiles");
                 string slot=Path.Combine(linked,Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(slot);

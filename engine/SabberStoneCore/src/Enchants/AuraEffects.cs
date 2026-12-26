@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -226,7 +226,8 @@ namespace SabberStoneCore.Enchants
 
 		public bool Lifesteal
 		{
-			get => Type == CardType.MINION && _data[7] > 0;
+			// Hero aura slot 7 is otherwise unused; ETC_398's HERO aura stores its LIFESTEAL count there.
+			get => (Type == CardType.MINION || Type == CardType.HERO) && _data[7] > 0;
 			set => _data[7] = value ? 1 : 0;
 		}
 
@@ -369,8 +370,8 @@ namespace SabberStoneCore.Enchants
 						return Immune;
                     case GameTag.LIFESTEAL when Type == CardType.MINION:
                         return Lifesteal ? 1 : 0;
-					//case GameTag.CANT_ATTACK:
-					//	return CANT_ATTACK;
+					case GameTag.CANT_ATTACK:
+						return CantAttack ? 1 : 0;
 					case GameTag.CANT_BE_TARGETED_BY_SPELLS:
 					case GameTag.CANT_BE_TARGETED_BY_HERO_POWERS:
 						return CantBeTargetedBySpells ? 1 : 0;
@@ -428,9 +429,9 @@ namespace SabberStoneCore.Enchants
                     case GameTag.LIFESTEAL:
                         _data[7] = value;
                         return;
-					//case GameTag.CANT_ATTACK:
-					//	CANT_ATTACK = value;
-					//	return;
+					case GameTag.CANT_ATTACK:
+						CantAttack = value > 0;
+						return;
 					case GameTag.CANT_BE_TARGETED_BY_SPELLS:
 					case GameTag.CANT_BE_TARGETED_BY_HERO_POWERS:
 						CantBeTargetedBySpells = value > 0;
@@ -547,6 +548,9 @@ namespace SabberStoneCore.Enchants
 		private int _allHealingDouble;
 		private int _extraBattlecryAndCombo;
 		private int _spellPower;
+		// BAR_048 Bru'kan: controller-level "Nature Spell Damage +3" (SpellDamageRules.NatureSpellDamageBonus).
+		// Kept separate from _spellPower so only Nature-school spells receive it; zero for every other game state.
+		private int _natureSpellPower;
 
 		public ControllerAuraEffects() { }
 
@@ -591,6 +595,8 @@ namespace SabberStoneCore.Enchants
 						return _extraBattlecryAndCombo > 0 ? 1 : 0;
 					case GameTag.SPELLPOWER:
 						return _spellPower;
+					case Actions.SpellDamageRules.NatureSpellDamageBonus:
+						return _natureSpellPower;
 					case GameTag.STEADY_SHOT_CAN_TARGET:
 						return AuraEffects.SetValue(_setEffects, t) > 0 ? 1 : 0;
 					default:
@@ -641,6 +647,9 @@ namespace SabberStoneCore.Enchants
 						return;
 					case GameTag.SPELLPOWER:
 						_spellPower = value;
+						return;
+					case Actions.SpellDamageRules.NatureSpellDamageBonus:
+						_natureSpellPower = value;
 						return;
 					default:
 						return;
@@ -693,6 +702,7 @@ namespace SabberStoneCore.Enchants
 			sb.Append(_allHealingDouble);
 			sb.Append(_extraBattlecryAndCombo);
 			sb.Append(_spellPower);
+			if (_natureSpellPower != 0) sb.Append('N').Append(_natureSpellPower);
             AuraEffects.HashSets(sb, _setEffects);
 			sb.Append("]");
 			return sb.ToString();
@@ -710,6 +720,7 @@ namespace SabberStoneCore.Enchants
 			       _spellsCostHealth == other._spellsCostHealth && _extraEndTurnEffect == other._extraEndTurnEffect &&
 			       _heroPowerDisabled == other._heroPowerDisabled && _allHealingDouble == other._allHealingDouble &&
 			       _extraBattlecryAndCombo == other._extraBattlecryAndCombo && _spellPower == other._spellPower
+			       && _natureSpellPower == other._natureSpellPower
                    && (_setEffects ?? Enumerable.Empty<(GameTag, int, int)>()).SequenceEqual(other._setEffects ?? Enumerable.Empty<(GameTag, int, int)>());
 		}
 
@@ -737,6 +748,7 @@ namespace SabberStoneCore.Enchants
 				hashCode = (hashCode * 397) ^ _allHealingDouble;
 				hashCode = (hashCode * 397) ^ _extraBattlecryAndCombo;
 				hashCode = (hashCode * 397) ^ _spellPower;
+				hashCode = (hashCode * 397) ^ _natureSpellPower;
 				return hashCode;
 			}
 		}

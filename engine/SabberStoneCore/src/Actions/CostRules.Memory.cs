@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Auras;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
@@ -47,6 +49,205 @@ namespace SabberStoneCore.Actions
                         .Sum(e => e[GameTag.TAG_SCRIPT_DATA_NUM_1]) ?? 0;
                 default: return 0;
             }
+        }
+
+        // ---------------------------------------------------------------- SC_753 / SC_755 Protoss cost reductions
+
+        private const int ProtossCardTag = 3469;
+        private const string ProtossMinionDiscountId = "SC_755e";
+        private const string ProtossNextCardDiscountId = "SC_755e2";
+
+        /// <summary>
+        /// SC_753 光子炮台: "your Protoss minions cost (1) less this game." Each official SC_755e attachment on the card's
+        /// controller discounts every friendly Protoss minion card by (1) wherever it is (hand, deck, future draws);
+        /// the cost read clamps at zero. Other card types and the opponent's cards are untouched.
+        /// </summary>
+        internal static int ProtossMinionDiscount(IPlayable source)
+        {
+            if (source?.Card == null || source.Controller == null) return 0;
+            if (source.Card.Type != CardType.MINION || source.Card[(GameTag)ProtossCardTag] != 1) return 0;
+            var applied = source.Controller.AppliedEnchantments;
+            if (applied == null) return 0;
+            int count = 0;
+            for (int i = 0; i < applied.Count; i++)
+                if (applied[i].Card.Id == ProtossMinionDiscountId) count++;
+            return count;
+        }
+
+        /// <summary>
+        /// SC_753: attach one official SC_755e "your Protoss minions cost (1) less this game" controller enchantment.
+        /// SC_754 Artanis attaches two copies for the printed "(2) less this game" (the reduction is additive).
+        /// </summary>
+        internal static void GrantProtossMinionDiscount(IPlayable source, int count = 1)
+        {
+            Controller owner = source?.Controller;
+            if (owner == null) return;
+            if (count <= 0) return;
+            var before = Capture(owner.HandZone.Concat(owner.DeckZone).OfType<Playable>());
+            for (int i = 0; i < count; i++)
+                Enchantment.GetInstance(owner, source, owner, Cards.FromId(ProtossMinionDiscountId));
+            Publish(before);
+        }
+
+        /// <summary>
+        /// SC_755 建造水晶塔: "Your next Protoss card this turn costs (2) less." Each official one-turn SC_755e2 controller
+        /// attachment discounts the next Protoss card in the controller's hand (any card type) by (2), floored at zero.
+        /// </summary>
+        internal static int ProtossNextCardDiscount(IPlayable source)
+        {
+            if (source?.Card == null || source.Controller == null) return 0;
+            if (source.Card[(GameTag)ProtossCardTag] != 1) return 0;
+            if (source.Zone == null || source.Zone != source.Controller.HandZone) return 0;
+            var applied = source.Controller.AppliedEnchantments;
+            if (applied == null) return 0;
+            int count = 0;
+            for (int i = 0; i < applied.Count; i++)
+                if (applied[i].Card.Id == ProtossNextCardDiscountId) count++;
+            return count * 2;
+        }
+
+        /// <summary>SC_755: attach one official one-turn SC_755e2 "next Protoss card costs (2) less" controller enchantment.</summary>
+        internal static void GrantProtossNextCardDiscount(IPlayable source)
+        {
+            Controller owner = source?.Controller;
+            if (owner == null) return;
+            var before = Capture(owner.HandZone.Concat(owner.DeckZone).OfType<Playable>());
+            Enchantment.GetInstance(owner, source, owner, Cards.FromId(ProtossNextCardDiscountId));
+            Publish(before);
+        }
+
+        /// <summary>
+        /// SC_755: a Protoss card paid from hand is the "next Protoss card". All pending SC_755e2 copies are spent on
+        /// that payment (two copies resolve to one -4 on the same card); a non-Protoss card leaves them pending. The
+        /// actor removal is the one-turn expiry owner's normal path, and cost displays of the remaining hand are published.
+        /// </summary>
+        internal static void ConsumeProtossNextCardDiscount(Controller payer, IPlayable source)
+        {
+            if (payer == null || source?.Card == null) return;
+            if (source.Card[(GameTag)ProtossCardTag] != 1 || source.Zone != payer.HandZone) return;
+            var applied = payer.AppliedEnchantments;
+            if (applied == null) return;
+            List<Enchantment> actors = null;
+            for (int i = 0; i < applied.Count; i++)
+                if (applied[i].Card.Id == ProtossNextCardDiscountId) (actors ??= new List<Enchantment>()).Add(applied[i]);
+            if (actors == null) return;
+            var before = Capture(RuleTargets(payer.Game));
+            foreach (Enchantment actor in actors) actor.Remove();
+            Publish(before);
+        }
+
+        // ---------------------------------------------------------------- SC_751 / SC_759 / GDB_121 pending discounts
+
+        /// <summary>
+        /// SC_751 折跃门: "Your next Protoss minion costs (3) less." Each printed SC_751e "Warp Conduit" controller
+        /// attachment discounts the next friendly Protoss minion card in hand by (3), floored at zero. It waits across
+        /// turns (no one-turn expiry) and only a Protoss minion paid from hand consumes it; spells, non-Protoss
+        /// minions and the opponent's cards are untouched.
+        /// </summary>
+        internal static int ProtossNextMinionDiscount(IPlayable source)
+        {
+            if (source?.Card == null || source.Controller == null) return 0;
+            if (source.Card.Type != CardType.MINION || source.Card[(GameTag)ProtossCardTag] != 1) return 0;
+            if (source.Zone == null || source.Zone != source.Controller.HandZone) return 0;
+            return PendingControllerEnchantments(source.Controller, WildCardIds.ProtossNextMinionDiscountEnchant) * 3;
+        }
+
+        /// <summary>SC_751: attach one printed SC_751e "Your next Protoss minion costs (3) less" controller attachment.</summary>
+        internal static void GrantProtossNextMinionDiscount(IPlayable source)
+        {
+            GrantPendingControllerEnchantment(source, WildCardIds.ProtossNextMinionDiscountEnchant);
+        }
+
+        /// <summary>
+        /// SC_751: a Protoss minion paid from hand is the "next Protoss minion". Every pending SC_751e copy is spent on
+        /// that payment (two Warp Gates resolve to one -6 on the same card); other payments leave them pending.
+        /// </summary>
+        internal static void ConsumeProtossNextMinionDiscount(Controller payer, IPlayable source)
+        {
+            if (payer == null || source?.Card == null) return;
+            if (source.Card.Type != CardType.MINION || source.Card[(GameTag)ProtossCardTag] != 1) return;
+            if (source.Zone != payer.HandZone) return;
+            RemovePendingControllerEnchantments(payer, WildCardIds.ProtossNextMinionDiscountEnchant);
+        }
+
+        /// <summary>
+        /// SC_759 护盾充能器: "Your next Protoss spell costs (2) less." Each printed SC_759e "Khalai Ingenuity"
+        /// controller attachment discounts the next friendly Protoss spell card in hand by (2), floored at zero;
+        /// the pending discount waits across turns until a Protoss spell is paid from hand.
+        /// </summary>
+        internal static int ProtossNextSpellDiscount(IPlayable source)
+        {
+            if (source?.Card == null || source.Controller == null) return 0;
+            if (source.Card.Type != CardType.SPELL || source.Card[(GameTag)ProtossCardTag] != 1) return 0;
+            if (source.Zone == null || source.Zone != source.Controller.HandZone) return 0;
+            return PendingControllerEnchantments(source.Controller, WildCardIds.ProtossNextSpellDiscountEnchant) * 2;
+        }
+
+        /// <summary>SC_759: attach one printed SC_759e "Your next Protoss spell costs (2) less" controller attachment.</summary>
+        internal static void GrantProtossNextSpellDiscount(IPlayable source)
+        {
+            GrantPendingControllerEnchantment(source, WildCardIds.ProtossNextSpellDiscountEnchant);
+        }
+
+        /// <summary>SC_759: a Protoss spell paid from hand spends every pending SC_759e copy; other payments leave them.</summary>
+        internal static void ConsumeProtossNextSpellDiscount(Controller payer, IPlayable source)
+        {
+            if (payer == null || source?.Card == null) return;
+            if (source.Card.Type != CardType.SPELL || source.Card[(GameTag)ProtossCardTag] != 1) return;
+            if (source.Zone != payer.HandZone) return;
+            RemovePendingControllerEnchantments(payer, WildCardIds.ProtossNextSpellDiscountEnchant);
+        }
+
+        /// <summary>
+        /// GDB_121 恶兆邪火 Foreboding Flame: "Demons that didn't start in your deck cost (1) less this game." Each
+        /// printed GDB_121e "Burning Legion's Boon" controller attachment discounts Demon minion cards that did not
+        /// start in the controller's deck by (1) wherever they are (hand, deck and future generated cards). Cards
+        /// that started in the deck keep their printed cost. Fair views can erase a hidden origin: only a known
+        /// starting-deck origin excludes the discount (same fail-open rule as the other Wild history cost rules).
+        /// </summary>
+        internal static int DemonOutOfDeckDiscount(IPlayable source)
+        {
+            if (source?.Card == null || source.Controller == null) return 0;
+            if (source.Card.Type != CardType.MINION || !source.Card.IsRace(Race.DEMON)) return 0;
+            if (source.Zone != source.Controller.HandZone && source.Zone != source.Controller.DeckZone) return 0;
+            int count = PendingControllerEnchantments(source.Controller, WildCardIds.DemonOutOfDeckDiscountEnchant);
+            if (count == 0 || source.Game?.HistoryFacts?.Query == null) return 0;
+            bool startedInDeck = source.Game.HistoryFacts.Query.KnownOrigin(source.Id, source.Controller.Id) == true;
+            return startedInDeck ? 0 : count;
+        }
+
+        private static int PendingControllerEnchantments(Controller owner, string cardId)
+        {
+            var applied = owner?.AppliedEnchantments;
+            if (applied == null) return 0;
+            Card definition = Cards.FromId(cardId);
+            int count = 0;
+            for (int i = 0; i < applied.Count; i++)
+                if (applied[i].Card.IsSameCardAs(definition)) count++;
+            return count;
+        }
+
+        private static void GrantPendingControllerEnchantment(IPlayable source, string cardId)
+        {
+            Controller owner = source?.Controller;
+            if (owner == null) return;
+            var before = Capture(owner.HandZone.Concat(owner.DeckZone).OfType<Playable>());
+            Enchantment.GetInstance(owner, source, owner, Cards.FromId(cardId));
+            Publish(before);
+        }
+
+        private static void RemovePendingControllerEnchantments(Controller payer, string cardId)
+        {
+            var applied = payer.AppliedEnchantments;
+            if (applied == null) return;
+            Card definition = Cards.FromId(cardId);
+            List<Enchantment> actors = null;
+            for (int i = 0; i < applied.Count; i++)
+                if (applied[i].Card.IsSameCardAs(definition)) (actors ??= new List<Enchantment>()).Add(applied[i]);
+            if (actors == null) return;
+            var before = Capture(RuleTargets(payer.Game));
+            foreach (Enchantment actor in actors) actor.Remove();
+            Publish(before);
         }
 
         public static int LastPlayedCost(Controller controller) => controller.Game.HistoryFacts.Query.Plays()
@@ -176,7 +377,9 @@ namespace SabberStoneCore.Actions
         }
         internal static bool RemoveNumericEnchantments(Playable source)
         {
-            var enchantments = source.AppliedEnchantments?.Where(e => e.Card.Id == "TIME_030e1" || e.Power.Enchant != null
+            var timeWarpCost = Cards.FromId("TIME_030e1");
+            var fracturedCost = Cards.FromId(WildCardIds.FracturedCostEnchant);
+            var enchantments = source.AppliedEnchantments?.Where(e => e.Card.IsSameCardAs(timeWarpCost) || e.Card.IsSameCardAs(fracturedCost) || e.Power.Enchant != null
                 && e.Power.Enchant.Effects.All(effect => effect.Tag == GameTag.COST)).ToArray() ?? Array.Empty<Enchantment>();
             foreach (var enchantment in enchantments) enchantment.Remove();
             return enchantments.Length != 0;

@@ -818,7 +818,7 @@ internal static partial class Program
     }
 
     // Variant D, the reversal gag (docs/agent-workflows/live-test-hooks.md): seven final-stage eggs; Dracorex's attack kills them
-    // and every hatched Khelos must reach the native client as 9999/9999 Taunt (a game-local summon handler, no card edit).
+    // and each 258741 hatch must reach the client as 9999/9999 without Taunt (a game-local summon handler).
     private static void DebugScenarioSummonStats()
     {
         var run = new Capture();
@@ -846,9 +846,10 @@ internal static partial class Program
             var tags = ReplayNativeEntityTags(history, k.Id);
             int attack = tags.TryGetValue((int)GameTag.ATK, out int a) ? a : -1, health = tags.TryGetValue((int)GameTag.HEALTH, out int h) ? h : -1;
             int damage = tags.TryGetValue((int)GameTag.DAMAGE, out int d) ? d : 0;
-            Check(attack == 9999 && health == 9999 && (damage == 0 || damage == 999) && tags.TryGetValue((int)GameTag.TAUNT, out int taunt) && taunt == 1
+            Check(game.UsesCurrentPrintings && attack == 9999 && health == 9999 && (damage == 0 || damage == 999)
+                && !((Minion)k).HasTaunt && tags.GetValueOrDefault((int)GameTag.TAUNT) == 0
                 && tags.TryGetValue((int)GameTag.ZONE, out int zone) && zone == (int)EngineZone.PLAY,
-                "the native client holds Khelos " + k.Id + " as 9999/9999 Taunt: ATK " + attack + " HEALTH " + health + " DAMAGE " + damage);
+                "the native client holds 258741 Khelos " + k.Id + " as 9999/9999 without Taunt: ATK " + attack + " HEALTH " + health + " DAMAGE " + damage);
             Check(((Minion)k).AttackDamage == 9999 && ((Minion)k).BaseHealth == 9999, "engine agrees on Khelos " + k.Id);
         }
         Check(khelos.Count(k => ((Minion)k).Damage == 999) == 1, "only the first hatch, born before the shockwave, took 999");

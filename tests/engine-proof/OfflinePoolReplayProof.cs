@@ -22,6 +22,30 @@ internal static class OfflinePoolReplayProof
         throw new Exception("offline pool replay accepted " + invariant);
     }
 
+    [GroupProof("offline-replay-history")]
+    internal static void BranchAndSecretHistory()
+    {
+        // Only inspect rule selection at the opening boundary. The golden games cover the actual writes.
+        var pools = PinnedPoolFixture.Manifest;
+        var current = new GameRecord { Suite = "offline-standard-pools-v1", Player = "pool-pilot-paladin-v1",
+            Opponent = "pool-pilot-mage-v1", Seed = 2 };
+        var live = Simulation.Create(current, pools: pools);
+        Check(live.TracksBranchAndSecretHistory && current.TracksBranchAndSecretHistory, "new history policy recorded");
+        foreach (bool track in new[] { false, true })
+        {
+            var header = Copy(current);
+            header.TracksBranchAndSecretHistory = track;
+            var replay = Simulation.Create(Copy(header), replay: true, pools: pools);
+            foreach (var game in new[] { replay, replay.CloneExact(), PinnedPoolFixture.LoadSnapshot(replay.SaveSnapshot()) })
+            {
+                Check(!game.HistoricalCardReplay && game.OfflinePools.Hash == pools.Hash,
+                    "branch and Secret policy keeps match-random/1 and the pinned manifest");
+                Check(game.TracksBranchAndSecretHistory == track, "branch and Secret policy survives replay, clone and restore");
+            }
+        }
+        Console.WriteLine("PASS offline replay history: current and archived rules on the same pinned pool");
+    }
+
     internal static void Run()
     {
         var record = new GameRecord { Id = "offline-pool-replay", Suite = "classic", Player = "mage", Opponent = "warrior", Seed = 7 };

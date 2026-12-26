@@ -23,10 +23,11 @@ internal static partial class Program
         Console.WriteLine("PASS deck destruction reveals and spell animation metadata");
     }
 
-    private static (NativeMatch Match, Capture Capture) AnimationMatch(bool botTurn = false, string deck = "mage")
+    private static (NativeMatch Match, Capture Capture) AnimationMatch(bool botTurn = false, string deck = "mage", bool frozen = false)
     {
         var capture = new Capture();
         var match = new NativeMatch(capture.Send, deck, deck, 8427);
+        if (frozen) match.Encounter = new EncounterSpec { FirstPlayer = 1 };
         match.Start();
         match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int>());
         if (botTurn)

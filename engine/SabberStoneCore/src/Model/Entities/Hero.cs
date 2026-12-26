@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -96,7 +96,11 @@ namespace SabberStoneCore.Model.Entities
         internal void RecordHeistAttackGain(int previous)
         {
             if (ReferenceEquals(Controller.Hero, this))
-                Game.Facts.HeistProgress(Controller, HeistProgressKind.HeroAttack, AttackWithoutWeapon - previous);
+            {
+                int gain = AttackWithoutWeapon - previous;
+                Game.Facts.HeistProgress(Controller, HeistProgressKind.HeroAttack, gain);
+                if (gain > 0) CardSets.Client.WildEffectHooks.HeroGainedAttack?.Invoke(Controller, gain);
+            }
         }
 
 		public int TotalAttackDamage => AttackDamage/* + (Weapon?.AttackDamage ?? 0)*/;
@@ -141,7 +145,9 @@ namespace SabberStoneCore.Model.Entities
 				IsExhausted = NumAttacksThisTurn >= AttackLimit;
 		}
 
-		public override bool HasLifeSteal => this[GameTag.LIFESTEAL] > 0 || (Weapon?.HasLifeSteal ?? false);
+		// A HERO aura (e.g. ETC_398 Eye of Shadow "Your hero has Lifesteal") writes its LIFESTEAL count into the
+		// hero's AuraEffects slot 7; fold it into the same predicate the minion override uses.
+		public override bool HasLifeSteal => this[GameTag.LIFESTEAL] > 0 || (AuraEffects?.Lifesteal ?? false) || (Weapon?.HasLifeSteal ?? false);
 
 		public override bool IsImmune
 		{
@@ -193,6 +199,8 @@ namespace SabberStoneCore.Model.Entities
 			Game.Log(LogLevel.INFO, BlockType.PLAY, "Hero", !Game.Logging? "":$"Butcher's knife incoming to graveyard, say 'gugus' to {Weapon}");
 			Weapon.MarkDestroyed();
 			Controller.GraveyardZone.Add(Weapon);
+			// GDB_142 无界空宇: a weapon that breaks, is replaced or is destroyed is a card destroyed.
+			CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(Weapon);
 
 			ClearWeapon();
 		}

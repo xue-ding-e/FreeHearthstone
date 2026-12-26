@@ -146,8 +146,10 @@ internal static class CostMemoryProof
         var candidates = new[] { Cards.FromId("CS2_029"), Cards.FromId("CS2_024") };
         byte[] before = game.SaveSnapshot(); long draws = game.Random.DrawCount;
         var affordable = CostRules.AffordableSpells(p, candidates);
-        CostRulesProof.Check(affordable.Length == 2 && game.Random.DrawCount == draws
-            && before.SequenceEqual(game.SaveSnapshot()), "definition affordability uses active discount without mutation/RNG");
+        CostRulesProof.Check(affordable.Length == 2, "definition affordability uses active discount: " +
+            string.Join(",", affordable.Select(c => c.Id)));
+        CostRulesProof.Check(game.Random.DrawCount == draws, "definition affordability consumes no RNG");
+        CostRulesProof.Check(before.SequenceEqual(game.SaveSnapshot()), "definition affordability does not mutate state");
         foreach (var branch in new[] { game.CloneExact(history), Game.LoadSnapshot(before) })
             CostRulesProof.Check(CostRules.AffordableSpells(branch.Player1, candidates).Select(c => c.Id)
                 .SequenceEqual(affordable.Select(c => c.Id)), "affordability clone/snapshot");

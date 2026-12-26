@@ -314,4 +314,5 @@ finally { Directory.Delete(root, true); }
 checks += DeckCodeChecks.Run();
 checks += DeckShareChecks.Run();
 checks += LatestDeckChecks.Run();
+checks += TouristRulesChecks.Run();
 Console.WriteLine($"{checks} checks passed");

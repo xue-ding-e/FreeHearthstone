@@ -36,5 +36,16 @@ namespace SabberStoneCore.Actions
         }
         public static bool IsLegalForClass(RuneRequirements requirements, CardClass heroClass) =>
             heroClass != CardClass.DEATHKNIGHT || requirements.Total <= 3;
+
+        /// <summary>A Death Knight hero keeps the three-rune limit; so does any other class whose main deck's single
+        /// Tourist grants Death Knight ("the player must choose which Rune combination to use, just like when building
+        /// a regular Death Knight deck"). Sideboards and other Tourists never change the rune budget.</summary>
+        public static bool IsLegalForDeck(RuneRequirements requirements, CardClass heroClass, IEnumerable<Card> mainDeck)
+        {
+            if (heroClass == CardClass.DEATHKNIGHT) return requirements.Total <= 3;
+            if (mainDeck == null) return true;
+            var cards = mainDeck as IReadOnlyCollection<Card> ?? new List<Card>(mainDeck);
+            return TouristRules.GrantedClass(cards, heroClass) != CardClass.DEATHKNIGHT || requirements.Total <= 3;
+        }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Identity;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 
@@ -22,6 +23,13 @@ namespace SabberStoneCore.Actions
         private static readonly HashSet<int> NeverOpening = new HashSet<int>();
         private static readonly CardDefinitionSet OpeningExclusions = new CardDefinitionSet();
         private static readonly CardDefinitionSet OpeningUpgrades = new CardDefinitionSet();
+        private static readonly CardDefinitionSet GuaranteedOpening = new CardDefinitionSet();
+
+        // Some quest starters are regular spells. Reserve a slot without
+        // assigning QUEST, which would prevent the starter's spell body running.
+        internal static void ReserveOpeningSlot(Card card) => GuaranteedOpening.Add(card);
+        internal static bool HasOpeningSlot(Card card) => card[GameTag.QUEST] != 0 ||
+            card[QuestRules.QuestlineTag] != 0 || GuaranteedOpening.Includes(card);
 
         internal static void ExcludeFromOpening(Card card) => OpeningExclusions.Add(card);
         internal static void PrioritizeOpeningUpgrade(Card enchantment) => OpeningUpgrades.Add(enchantment);
@@ -49,11 +57,19 @@ namespace SabberStoneCore.Actions
             finally { game.TaskQueue.EndEvent(); }
         }
 
-        public static bool HasEffect(Card card) => card != null && Definitions.ContainsKey(card.AssetId);
+        // Shared opening rules count both original decks once, before either player sees a mulligan.
+        private static readonly Dictionary<Card, Action<Game, int>> BeforeDeal =
+            new Dictionary<Card, Action<Game, int>>(CardIdentity.Comparer);
+        internal static void DeclareBeforeDeal(Card card, Action<Game, int> effect) => BeforeDeal.Add(card, effect);
+
+        private static int EffectKey(Card card) => Loader.ConstructedIds.EffectDbf(card.AssetId);
+
+        public static bool HasEffect(Card card) => card != null &&
+            (Definitions.ContainsKey(EffectKey(card)) || BeforeDeal.ContainsKey(card));
 
         internal static void ApplyChosenPassive(IPlayable source)
         {
-            if (!Definitions.TryGetValue(source.Card.AssetId, out var definition))
+            if (!Definitions.TryGetValue(EffectKey(source.Card), out var definition))
                 throw new InvalidOperationException("Chosen passive " + source.Card.Id + " declares no Start of Game effect.");
             // The chosen treasure and its effects are public. Keep unchosen Discover options private.
             source.NativeTags.Remove(Generic.PrivateDecisionOfferTag);
@@ -79,7 +95,7 @@ namespace SabberStoneCore.Actions
             {
                 string id = cardIds[index];
                 Card card = Cards.FromId(id);
-                if (!Definitions.TryGetValue(card.AssetId, out var definition))
+                if (!Definitions.TryGetValue(EffectKey(card), out var definition))
                     throw new InvalidOperationException("Loadout card " + id + " declares no Start of Game effect.");
                 IPlayable source = Entity.FromCard(owner, card, new EntityData { [GameTag.ZONE] = (int)Zone.SETASIDE }, owner.SetasideZone);
                 if (runSlots != null) slottedCards.Add((source, runSlots[index]));
@@ -94,7 +110,12 @@ namespace SabberStoneCore.Actions
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (source.Zone != source.Controller.DeckZone)
                 throw new ArgumentException("Start of Game source must be in its controller's deck.", nameof(source));
-            if (!Definitions.TryGetValue(source.Card.AssetId, out var definition))
+            if (BeforeDeal.TryGetValue(source.Card, out var beforeDeal))
+            {
+                beforeDeal(source.Game, 1);
+                return true;
+            }
+            if (!Definitions.TryGetValue(EffectKey(source.Card), out var definition))
                 throw new ArgumentException("Card has no Start of Game definition: " + source.Card.Id, nameof(source));
             // The entity indexer clamps -1 to zero; read the saved phase without that clamp.
             if (!source.NativeTags.TryGetValue(Pending, out int pending) || pending == 0)
@@ -102,12 +123,28 @@ namespace SabberStoneCore.Actions
             return source[Pending] == 1;
         }
 
+        // Reserve cards before the initial deal. Resolve still runs after both mulligans.
+        private static readonly Dictionary<int, Action<IPlayable>> Reservations = new Dictionary<int, Action<IPlayable>>();
+        internal static void ReserveBeforeDeal(Card card, Action<IPlayable> reserve) => Reservations.Add(card.AssetId, reserve);
+
         internal static void Capture(Game game)
         {
+            foreach (var rule in BeforeDeal)
+            {
+                int count = game.Player1.DeckZone.Count(p => p.Card.IsSameCardAs(rule.Key))
+                    + game.Player2.DeckZone.Count(p => p.Card.IsSameCardAs(rule.Key));
+                if (count != 0) rule.Value(game, count);
+            }
+            foreach (var owner in new[]{game.Player1,game.Player2})
+                CardSets.Client.WildEffectHooks.BeforeOpeningHand?.Invoke(owner);
             foreach (var owner in new[]{game.Player1,game.Player2})
                 foreach (var source in owner.DeckZone)
-                    if (source[Pending] == 0 && Definitions.TryGetValue(source.Card.AssetId,out var definition))
+                    if (source[Pending] == 0 && Definitions.TryGetValue(EffectKey(source.Card),out var definition))
                         source[Pending] = definition.Eligible == null || definition.Eligible(owner) ? 1 : -1;
+            if (Reservations.Count == 0) return;
+            foreach (var owner in new[] { game.Player1, game.Player2 })
+                foreach (var source in owner.DeckZone.Where(p => p[Pending] == 1).ToArray())
+                    if (Reservations.TryGetValue(EffectKey(source.Card), out var reserve)) reserve(source);
         }
 
         /// <summary>Opening/mulligan pick that skips pending self-removing sources (data/rules-evidence/start-of-game/
@@ -140,7 +177,7 @@ namespace SabberStoneCore.Actions
         internal static void Resolve(Game game)
         {
             var sources = game.IdEntityDic.Values.Where(e=>e[Pending] == 1)
-                .OrderBy(e=>Definitions[e.Card.AssetId].Priority)
+                .OrderBy(e=>Definitions[EffectKey(e.Card)].Priority)
                 .ThenBy(e=>e.Controller == game.FirstPlayer ? 0 : 1).ThenBy(e=>e.Id).ToArray();
             // Ordinary legacy games must keep their post-mulligan queue timing.
             if (sources.Length > 0) game.ProcessTasks();
@@ -149,7 +186,7 @@ namespace SabberStoneCore.Actions
                 source[Pending] = -1;
                 if (game.History) game.PowerHistory.Add(SabberStoneCore.Kettle.PowerHistoryBuilder.BlockStart(
                     BlockType.TRIGGER,source.Id,"",-1,0,effectIndex:-1));
-                Definitions[source.Card.AssetId].Effect(source);
+                Definitions[EffectKey(source.Card)].Effect(source);
                 game.ProcessTasks();
                 if (game.History) game.PowerHistory.Add(SabberStoneCore.Kettle.PowerHistoryBuilder.BlockEnd());
             }

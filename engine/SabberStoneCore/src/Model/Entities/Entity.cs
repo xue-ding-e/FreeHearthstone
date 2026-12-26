@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -284,6 +284,7 @@ namespace SabberStoneCore.Model.Entities
                     || t == GameTag.ALTERNATE_MOUSE_OVER_CARD || t == GameTag.ENCHANTMENT_BANNER_TEXT
                     || (int)t == 4239 || (int)t == 4240
                     || t == GameTag.PREPARED || t == GameTag.IS_USING_PREPARE_OPTION || t == GameTag.PREPARE_REVEALED
+                    || t == GameTag.IS_USING_FORGE_OPTION || t == GameTag.FORGE_REVEALED
                     || ((t == GameTag.QUEST_REWARD_DATABASE_ID || t == GameTag.REPEATABLE)
                         && this is Spell && QuestDefinition.TryGet(Card.AssetId, out _))))
 					if (value + (AuraEffects?[t] ?? 0) != this[t])
@@ -354,6 +355,8 @@ namespace SabberStoneCore.Model.Entities
                 ? previous.ChooseOnePlayables : null;
 
 			tags = tags ?? new EntityData();
+            if (CardSets.Client.WildEffectHooks.GoldenCards?.Invoke(game) == true)
+                tags[GameTag.PREMIUM] = 1;
 			//tags[GameTag.CARD_ID] = card.AssetId;
 
 			//if (creator != null)

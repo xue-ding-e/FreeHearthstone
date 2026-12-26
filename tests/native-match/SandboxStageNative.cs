@@ -164,6 +164,9 @@ internal static partial class Program
             if (row.GetProperty("type").GetString() != "sandbox-stage") continue;
             string canonical = row.GetProperty("scenario").GetString();
             stageRows.Add(canonical);
+            config.ConstructedBuild = row.GetProperty("constructedBuild").GetInt32();
+            Check(config.ConstructedBuild == SabberStoneCore.CardSets.Client.ConstructedPrintings.Build,
+                "staging preserves the opening constructed ruleset");
             var replay = new SabberStoneCore.Model.Game(config.Clone());
             replay.StartGame();
             DebugScenario.Parse(canonical).PrepareSandboxStage(replay, row.GetProperty("entityIdFloor").GetInt32());

@@ -15,7 +15,11 @@ namespace SabberStoneCore.CardSets.Client.Sets
                 // shortcut: preserve unknown fair-view origins; add deck-origin beliefs if bot evaluation needs them.
                 foreach(var owner in new[]{c,c.Opponent})
                     foreach(var entity in owner.DeckZone.Where(e=>g.HistoryFacts.Origin(e.Id,owner.Id)==false).ToArray())
+                    {
                         owner.GraveyardZone.Add(owner.DeckZone.Remove(entity));
+                        // GDB_142 无界空宇: Steamcleaner destroys the cards it removes from decks.
+                        SabberStoneCore.CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(entity);
+                    }
             }) };
         }
     }

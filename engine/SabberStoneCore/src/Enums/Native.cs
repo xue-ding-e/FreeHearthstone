@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -899,8 +899,17 @@ namespace SabberStoneCore.Enums
 		BACON_HERO_CAN_BE_DRAFTED = 1491,
 		ALLOW_GAME_SPEEDUP = 1526,
 		SPELL_SCHOOL = 1635,
+		/// <summary>Frenzy: one-shot triggered effect after this minion survives damage.</summary>
+		FRENZY = 1637,
 		TRADEABLE = 1720,
 		DECK_ACTION_COST = 1743,
+		/// <summary>Honorable Kill: triggered effect after this card deals exact lethal damage on its controller's turn.</summary>
+		HONORABLE_KILL = 1920,
+        FORGE = 2785,
+        IS_USING_FORGE_OPTION = 2869,
+        FORGED = 3011,
+        FORGE_REVEALED = 3070,
+        FORGES_INTO = 3074,
         TAG_SCRIPT_DATA_NUM_3 = 2889,
         TAG_SCRIPT_DATA_NUM_4 = 2919,
         TAG_SCRIPT_DATA_NUM_6 = 2921,

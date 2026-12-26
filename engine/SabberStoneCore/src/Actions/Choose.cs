@@ -264,7 +264,7 @@ namespace SabberStoneCore.Actions
 						if (c.Choice.LastChoice == 0) break;
 						int sourceId = c.Choice.SourceId;
 						bool storm = g.IdEntityDic[sourceId].Card.Id == "TLC_EVENT_400";
-						Card zombeastCard = Card.CreateZombeastCard(g.IdEntityDic[c.Choice.LastChoice].Card, playable.Card, storm);
+						Card zombeastCard = Card.CreateZombeastCard(g.IdEntityDic[c.Choice.LastChoice].Card, playable.Card, storm || g.UsesCurrentPrintings);
 						var zombeast = storm
 							? Entity.FromCard(c, zombeastCard, new EntityData { [GameTag.ZONE] = (int)Zone.HAND,
 								[GameTag.CREATOR] = sourceId, [GameTag.DISPLAYED_CREATOR] = sourceId })

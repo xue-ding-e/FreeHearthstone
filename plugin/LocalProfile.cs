@@ -1904,6 +1904,9 @@ public sealed partial class LocalProfile : IDisposable
         if (format == ClassicFormat) return "经典套牌尚未完成或含未拥有的卡牌。";
         if (format == WildFormat)
         {
+            var unavailable = UnreleasedWildCards(deck).Distinct(StringComparer.Ordinal).ToArray();
+            if (unavailable.Length > 0)
+                return "套牌已完整保存。当前历史卡池尚未开放以下卡牌，主牌和副牌均已保留。" + string.Join("、", unavailable);
             int unsupported = LocalDecks.UnsupportedWildCardCount(deck.Cards, deck.Sideboards);
             if (unsupported > 0)
             {
@@ -1919,12 +1922,16 @@ public sealed partial class LocalProfile : IDisposable
         return "The saved deck is incomplete. Acquire missing cards before playing.";
     }
 
+    private static IEnumerable<string> UnreleasedWildCards(LocalCustomDeck deck) =>
+        deck.Cards.Concat(deck.Sideboards.SelectMany(row => row.Cards)).Where(LocalCardCatalog.InactiveCollectionCard);
+
     public bool IsDeckComplete(long id)
     {
         var deck = GetDraft(id);
         if (deck == null) return false;
         string format = deck.Format ?? StandardFormat;
         if (format != StandardFormat && format != ClassicFormat && format != WildFormat || WildCards(id).Count != 0) return false;
+        if (format == WildFormat && UnreleasedWildCards(deck).Any()) return false;
         try {
             PlayableDeck(deck.Name, deck.Hero, deck.Cards, deck.Sideboards, deck.Format);
             // Retail CollectionDeck.CanCardBeAddedAsOwned (254477): a sideboard copy is owned only beyond the main deck's
@@ -2071,7 +2078,8 @@ public sealed partial class LocalProfile : IDisposable
 
     // True when a lossless imported draft holds this card (main deck or sideboard), so the native client may treat it as a
     // collectible ghost slot and project the full saved list even before SoloStone implements the card.
-    public bool IsImportedCard(string id) => id != null && (importPreviewCards.Contains(id) || data.CustomDecks.Any(deck => deck.IncompleteImport
+    public bool IsImportedCard(string id) => id != null && (importPreviewCards.Contains(id) || data.CustomDecks.Any(deck =>
+        (deck.IncompleteImport || deck.Format == WildFormat && LocalCardCatalog.InactiveCollectionCard(id))
         && ((deck.Cards ?? new LocalDeckCards()).Contains(id) || (deck.Sideboards ?? new List<LocalSideboard>()).Any(row => row?.Cards != null && row.Cards.Contains(id)))));
 
     private void ValidateDeckOwnership(IEnumerable<LocalDeckCard> cards, bool normalToo)

@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -462,7 +462,9 @@ namespace SabberStoneCore.Model.Entities
 
 			// Activate enchantment deathrattle task. A minion that reaches the graveyard without dying (discarded, burned or
 			// milled from hand/deck) does not trigger its granted Deathrattle; deaths keep ToBeDestroyed until the graveyard.
-			if (Power.DeathrattleTask != null && Target.Zone is GraveyardZone && !(Target is Minion { ToBeDestroyed: false }))
+			// YOP_012 Deathwarden: granted Deathrattles are suppressed while an active Deathwarden is in play.
+			if (CardSets.Client.WildEffectHooks.DeathrattlesBlocked?.Invoke(Game) != true
+				&& Power.DeathrattleTask != null && Target.Zone is GraveyardZone && !(Target is Minion { ToBeDestroyed: false }))
 			{
                 // Granted Deathrattles use the enchantment's timestamp, not the recipient's.
                 Game.TaskQueue.Enqueue(Power.DeathrattleTask, Target.Controller, Target, this,

@@ -72,13 +72,21 @@ namespace SabberStoneCore.Model.Costs
         public readonly int EnchantmentId;
         public readonly bool OnlyTemporary;
         public readonly int Reduction;
+        public readonly int Surcharge;
+        // Optional selectors/count for one-use rules: printed class (RLK_927 "next Paladin minion") and remaining uses
+        // (RLK_659 "next 3 minions"). Appended fields keep the historical field order for the snapshot codec.
+        public readonly CardClass? CardClass;
+        public readonly int Count;
         public CostOneUseRule(long handle, int controllerId, bool heroPower, CardType? cardType, Race? race,
-            int? maxCost, CostPaymentKind? kind, int? setCost, int? expiryTurn, int enchantmentId, bool onlyTemporary = false, int reduction = 0, long appliedAt = 0)
+            int? maxCost, CostPaymentKind? kind, int? setCost, int? expiryTurn, int enchantmentId, bool onlyTemporary = false, int reduction = 0, long appliedAt = 0, int surcharge = 0,
+            CardClass? cardClass = null, int count = 1)
         {
             AppliedAt = appliedAt; Handle = handle; ControllerId = controllerId; HeroPower = heroPower; CardType = cardType;
             Race = race; MaxCost = maxCost; Kind = kind; SetCost = setCost; ExpiryTurn = expiryTurn; EnchantmentId = enchantmentId;
-            OnlyTemporary = onlyTemporary; Reduction = reduction;
+            OnlyTemporary = onlyTemporary; Reduction = reduction; Surcharge = surcharge; CardClass = cardClass; Count = count;
         }
+        public CostOneUseRule WithCount(int count) => new CostOneUseRule(Handle, ControllerId, HeroPower, CardType, Race, MaxCost, Kind,
+            SetCost, ExpiryTurn, EnchantmentId, OnlyTemporary, Reduction, AppliedAt, Surcharge, CardClass, count);
     }
 
     public sealed class CostQuote

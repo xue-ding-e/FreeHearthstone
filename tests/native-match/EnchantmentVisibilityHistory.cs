@@ -119,13 +119,14 @@ internal static partial class Program
     {
         Check((int)CardType.MINION == 4 && (int)CardType.LOCATION == 39 && (int)CardType.HERO == 3 && (int)CardType.WEAPON == 7 && (int)CardType.SPELL == 5,
             "engine card types carry the client TAG_CARDTYPE numbers OptionPosition keys on");
-        foreach (var (cardId, takesSlot) in new[] { ("CS2_182", true), ("JAIL_877", true), ("CS2_106", false), ("CS2_023", false), ("CORE_EX1_323", false), ("EX1_323", true) })
+        foreach (var (cardId, takesSlot) in new[] { ("CS2_182", true), ("JAIL_877", true), ("CS2_106", false), ("CS2_023", false), ("CORE_EX1_323", false), ("EX1_323", true), ("EX1_323", false) })
         {
-            var card = Cards.FromId(cardId);
+            bool frozen = cardId == "EX1_323" && takesSlot;
+            var card = frozen ? Cards.FromId(cardId) : SabberStoneCore.CardSets.Client.ConstructedPrintings.Current(Cards.FromId(cardId));
             Check(takesSlot == (card.Type == CardType.MINION || card.Type == CardType.LOCATION), cardId + " is a " + card.Type);
             foreach (var (label, position) in new[] { ("none", 0), ("raw --position 1", 1), ("validator", TestControlRules.OptionPosition((int)card.Type, 1)) })
             {
-                var (capture, match) = ChoiceRetirementMatch(card.Class == CardClass.NEUTRAL ? CardClass.MAGE : card.Class);
+                var (capture, match) = ChoiceRetirementMatch(card.Class == CardClass.NEUTRAL ? CardClass.MAGE : card.Class, frozen);
                 var owner = match.Game.Player1;
                 var source = Generic.DrawCard(owner, card);
                 FlushFieldHistory(match);

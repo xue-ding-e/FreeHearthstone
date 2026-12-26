@@ -22,6 +22,10 @@ internal static class CardPowerWiringProof
             ["TRL_409"] = "TRL_409e"
         };
         var cards = Cards.All.ToArray();
+        // RLK_540 Amorphous Slime: its Battlecry discards a random Undead and attaches the official Morphing enchantment
+        // RLK_540e, whose Deathrattle carries the payload summon. Capture, script tag and deathrattle are proven
+        // end-to-end in RlkBatchProof, so it is excluded from the generic payload Deathrattle table below.
+        var batchVerifiedPayloads = new HashSet<string> { "RLK_540" };
         foreach (var (cardId, attachmentId) in attachments)
         {
             Core2026Proof.Check(Cards.FromId(cardId)[GameTag.BATTLECRY] == 1
@@ -29,7 +33,7 @@ internal static class CardPowerWiringProof
             PayloadDeathrattle(cardId, attachmentId);
         }
         var mismatches = cards.Where(card => card[GameTag.DEATHRATTLE] == 1 && card.Power?.PowerTask != null
-                && card.Power.DeathrattleTask == null && !attachments.ContainsKey(card.Id)
+                && card.Power.DeathrattleTask == null && !attachments.ContainsKey(card.Id) && !batchVerifiedPayloads.Contains(card.Id)
             || card[GameTag.BATTLECRY] == 1 && card.Power?.DeathrattleTask != null && card.Power.PowerTask == null)
             .Select(card => card.Id).OrderBy(id => id).ToArray();
         Core2026Proof.Check(mismatches.Length == 0, "Miswired Deathrattle or Battlecry: " + string.Join(", ", mismatches));

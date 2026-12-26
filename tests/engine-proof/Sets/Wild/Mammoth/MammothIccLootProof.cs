@@ -24,6 +24,14 @@ internal static class MammothIccLootProof
             int Tag(GameTag tag) => tags.GetValueOrDefault((int)tag);
             Core2026Proof.Check(card != null && card.Implemented && card.AssetId == row.GetProperty("dbf").GetInt32(), id + " implemented identity");
             Core2026Proof.Check(card.Name == row.GetProperty("name").GetString(), id + " pinned name");
+            // The 37.0 facts carry the 6-mana Pillager body now retained by the
+            // reserve printing. Verify this body independently of the 37.2 change.
+            if (id == "ICC_910")
+            {
+                Core2026Proof.Check(card.Cost == 5 && card.IsRace(Race.UNDEAD) &&
+                    card.Text.Contains("2 damage to") && card.Text.Contains("a minion"), "37.2 Pillager");
+                card = Cards.FromId("CORE_ICC_910");
+            }
             if (id != "LOOT_392" && row.TryGetProperty("text", out var text))
                 Core2026Proof.Check(card.Text == text.GetString() || card.Text == text.GetString() + " @spelldmg", id + " pinned text");
             Core2026Proof.Check(card.Cost == Tag(GameTag.COST) && card.ATK == Tag(GameTag.ATK) && card.Health == Tag(GameTag.HEALTH) &&
@@ -270,8 +278,12 @@ internal static class MammothIccLootProof
         Play(g, p, id);
         Core2026Proof.Check(p.Opponent.Hero.Damage == 0, "Pillager has no damage without Combo");
         Play(g, p, "CS2_171");
-        Play(g, p, id, p.Opponent.Hero);
-        Core2026Proof.Check(p.Opponent.Hero.Damage == 2, "Pillager counts only the other cards played this turn");
+        var target = Summon(p.Opponent, "CS2_182");
+        var combo = Add(p, id);
+        Core2026Proof.Check(!OffersPlay(p, combo, p.Opponent.Hero) && OffersPlay(p, combo, target),
+            "37.2 Pillager can only target minions");
+        PlayEntity(g, p, combo, target);
+        Core2026Proof.Check(target.Damage == 4, "Pillager deals two damage per other card played this turn");
     }
 
     private static void DarkPact(Game g, Controller p, string id)

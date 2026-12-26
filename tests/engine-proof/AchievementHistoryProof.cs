@@ -82,9 +82,21 @@ internal static class AchievementHistoryProof
         shielded.TakeDamage(first,99);g.DeathProcessingAndAuraUpdate();
         Exact(shielded.Zone==p.Opponent.BoardZone && g.HistoryFacts.Query.Deaths().Count()==deaths,
             "prevented lethal damage emits no death evidence");
-        var noRescue=Summon(p.Opponent,"CS2_231");noRescue.TakeDamage(first,noRescue.Health);noRescue.TakeHeal(second,1);g.DeathProcessingAndAuraUpdate();
+        // A damage-only wound can be healed before death creation (#123).
+        // It must not manufacture a kill or claim a later lethal hit.
+        var rescued=Summon(p.Opponent,"CS2_231");
+        rescued.TakeDamage(first,rescued.Health);rescued.TakeHeal(second,1);g.DeathProcessingAndAuraUpdate();
+        Exact(rescued.Zone==p.Opponent.BoardZone && rescued.Health==1 &&
+            !g.HistoryFacts.Query.Deaths().Any(f=>f.EntityId==rescued.Id),"rescue emits no premature death evidence");
+        rescued.TakeDamage(second,rescued.Health);g.DeathProcessingAndAuraUpdate();
+        var afterRescue=g.HistoryFacts.Query.Deaths().Single(f=>f.EntityId==rescued.Id);
+        Exact(afterRescue.SourceId==second.Id && afterRescue.FatalDamageSequence==
+            g.HistoryFacts.Query.Damage().Single(f=>f.VictimId==rescued.Id && f.SourceId==second.Id).Sequence,
+            "a later lethal hit after rescue retains only the new source");
+        var noRescue=Summon(p.Opponent,"CS2_231");
+        noRescue.TakeDamage(first,noRescue.Health+1);noRescue.TakeHeal(second,1);g.DeathProcessingAndAuraUpdate();
         Exact(g.HistoryFacts.Query.Deaths().Single(f=>f.EntityId==noRescue.Id).SourceId==first.Id,
-            "healing cannot rescue an already marked minion, so frozen first fatal source remains authoritative");
+            "healing to zero leaves the first fatal source authoritative");
         var multiHit=Summon(p.Opponent,"CS2_231");multiHit.TakeDamage(first,multiHit.Health);multiHit.TakeDamage(second,1);g.DeathProcessingAndAuraUpdate();
         var multiDeath=g.HistoryFacts.Query.Deaths().Single(f=>f.EntityId==multiHit.Id);
         var firstFatalHit=g.HistoryFacts.Query.Damage().Single(f=>f.VictimId==multiHit.Id && f.SourceId==first.Id);

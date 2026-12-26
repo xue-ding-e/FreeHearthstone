@@ -18,6 +18,26 @@ namespace SabberStoneCore.Loader
             yield return Create(132533,"BE_EVENT_107",CardClass.WARRIOR,CardType.MINION,3,3,3);
             yield return Create(132536,"BE_EVENT_108",CardClass.ROGUE,CardType.SPELL,4,school:6);
             yield return Create(134972,"BE_EVENT_108e",CardClass.ROGUE,CardType.ENCHANTMENT);
+            // 37.2 event choice tokens for BG31_BOB Bob the Bartender (EVENT set, 0-cost Neutral spells, hideCost).
+            yield return CreateToken(117724,CardSets.Client.WildCardIds.BobToken1,CardType.SPELL);
+            yield return CreateToken(117725,CardSets.Client.WildCardIds.BobToken2,CardType.SPELL);
+            yield return CreateToken(117726,CardSets.Client.WildCardIds.BobToken3,CardType.SPELL,discover:true);
+            yield return CreateToken(117727,CardSets.Client.WildCardIds.BobToken4,CardType.SPELL);
+        }
+
+        // Non-collectible printed tokens that the pinned facts export omits (EventDefinitions covers the 37.2 catalog).
+        private static Card CreateToken(int dbf,string id,CardType type,int cost=0,bool discover=false)
+        {
+            var tags = new List<Tag> { new Tag(GameTag.CARDNAME,id) };
+            void Add(GameTag tag,int value) => tags.Add(new Tag(tag,(TagValue)value));
+            Add(GameTag.CARD_SET,1941);
+            Add(GameTag.CLASS,(int)CardClass.NEUTRAL);
+            Add(GameTag.CARDTYPE,(int)type);
+            Add(GameTag.COST,cost);
+            Add(GameTag.COLLECTIBLE,0);
+            Add(GameTag.HIDE_COST,1);
+            if (discover) Add(GameTag.DISCOVER,1);
+            return CardLoader.Build(new CardFacts.Entity {Id=id, AssetId=dbf, Tags=tags.ToArray()},overlay:true);
         }
 
         private static Card Create(int dbf,string id,CardClass cls,CardType type,int cost=0,

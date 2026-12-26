@@ -281,7 +281,12 @@ public sealed class RecipeLibrary
         {
             var heroClass = LocalDecks.HeroClass(recipe.Hero);
             var cards = registered.Select(FindCard).ToArray();
-            if (cards.Any(card => !LocalDecks.IsAllowedInDeck(card, heroClass))) error("Card does not belong to selected class.");
+            // A single main-deck Tourist opens its named class's Perils in Paradise cards; a second Tourist is invalid.
+            switch (LocalDecks.MainDeckProblemOf(cards, heroClass))
+            {
+                case MainDeckProblem.WrongClass: error("Card does not belong to selected class."); break;
+                case MainDeckProblem.TooManyTourists: error("A deck may include only one Tourist."); break;
+            }
             if (!classic)
                 try { LocalDecks.ValidateRunes(cards, heroClass); } catch (InvalidOperationException ex) { error(ex.Message); }
         }

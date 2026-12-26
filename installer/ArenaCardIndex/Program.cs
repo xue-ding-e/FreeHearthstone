@@ -47,6 +47,7 @@ var standard = RulesetCatalog.Heroes(MatchMode.StandardRanked).SelectMany(h => R
 var wild = RulesetCatalog.Heroes(MatchMode.WildRanked).SelectMany(h => RulesetCatalog.CardPool(MatchMode.WildRanked,h,new()))
     .Select(c=>c.AssetId).ToHashSet();
 var all = Cards.All.Where(c=>c.AssetId>0 && Cards.FromAssetId(c.AssetId)?.Id==c.Id)
+    .Select(SabberStoneCore.CardSets.Client.ConstructedPrintings.Current)
     .OrderBy(c=>c.AssetId).ToArray();
 var ids = new HashSet<string>(StringComparer.Ordinal);
 var dbfs = new HashSet<int>();
@@ -55,7 +56,7 @@ output.WriteLine("arena-card-index-v1\t"+meta.ActiveMetaId);
 foreach (var card in all)
 {
     if (!dbfs.Add(card.AssetId) || !ids.Add(card.Id)) throw new InvalidDataException("ambiguous dbf");
-    int flags=(ConstructedIds.Lookup(card.AssetId)?.Portrait==true?64:0)|
+    int flags=OfficialCatalog.ComponentFlags(card)|(ConstructedIds.Lookup(card.AssetId)?.Portrait==true?64:0)|
         (standard.Contains(card.AssetId)?1:0)|(wild.Contains(card.AssetId)?2:0)|
         (FabledRules.IsCompanion(card.Id)?4:0)|(card.Implemented?8:0)|(DeckbuildingRules.HasSideboard(card.Id)?16:0)|(WildCatalog.IsPrinting(card)?32:0);
     bool found=names.TryGetValue((card.AssetId,card.Id),out var zh);
@@ -72,7 +73,8 @@ foreach (var row in ConstructedIds.All.OrderBy(v=>v.Dbf))
         if (Cards.FromAssetId(row.Dbf)?.Id!=row.Id) throw new InvalidDataException("conflicting identity");
         continue;
     }
-    var target=row.TargetCard() ?? throw new InvalidDataException("missing target "+row.Id);
+    var target=SabberStoneCore.CardSets.Client.ConstructedPrintings.Current(row.TargetCard())
+        ?? throw new InvalidDataException("missing target "+row.Id);
     if (!dbfs.Add(row.Dbf) || !ids.Add(row.Id)) throw new InvalidDataException("duplicate identity");
     int flags=row.Portrait?64:row.Equivalent?128:256;
     if (row.Equivalent)

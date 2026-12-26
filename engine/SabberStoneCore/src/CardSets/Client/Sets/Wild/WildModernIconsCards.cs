@@ -38,9 +38,8 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             }
 
             Register(79767, "REV_018");
-#if ARENA_BLACK_EMPIRE
-            // Constructed only. The normal cast path consumes the next-spell grant,
-            // including choices and target witnessing. Keep historical pool waves intact.
+            // Both catalogs can generate this spell through DMF_733. Grant the
+            // repeat in constructed play without changing historical pack waves.
             Register(61458, "DMF_058e", card =>
             {
                 card.Tags[GameTag.TAG_ONE_TURN_EFFECT] = 1;
@@ -48,7 +47,6 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             });
             Register(61450, "DMF_058", card => SetPower(card, new CustomTask((g,c,s,t,k) =>
                 RepeatRules.Grant(c,(IPlayable)s,"DMF_058e"))));
-#endif
             Register(118246, "REV_018e", card => card.Power = new Power { Enchant = new Enchant(Effects.SetMaxHealth(40)) });
 
             Register(66953, "AV_205", card => Hero(card, 66954, ComplexTask.Create(
@@ -162,7 +160,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
         {
             foreach (var owner in new[] { game.Player1, game.Player2 })
             {
-                if (owner.DeckZone.Any(entity => entity.Card.Id == "REV_018"))
+                if (owner.DeckZone.Any(entity => entity.Card.IsSameCardAs(Cards.FromId("REV_018"))))
                     owner.Hero.BaseHealth = 40;
             }
             GalakrondRules.PrepareDecks(game);

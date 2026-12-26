@@ -29,7 +29,7 @@ public sealed record ErrorDto(string Code, StateSnapshotDto? Snapshot = null);
 public enum ClientActionKind
 {
     Mulligan, Choose, PlayCard, Attack, HeroPower, EndTurn, Concede, Trade, Forge, Prepare,
-    ActivateLocation, ActivateOldGod
+    ActivateLocation, ActivateOldGod, ActivateTitanAbility, LaunchStarship
 }
 
 // Zero denotes no entity. Positions are zero-based. Mulligan ids are the cards to replace.

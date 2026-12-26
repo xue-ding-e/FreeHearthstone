@@ -118,9 +118,9 @@ internal static class DeckLibrarySuite
     {
         foreach (var id in new[] { "BE_036", "BE_EVENT_100", "BE_EVENT_101", "BE_EVENT_102" })
             Program.Require(!NpcDeckLibrary.IsBlackEmpire(id), "installed window admission " + id);
-        foreach (var id in new[] { "BE_152", "BE_257" })
+        foreach (var id in new[] { "BE_152", "BE_257", "BE_EVENT_103" })
             Program.Require(NpcDeckLibrary.IsBlackEmpire(id) == (LocalCardCatalog.ActiveMetaNewestSet != "BE"), "active set boundary " + id);
-        foreach (var id in new[] { "BE_037", "BE_EVENT_103", "CORE_BE_1" })
+        foreach (var id in new[] { "BE_037", "BE_EVENT_104", "BE_EVENT_105", "BE_EVENT_106", "BE_EVENT_107", "BE_EVENT_108", "CORE_BE_1" })
             Program.Require(NpcDeckLibrary.IsBlackEmpire(id), "unadmitted BE stays banned " + id);
         var deck = NpcDeckLibrary.ToLocalDeck(entry, "Probe");
         var built = deck.Build();

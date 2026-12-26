@@ -481,6 +481,7 @@ public sealed partial class NativeMatch
 
     internal int ProofOptionKeyword(BotAction action) => action.Type == PlayerTaskType.TRADE_CARD ? 1720
         : action.Type == PlayerTaskType.PREPARE_CARD ? 4354
+        : action.Type == PlayerTaskType.FORGE_CARD ? 2785
         : IsOpposingBoardPlay(action) ? DisguisedPowerKeyword
         : 0;
 #endif
@@ -752,7 +753,7 @@ public sealed partial class NativeMatch
         rewardPlayStartedAt = RewardClock();
         global::DebugScenario.RecordOutcome("applied", applied, scenario.BoundRunId ?? global::DebugScenario.RunId);
         try { DebugScenarioLog?.Invoke("DEBUG_SCENARIO applied " + applied); } catch (Exception) { }
-        matchRecorder.Write(r => (r as PlaytestRecord)?.OnSandboxStage(scenario.Canonical(), entityIdFloor));
+        matchRecorder.Write(r => (r as PlaytestRecord)?.OnSandboxStage(scenario.Canonical(), entityIdFloor, Game.ConstructedBuild));
         matchRecorder.PostAction(Game);
         // One GAME_RESET block over the fresh game's complete registry (SandboxStageBlock pins the exact rewind-reset shape).
         SendHistory(reset);
@@ -876,6 +877,11 @@ public sealed partial class NativeMatch
 
     internal string TransportCardId(int entityId, string cardId)
     {
+#if ENGINE_SOURCE
+        // The 258741 original and Core printings are heroes. Only a frozen encounter
+        // plays the pre-conversion minion and needs the Classic actor on the wire.
+        if (cardId == "EX1_323" && Game != null && !Game.UsesCurrentPrintings) return "VAN_EX1_323";
+#endif
         if (cardId != "GAME_005" || cosmeticCoinEntityId <= 0 || string.IsNullOrEmpty(cosmeticCoinCardId)) return TransportCardId(cardId);
 #if ENGINE_SOURCE
         if (deckChoiceOriginals.TryGetValue(entityId, out int original)) entityId = original;
@@ -1047,6 +1053,8 @@ public sealed partial class NativeMatch
                 Player2Deck = botCards,
 #if ENGINE_SOURCE
                 FormatType = classic ? FormatType.FT_CLASSIC : FormatType.FT_WILD,
+                ConstructedBuild = !classic && setup == null && playerDeck?.Drafted != true
+                    ? SabberStoneCore.CardSets.Client.ConstructedPrintings.Build : 0,
                 DraftedDecks = playerDeck?.Drafted == true && opponentDeck?.Drafted == true,
 #else
                 FormatType = FormatType.FT_WILD,
@@ -2667,6 +2675,13 @@ public sealed partial class NativeMatch
                 throw new ArgumentException("Trade option has unexpected parameters.");
             return options.PlayerTaskList.Single(task => task.PlayerTaskType == PlayerTaskType.TRADE_CARD && SourceId(task) == source);
         }
+        if (option.MainOption.PowerKeyword == (int)GameTag.FORGE)
+        {
+            // The client sends a Forge drag as the option whose keyword is FORGE (2785); see DropHeldForgeable.
+            if (target != 0 || sub != -1 || position != 0 || option.SubOptions.Count != 0 || option.MainOption.Targets.Count != 0)
+                throw new ArgumentException("Forge option has unexpected parameters.");
+            return options.PlayerTaskList.Single(task => task.PlayerTaskType == PlayerTaskType.FORGE_CARD && SourceId(task) == source);
+        }
         if (option.MainOption.PowerKeyword != 0
             && !(eitherSide && option.MainOption.PowerKeyword == DisguisedPowerKeyword)
 #if ENGINE_SOURCE
@@ -2716,7 +2731,8 @@ public sealed partial class NativeMatch
         var matches = options.PlayerTaskList.Where(task =>
             task.PlayerTaskType != PlayerTaskType.END_TURN &&
 #if STANDARD_PROOF || ENGINE_SOURCE
-            task.PlayerTaskType != PlayerTaskType.TRADE_CARD && task.PlayerTaskType != PlayerTaskType.PREPARE_CARD &&
+            task.PlayerTaskType != PlayerTaskType.TRADE_CARD && task.PlayerTaskType != PlayerTaskType.PREPARE_CARD
+                && task.PlayerTaskType != PlayerTaskType.FORGE_CARD &&
 #endif
             SourceId(task) == source &&
 #if ENGINE_SOURCE
@@ -3810,6 +3826,7 @@ public sealed partial class NativeMatch
 #if STANDARD_PROOF || ENGINE_SOURCE
                     && (option.MainOption.PowerKeyword == 0 || option.MainOption.PowerKeyword == 4089)
                     && t.PlayerTaskType != PlayerTaskType.TRADE_CARD && t.PlayerTaskType != PlayerTaskType.PREPARE_CARD
+                    && t.PlayerTaskType != PlayerTaskType.FORGE_CARD
 #endif
                 )
 #if ENGINE_SOURCE
@@ -3951,6 +3968,13 @@ public sealed partial class NativeMatch
                 return Math.Max(1, TagValue(full.Entity.Tags, GameTag.TAG_SCRIPT_DATA_NUM_1) - 1);
         }
         return 1;
+    }
+
+    private static int ForgeManaSpent(List<IPowerHistoryEntry> entries, int start, int source)
+    {
+        // Forging always costs (2) Mana: every Forge card prints DECK_ACTION_COST=2. The marker only tells the
+        // client that this concealed DECK_ACTION is a Forge and what it cost; it never names the card.
+        return 2;
     }
 #endif
 
@@ -4193,12 +4217,16 @@ public sealed partial class NativeMatch
                 AddSecretActivationReveal(packet, trigger.Source);
 #if STANDARD_PROOF || ENGINE_SOURCE
             int prepareMana = 0;
+            int forgeMana = 0;
             if (entry is PowerHistoryBlockStart tradeStart && tradeStart.BlockType == BlockType.DECK_ACTION)
             {
                 bool prepare = index + 1 < entries.Count
                     && entries[index + 1] is SabberStoneCore.Kettle.PowerHistoryTagChange prepareFlag
                     && prepareFlag.EntityId == tradeStart.Source && prepareFlag.Tag == GameTag.IS_USING_PREPARE_OPTION && prepareFlag.Value == 1;
-                if (!prepare)
+                bool forge = index + 1 < entries.Count
+                    && entries[index + 1] is SabberStoneCore.Kettle.PowerHistoryTagChange forgeFlag
+                    && forgeFlag.EntityId == tradeStart.Source && forgeFlag.Tag == (GameTag)2869 && forgeFlag.Value == 1; // IS_USING_FORGE_OPTION
+                if (!prepare && !forge)
                 {
 #if ENGINE_SOURCE
                     var traded = IdentityAt(index, tradeStart.Source, true, true, definitionOnly: true);
@@ -4210,9 +4238,10 @@ public sealed partial class NativeMatch
 #endif
                     if (tradeable != 1) throw new InvalidOperationException("Unexpected deck-action source.");
                 }
-                // Prepare retains hidden hand identity; only Trade has a forced reveal.
+                // Prepare and Forge retain the hidden hand identity; only Trade has a forced reveal.
                 if (prepare) prepareMana = PrepareManaSpent(entries, index, tradeStart.Source);
-                tradeSource = prepare ? 0 : tradeStart.Source;
+                if (forge) forgeMana = ForgeManaSpent(entries, index, tradeStart.Source);
+                tradeSource = prepare || forge ? 0 : tradeStart.Source;
                 tradeHidden = false;
             }
             PowerHistoryData native;
@@ -4344,6 +4373,19 @@ public sealed partial class NativeMatch
                     var marker = new PowerHistoryData { TagChange = new PegasusGame.PowerHistoryTagChange {
                         Entity = native.PowerStart.Source, Tag = (int)GameTag.PREPARE_REVEALED,
                         Value = prepareMana
+                    } };
+                    packet.List.Add(marker);
+                    TrackVisibility(marker);
+                }
+                if (forgeMana > 0)
+                {
+                    // PowerProcessor pre-applies FORGE_REVEALED (3070) at the start of a DECK_ACTION block. It makes
+                    // a concealed source render the generic Forge tile / cost-2 pop-up (IsHiddenForge) without
+                    // naming the card; the controller's visible source instead takes CreateForgeTransformTile
+                    // from its printed FORGE/FORGES_INTO tags. Mirror Prepare's hidden history marker.
+                    var marker = new PowerHistoryData { TagChange = new PegasusGame.PowerHistoryTagChange {
+                        Entity = native.PowerStart.Source, Tag = 3070,
+                        Value = forgeMana
                     } };
                     packet.List.Add(marker);
                     TrackVisibility(marker);
@@ -8951,8 +8993,10 @@ public sealed partial class NativeMatch
             return size >= 20 ? "CFM_712_t20" : size >= 7 ? "CFM_712_t07" : size >= 4 ? "CFM_712_t04" : "CFM_712_t01";
         switch (cardId)
         {
+#if !ENGINE_SOURCE
             // EX1_323 is a hero in the client. The legacy engine recipe plays the original minion.
             case "EX1_323": return "VAN_EX1_323";
+#endif
             case "CS2_034": return "HERO_08bp";
             case "CS2_102": return "HERO_01bp";
             case "CS1h_001": return "HERO_09bp";
@@ -8992,7 +9036,10 @@ public sealed partial class NativeMatch
             || SabberStoneCore.Actions.CthunRules.IsInternalTag(tag) || SabberStoneCore.Actions.OldGodRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.CardClassRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.AutonomousTurnRules.IsInternalTag(tag)
-            || SabberStoneCore.Actions.DiscoverRealRules.IsInternalTag(tag) || tag == SabberStoneCore.Actions.CannonRules.FiresThisGame;
+            || SabberStoneCore.Actions.DiscoverRealRules.IsInternalTag(tag) || tag == SabberStoneCore.Actions.CannonRules.FiresThisGame
+            || SabberStoneCore.Actions.StarshipRules.IsInternalTag(tag)
+            || SabberStoneCore.Actions.WildRuleState.IsInternalTag(tag)
+            || SabberStoneCore.Actions.ExcavateRules.IsInternalTag(tag);
 #else
         return false;
 #endif

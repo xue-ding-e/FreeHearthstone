@@ -240,8 +240,8 @@ time and log sizes. They do not set individual operation deadlines.
 | `server-protocol` | Remote-match JSON envelope naming and TCP JSON Lines transport, including malformed and oversized input |
 | `server-platform` | Platform auth boundary, lobby, independent rule sets, live policy and replay after restart |
 | `server-core` | The authoritative remote match session, visibility filtering, versioning, idempotency, replay and settlement |
-| `server-integration` | Two TCP clients, draft, recovery, public events, natural settlement and replay |
-| `server-rules` | The SabberStone-derived rules adapter and its server-facing state projection |
+| `server-integration` | Two TCP clients, draft, recovery, public events, natural settlement and replay. The [Kingsbane check](../server/tests/SoloStone.Server.Integration.Tests/KingsbaneNetworkChecks.cs) verifies both 40+3 submissions, mulligans and private hands over loopback. Run the test assembly with `--kingsbane-only` to isolate it. |
+| `server-rules` | Checks the rule engine, card inventory, full deck round trips, sideboard ownership, portraits and bans. Each independent Wild printing, equivalent printing and eligible Standard printing must fit a legal deck. The strict check requires zero unresolved effects. The index check exercises the same preflight code as the desktop library. See [Constructed coverage](#constructed-coverage). |
 | `remote-backend-logic` | Local and remote backend contracts without loading Unity or the official client assemblies |
 | `cards` | Card catalog and pool counts, rarity rules, and card scenarios on the engine (damage, auras, deathrattles, secrets) |
 | `fair-packs` | Pack opening: fair rolls, pity rules and the frozen pack results |
@@ -295,6 +295,16 @@ These suites compile or load your client's libraries. Run one with `python3 test
 Apart from the data built locally (above), what they read is in the repository: `tests/fixtures/playtest/` (recorded
 matches), `research/`, and the card, pool, shop, progression and ladder files under `data/`. `transport-invariants` writes
 its packet logs to `sim/out/transport/` (git ignores it).
+
+## Constructed coverage
+
+Use separate output directories for `-p:ArenaCardPool=black-empire` and `-p:ArenaCardPool=violet-hold`. Build the matching server tests and `installer/ArenaCardIndex` from the same source. The index writer requires a new output path and accepts the pinned 258741 zhCN public card file for localized labels.
+
+Run the server tests once with no argument, then separately with `--card-coverage-audit`, `--card-coverage-strict`, `--card-coverage-index <tsv>` and `--card-coverage-report <dir>`. Baselines describe reviewed gaps only. They cannot waive identity, dependency, deck validation or index errors. Keep the baseline empty for this version. The report includes a per-printing TSV for the current build.
+
+Use `python tools/constructed_ids.py <zhCN-json> --check` and `python tools/wild_coverage.py <index> <zhCN-json> <out> --catalog <pool> --profiles <printing-tsv>`. The latter optionally accepts `--classic-coverage <tsv>` from the installed Classic tests. With `--compare <other-zhCN-json>` it writes a review list and exits nonzero on differences, leaving the pinned data and runtime rules unchanged.
+
+Run `EngineProof.dll --complete-dependency-audit-only`, `--complete-reprint-tests-only` and `--full` separately. For native checks, run `NativeMatchTests.dll --constructed-decks-only`, `--admission-only` and `--wild-printings-sweep <report-prefix>` separately. The last command also accepts a zero-based shard index and a shard count. Every shard must pass with zero skipped IDs. `FREE_TEST_PUBLIC_IDENTITIES` can point to the pinned public file for an identity-only wire check without the private export. That input cannot validate game assets or animation. Set `SOLOSTONE_CLASSIC_MATCH_CACHE` only in a separate Classic invocation.
 
 ## Engine proofs and native flow checks
 

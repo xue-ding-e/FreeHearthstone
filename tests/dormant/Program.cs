@@ -25,6 +25,9 @@ internal static class Program
         Run("mixed board AOE and random exclusion", Effects);
         Run("aura recipient exclusion and wake refresh", AuraRecipient);
         Run("sleeping aura emitter and spell power inactive", AuraEmitter);
+        Run("external sleep, spell damage and silence", SpellDamageLifecycle);
+        Run("sleeping spell power copy, clone and snapshot isolation", SpellPowerCopies);
+        Run("dormant spell power exception follows transformations", SpellPowerTransform);
         Run("ordinary triggers inactive until wake", Triggers);
         Run("exactly two owner starts and Rush", TimedWake);
         Run("successful owner power and ordinary readiness", PowerWake);
@@ -139,6 +142,74 @@ internal static class Program
         Round(g);
         Check(champion[Dormant]==0 && active.AttackDamage==2 && active.Health==2, "awake Champion aura absent");
         Check(spellpower[Dormant]==0 && g.Player1.CurrentSpellPower==1, "awake spellpower absent");
+    }
+    private static void SpellDamageLifecycle()
+    {
+        var g = Fresh();
+        var p = g.CurrentPlayer;
+        var m = Board(p, "CS2_142");
+        Check(m.Card.AssetId == 672 && p.CurrentSpellPower == 1, "active spell power missing");
+        Check(DormantRules.Make(m, 1, null, p.Hero), "external sleep rejected");
+        m.Silence();
+        Check(m.IsDormant && !m.IsSilenced && m.SpellPower == 1 && p.CurrentSpellPower == 0,
+            "sleep must suppress the contribution without stripping the keyword");
+        Bolt(3);
+        Round(g);
+        Check(!m.IsDormant && p.CurrentSpellPower == 1, "owner start did not restore spell power");
+        Bolt(4);
+        m.Silence();
+        Check(m.IsSilenced && p.CurrentSpellPower == 0, "silence retained spell power");
+        Check(DormantRules.Make(m, 1, null, p.Hero) && DormantRules.Awaken(m)
+            && m.IsSilenced && p.CurrentSpellPower == 0, "wake restored silenced spell power");
+        Bolt(3);
+
+        void Bolt(int expected)
+        {
+            var target = p.Opponent.Hero;
+            int before = target.Health;
+            Check(g.Process(PlayCardTask.SpellTarget(p, Spell(p, "CORE_CS2_024"), target)), "bolt rejected");
+            Check(before - target.Health == expected, $"expected {expected} damage, got {before - target.Health}");
+        }
+    }
+    private static void SpellPowerCopies()
+    {
+        var g = Fresh();
+        var p = g.CurrentPlayer;
+        var m = Board(p, "CS2_142");
+        Check(DormantRules.Make(m, 2, null, p.Hero), "sleep before copy rejected");
+        var copy = (Minion)Generic.Copy(p, p.Hero, m, Zone.PLAY);
+        g.DeathProcessingAndAuraUpdate();
+        Check(copy.IsDormant && p.CurrentSpellPower == 0, "sleeping copy emitted spell power");
+        foreach (var resumed in new[] { g.CloneExact(history: true), Game.LoadSnapshot(g.SaveSnapshot()) })
+        {
+            var original = (Minion)resumed.IdEntityDic[m.Id];
+            var other = (Minion)resumed.IdEntityDic[copy.Id];
+            var owner = original.Controller;
+            Check(original.IsDormant && other.IsDormant && owner.CurrentSpellPower == 0, "restore leaked spell power");
+            Check(DormantRules.Awaken(other) && original.IsDormant && owner.CurrentSpellPower == 1,
+                "copy wake changed original contribution");
+            Check(!DormantRules.Awaken(other) && owner.CurrentSpellPower == 1, "second wake stacked spell power");
+            other.Silence();
+            Check(owner.CurrentSpellPower == 0 && DormantRules.Awaken(original) && owner.CurrentSpellPower == 1,
+                "silence or wake crossed copies");
+        }
+        Check(m.IsDormant && copy.IsDormant && !copy.IsSilenced && p.CurrentSpellPower == 0,
+            "clone or snapshot changed source");
+    }
+    private static void SpellPowerTransform()
+    {
+        var g = Fresh();
+        var p = g.CurrentPlayer;
+        var sleeper = Board(p, "CS2_142");
+        Check(DormantRules.Make(sleeper, 2, null, p.Hero), "sleep before transform rejected");
+        var phoenix = Board(p, "YOP_021");
+        Check(phoenix.Card.AssetId == 61959 && phoenix.IsDormant && phoenix.Card.SpellPower == 2 && p.CurrentSpellPower == 0,
+            "neither sleeper contributes, including YOP_021");
+        var active = (Minion)Generic.ChangeEntityBlock(p, phoenix, Cards.FromId("CS2_142"), true);
+        Check(!active.IsDormant && p.CurrentSpellPower == 1, "transformed body retained dormant state");
+        var plain = (Minion)Generic.ChangeEntityBlock(p, sleeper, Cards.FromId("Core_CS2_200"), true);
+        Check(!plain.IsDormant && !DormantRules.Awaken(plain) && p.CurrentSpellPower == 1,
+            "transform left stale sleep or spell power");
     }
     private static void Triggers()
     {

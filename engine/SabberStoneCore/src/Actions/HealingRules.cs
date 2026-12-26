@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Enums;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -25,13 +26,15 @@ namespace SabberStoneCore.Actions
             owner[MinionHealingTurn]=owner.Game.Turn+1;
             owner[MinionHealingAmount]=DamageArithmetic.Add(previous,amount);
         }
-        public static bool RestoredHealthThisTurn(Controller owner) => owner[RestorationTurn]==owner.Game.Turn+1 && owner[RestorationAmount]>0;
+        /// <summary>Total Health restored by <paramref name="owner"/>'s effects this turn (all targets, all sources).</summary>
+        public static int RestoredHealthAmountThisTurn(Controller owner) => owner[RestorationTurn]==owner.Game.Turn+1 ? owner[RestorationAmount] : 0;
+        public static bool RestoredHealthThisTurn(Controller owner) => RestoredHealthAmountThisTurn(owner) > 0;
         private static void RecordHealing(IPlayable source,ICharacter target,int amount)
         {
             if(amount<=0) return;
             var owner=source.Controller;
             if(target is Minion) RecordMinionHealing(owner,amount);
-            int previous=RestoredHealthThisTurn(owner)?owner[RestorationAmount]:0;
+            int previous=RestoredHealthAmountThisTurn(owner);
             owner[RestorationTurn]=owner.Game.Turn+1;
             owner[RestorationAmount]=DamageArithmetic.Add(previous,amount);
         }
@@ -55,7 +58,8 @@ namespace SabberStoneCore.Actions
             var recipients = targets.Where(t => t != null).ToArray();
             if (recipients.Length == 0) return;
             var owner = modifiers ?? source.Controller;
-            var grants = owner.AppliedEnchantments?.Where(e => e.Card.Id == "CATA_301e").ToArray()
+            var grants = owner.AppliedEnchantments?.Where(e => e.Card.IsSameCardAs(Cards.FromId("CATA_301e"))
+                || e.Card.IsSameCardAs(Cards.FromId(WildCardIds.ShadowtouchedKvaldirEnchant))).ToArray()
                 ?? Array.Empty<Enchantment>();
             bool converted = owner.RestoreToDamage || grants.Length > 0;
             // Snapshot and consume before any recipient reactions; prevented/full-health attempts still consume.
@@ -91,8 +95,15 @@ namespace SabberStoneCore.Actions
                     if (wasFullHealth) continue;
                 }
                 if (SpellDamageRules.PreventsHealing(target)) continue;
-                RecordHealing(source,target,Math.Min(target.Damage,heal));
+                // Overheal (CS3_014): a heal that exceeds the Health the target was missing, including any heal on
+                // an undamaged character. Snapshot the missing Health before ApplyHeal mutates it.
+                int missing = target.Damage;
+                RecordHealing(source,target,Math.Min(missing,heal));
                 ((Character)target).ApplyHeal(source, heal);
+                if (heal > missing)
+                    CardSets.Client.WildEffectHooks.Overheal?.Invoke(source, target, heal, missing);
+                // YOP_008 Lightsteed: your healing effects also give affected minions +2 Health.
+                CardSets.Client.WildEffectHooks.Healed?.Invoke(source, target);
             }
         }
 
@@ -132,7 +143,8 @@ namespace SabberStoneCore.Actions
         internal static bool IsConvertedHeal(IPlayable source) => source[ConvertedHeal] != 0;
         internal static bool BeginDamage(IPlayable source)
         {
-            if (source?.HasLifeSteal != true || IsConvertedHeal(source)) return false;
+            bool granted = source is Spell && CardSets.Client.WildEffectHooks.GrantedSpellLifesteal?.Invoke(source) == true;
+            if ((source?.HasLifeSteal != true && !granted) || IsConvertedHeal(source)) return false;
             source[LifestealDepth]++; return true;
         }
         internal static void EndDamage(IPlayable source)
@@ -153,12 +165,30 @@ namespace SabberStoneCore.Actions
                 source.Id, "", -1, 0, effectIndex: -1, triggerKeyword: (int)GameTag.LIFESTEAL));
             try
             {
-                Heal(source, new[] { source.Controller.Hero }, amount);
-                if (both) Heal(source, new[] { source.Controller.Opponent.Hero }, amount,
-                    modifiers: source.Controller.Opponent);
-                foreach (var hero in both ? new[] { source.Controller.Hero, source.Controller.Opponent.Hero }
-                    : new[] { source.Controller.Hero })
-                    if (hero.ToBeDestroyed && hero.Health > 0) hero.ToBeDestroyed = false;
+                var controller = source.Controller;
+                // DMF_230 Il'gynoth: while an active Il'gynoth is on the Lifesteal source's board, the Lifesteal
+                // amount is dealt to the enemy hero instead of healing the source's controller. ConvertedHeal marks
+                // the hit so that damage pass does not re-enter Lifesteal for the same source.
+                if (controller.BoardZone.Any(m => m.Card.Id == "DMF_230" && !m.IsSilenced && !m.IsDormant
+                        && !m.ToBeDestroyed && m.Health > 0))
+                {
+                    var enemyHero = controller.Opponent.Hero;
+                    if (enemyHero != null && !enemyHero.IsDead)
+                    {
+                        source[ConvertedHeal] = 1;
+                        try { enemyHero.TakeDamage(source, amount); }
+                        finally { source.NativeTags.Remove(ConvertedHeal); }
+                    }
+                }
+                else
+                {
+                    Heal(source, new[] { controller.Hero }, amount);
+                    if (both) Heal(source, new[] { controller.Opponent.Hero }, amount,
+                        modifiers: controller.Opponent);
+                    foreach (var hero in both ? new[] { controller.Hero, controller.Opponent.Hero }
+                        : new[] { controller.Hero })
+                        if (hero.ToBeDestroyed && hero.Health > 0) hero.ToBeDestroyed = false;
+                }
             }
             finally { if (game.History) game.PowerHistory.Add(new PowerHistoryBlockEnd()); }
         }

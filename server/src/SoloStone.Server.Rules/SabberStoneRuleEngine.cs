@@ -37,6 +37,7 @@ public sealed class SabberStoneRuleEngine : IRuleEngine
             Player2HeroCard = b, Player2HeroClass = b.Class, Player2Deck = two.DeckCardIds.Select(Cards.FromId).ToList(),
             Player1Sideboards = one.Sideboards, Player2Sideboards = two.Sideboards,
             FormatType = format.Format, PoolFormat = format.Pool, RandomSeed = seed,
+            ConstructedBuild = format.ConstructedBuild,
             LastingLeechingPoison = format.LastingPoison,
             StartPlayer = format.FirstSeat == 0 ? GameConfig.START_PLAYER_DEFAULT : format.FirstSeat,
             ForceFirstPlayer = format.FirstSeat!=0,
@@ -108,8 +109,11 @@ public sealed class SabberStoneRuleEngine : IRuleEngine
             PlayerTaskType.HERO_POWER => ClientActionKind.HeroPower,
             PlayerTaskType.TRADE_CARD => ClientActionKind.Trade,
             PlayerTaskType.PREPARE_CARD => ClientActionKind.Prepare,
+            PlayerTaskType.FORGE_CARD => ClientActionKind.Forge,
             PlayerTaskType.ACTIVATE_LOCATION => ClientActionKind.ActivateLocation,
             PlayerTaskType.ACTIVATE_OLD_GOD => ClientActionKind.ActivateOldGod,
+            PlayerTaskType.ACTIVATE_TITAN_ABILITY => ClientActionKind.ActivateTitanAbility,
+            PlayerTaskType.LAUNCH_STARSHIP => ClientActionKind.LaunchStarship,
             _ => throw new MatchException("unsupported_action")
         };
         return new(kind, option.EntityId, option.TargetId, Math.Max(0, option.ZonePosition), option.BranchIndex);

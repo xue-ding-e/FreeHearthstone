@@ -127,8 +127,8 @@ internal static partial class NativeUIProbe
             ?? throw new InvalidOperationException("Unknown local deck: " + working.ID);
         if (hero != persisted.Hero) throw new InvalidOperationException("The deck hero class changed.");
         var boards = ReadSideboards(working);
-        // A lossless imported Wild draft may hold official cards the engine cannot play yet (and the native E.T.C./Zilliax
-        // sideboards). Saving it keeps the full list and marks it unplayable; ordinary decks stay on the strict path.
+        // A lossless imported Wild draft may hold official cards the engine cannot play yet (including E.T.C. band picks not
+        // implemented yet and Zilliax modules). Saving it keeps the full list and marks it unplayable; ordinary decks stay strict.
         bool imported = working.FormatType == FormatType.FT_WILD
             && (persisted.IncompleteImport || LocalDecks.WildNeedsImportedSupport(ids, boards));
         if (!SupportedNativeEnvelope(working) || !SameFixedPersonalEnvelope(working, prior))
@@ -486,9 +486,10 @@ internal static partial class NativeUIProbe
     private static bool SupportedSideboards(CollectionDeck deck)
     {
         if (deck.GetAllSideboards().Any(row => row.Value == null || row.Value.GetSlots().Any(slot => slot == null))) return false;
-        try { LocalDecks.ValidateNativeSave(deck.GetCardsWithCardID(), ReadSideboards(deck)); return true; }
-        // The native operation itself supports E.T.C. and Zilliax sideboards. A lossless Wild import stores them without
-        // claiming the rules engine can play them; structural validity is enough for the native envelope.
+        try { LocalDecks.ValidateNativeSave(deck.GetCardsWithCardID(), ReadSideboards(deck), false,
+            LocalDecks.SideboardDeckClass(NativeBaseHero(deck))); return true; }
+        // The native operation itself supports E.T.C.'s band and Zilliax sideboards. A lossless Wild import stores pending
+        // picks without claiming the rules engine can play them; structural validity is enough for the native envelope.
         catch (Exception error) when ((error is InvalidOperationException || error is ArgumentException) && deck.FormatType == FormatType.FT_WILD)
         {
             try

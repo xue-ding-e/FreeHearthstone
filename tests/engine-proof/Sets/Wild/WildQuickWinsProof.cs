@@ -579,10 +579,10 @@ internal static class WildQuickWinsProof
                 $"{id} not offered in legal PLAY_CARD options");
         }
 
-        // Spell Damage +1 minions: GVG_123 (3/3 Mech), CFM_039 (0/7 Demon)
+        // Spell Damage +1 minions: GVG_123 (3/4 Mech), CFM_039 (0/7 Demon)
         foreach (var (id, atk, hp, race) in new[]
         {
-            ("GVG_123", 3, 3, Race.MECHANICAL),
+            ("GVG_123", 3, 4, Race.MECHANICAL),
             ("CFM_039", 0, 7, Race.DEMON),
         })
         {

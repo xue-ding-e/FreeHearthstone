@@ -181,6 +181,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						}
 
                     OldGodRules.CopyState(minion,copy);
+					TitanRules.CopyState(minion,copy);
 					PayloadRules.CopyState(minion, copy);
                     // A board-copied Herald Soldier keeps its scaled Cost: ConfigureSummon wrote it as a non-persistent
                     // scalar no copied enchantment re-applies. CopyableScalar carries any further explicit scalar cost
@@ -196,6 +197,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					// Copied attributes and enchantments must exist before AFTER_SUMMON runs.
 					Generic.SummonBlock.Invoke(game, copy, zonePosition, source);
                     OldGodRules.FinishCopy(copy);
+					TitanRules.FinishCopy(copy);
 
 					if (!copy.IsDormant && minion.OngoingEffect != null && copy.OngoingEffect == null)
 						minion.OngoingEffect.Clone(copy);

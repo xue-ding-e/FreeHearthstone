@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -13,6 +13,7 @@
 #endregion
 using System.Collections.Generic;
 using SabberStoneCore.Actions;
+using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Enchants;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -76,8 +77,9 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			}
 
 			var entities = new List<IPlayable> {proxyCthun};
-			entities.AddRange(controller.BoardZone.GetAll(p => p.Card.Id.Equals("OG_280")));
-			entities.AddRange(controller.HandZone.GetAll(p => p.Card.Id.Equals("OG_280")));
+			// The WONDERS C'Thun (WON_135) is also "your C'Thun": the same wherever-it-is ritual applies to it.
+			entities.AddRange(controller.BoardZone.GetAll(p => p.Card.IsSameCardAs(Cards.FromId("OG_280"))));
+			entities.AddRange(controller.HandZone.GetAll(p => p.Card.IsSameCardAs(Cards.FromId("OG_280"))));
 
 			switch (_type)
 			{
@@ -92,6 +94,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 							((OngoingEnchant) p.OngoingEffect).Count += _amount - 1;
 						}
 
+						BuffEyestalks(game, controller, (IPlayable)source, _amount);
 						break;
 					}
 
@@ -106,6 +109,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						{
 							((OngoingEnchant) p.OngoingEffect).Count += _amount;
 						}
+					BuffEyestalks(game, controller, (IPlayable)source, _amount);
 
 					break;
 
@@ -126,6 +130,11 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 						Generic.AddEnchantmentBlock(game, BladeofCThunEnchantmentCard, (IPlayable) source,
 							p, stack.Number,
 							stack.Number1, 0);
+					// WON_144 Eyestalk of C'Thun gains the same Attack and Health your C'Thun just gained.
+					foreach (IPlayable p in Eyestalks(controller))
+						if (!(p is Minion silenced && silenced.IsSilenced))
+							Generic.AddEnchantmentBlock(game, BladeofCThunEnchantmentCard, (IPlayable)source,
+								p, stack.Number, stack.Number1, 0);
 
 					break;
 			}
@@ -140,6 +149,33 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			}
 
 			return TaskState.COMPLETE;
+		}
+
+		// WON_144 Eyestalk of C'Thun: "Whenever your C'Thun gains Attack or Health, this does too (wherever it is)."
+		// Classic C'Thun stat gains go through this ritual; the Eyestalk lives in the hand, deck or board.
+		private static IEnumerable<IPlayable> Eyestalks(Controller controller)
+		{
+			foreach (IPlayable p in controller.BoardZone.GetAll(m => m.Card.IsSameCardAs(Cards.FromId(WildCardIds.EyestalkOfCthun))))
+				yield return p;
+			foreach (IPlayable p in controller.HandZone.GetAll(m => m.Card.IsSameCardAs(Cards.FromId(WildCardIds.EyestalkOfCthun))))
+				yield return p;
+			foreach (IPlayable p in controller.DeckZone.GetAll(m => m.Card.IsSameCardAs(Cards.FromId(WildCardIds.EyestalkOfCthun))))
+				yield return p;
+		}
+
+		private static void BuffEyestalks(Game game, Controller controller, IPlayable source, int amount)
+		{
+			foreach (IPlayable p in Eyestalks(controller))
+			{
+				if (p is Minion silenced && silenced.IsSilenced) continue;
+				if (p.OngoingEffect == null)
+				{
+					Generic.AddEnchantmentBlock(game, BuffEnchantmentCard, source, p, 0, 0, 0);
+					((OngoingEnchant)p.OngoingEffect).Count += amount - 1;
+				}
+				else
+					((OngoingEnchant)p.OngoingEffect).Count += amount;
+			}
 		}
 	}
 }

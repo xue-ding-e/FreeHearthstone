@@ -26,20 +26,20 @@ namespace SabberStoneCore.Model
 
         internal static void CopyFrom(Card original, Card copy)
         {
-            if (Conditions.TryGetValue(original.Id, out var condition))
+            if (Conditions.TryGetValue(Loader.ConstructedIds.EffectId(original.Id), out var condition))
                 Register(copy, condition);
         }
 
-        public static bool HasCondition(Card card) => Conditions.ContainsKey(card.Id)
+        public static bool HasCondition(Card card) => Conditions.ContainsKey(Loader.ConstructedIds.EffectId(card.Id))
             || card[GameTag.OUTCAST] == 1 || card[KindredTag] == 1
             || card.Id == "CATA_470t1" && GeneratedDefinitionRules.Parts(card).Any(HasCondition);
 
         public static bool IsMet(IPlayable entity)
         {
             if (entity.Game.State != State.RUNNING || entity.Zone != entity.Controller.HandZone) return false;
-            return (Conditions.TryGetValue(entity.Card.Id, out var condition) && condition(entity))
+            return (Conditions.TryGetValue(Loader.ConstructedIds.EffectId(entity.Card.Id), out var condition) && condition(entity))
                 || (entity.Card.Id == "CATA_470t1" && GeneratedDefinitionRules.Parts(entity.Card)
-                    .Any(part => Conditions.TryGetValue(part.Id, out var inherited) && inherited(entity)))
+                    .Any(part => Conditions.TryGetValue(Loader.ConstructedIds.EffectId(part.Id), out var inherited) && inherited(entity)))
                 || OutcastRules.AtEdge(entity)
                 || (entity.Card[KindredTag] == 1 && entity.Controller.HasKindredMatch(entity.Card));
         }

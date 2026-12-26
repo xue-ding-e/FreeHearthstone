@@ -11,6 +11,7 @@ internal static class B14F1HistoryDefinitionProof
 
     internal static void Run()
     {
+        SchemaPin();
         foreach (string id in new[] { "CORE_RLK_567", "TIME_876e", "DINO_407e" })
         {
             var original = Cards.FromId(id);
@@ -52,5 +53,30 @@ internal static class B14F1HistoryDefinitionProof
         try { SnapshotCodec.DecodeDefinition(Convert.ToBase64String(unsupported)); throw new Exception("unknown definition version accepted"); }
         catch (SerializationException) { }
         Console.WriteLine("PASS B14 F1 definition compatibility: real batch-13 bytes, executable recipe, versioned predicate");
+    }
+
+    // Regression guard for the batch-13 definition bytes: publishing new task classes or compiler-generated
+    // closures in the PlayerTasks namespace must append extension IDs, never renumber the historical table.
+    private static void SchemaPin()
+    {
+        static void Pin(Type type, int id, string name) => Core2026Proof.Check(
+            SnapshotSchema.Id(type) == id && SnapshotSchema.Type(id) == type,
+            "historical definition type id " + id + " stays " + name);
+        Pin(typeof(SabberStoneCore.Model.Rewind.RewindTransaction), 422, "RewindTransaction");
+        Pin(typeof(DormantDefinition), 444, "DormantDefinition");
+        Pin(typeof(SabberStoneCore.Actions.ShatterDefinition), 445, "ShatterDefinition");
+        Pin(typeof(SabberStoneCore.Model.Events.ShatterEvent), 446, "ShatterEvent");
+        Pin(typeof(SabberStoneCore.Actions.HandProgressDefinition), 447, "HandProgressDefinition");
+        Pin(typeof(HandProgressMode), 448, "HandProgressMode");
+        Pin(typeof(SabberStoneCore.Tasks.PlayerTasks.ActivateOldGodTask), 465, "ActivateOldGodTask");
+        Pin(typeof(PoolDestination), 466, "PoolDestination");
+        Pin(typeof(SabberStoneCore.Kettle.PowerHistoryRetainedOverdraw), 496, "PowerHistoryRetainedOverdraw");
+        int forge = SnapshotSchema.Id(typeof(SabberStoneCore.Tasks.PlayerTasks.ForgeCardTask));
+        Core2026Proof.Check(forge > 496 && SnapshotSchema.Type(forge) == typeof(SabberStoneCore.Tasks.PlayerTasks.ForgeCardTask),
+            "new PlayerTasks-namespace task class appends after published extensions");
+        Type closure = typeof(SabberStoneCore.Tasks.PlayerTasks.TradeCardTask).GetNestedType("<>c", System.Reflection.BindingFlags.NonPublic);
+        Core2026Proof.Check(closure == null || SnapshotSchema.Id(closure) > 496,
+            "new compiler-generated PlayerTasks closure appends after published extensions");
+        Console.WriteLine("PASS B14 F1 definition schema: historical extension type IDs stay pinned; new PlayerTasks types append");
     }
 }

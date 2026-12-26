@@ -6,14 +6,15 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        // Offline, deterministic measurement for a new pool. Always write a separate
-        // file so a changed probe never silently replaces the previous release's data.
-        if (args.Length == 2 && args[0] == "--measure-current-pool") {
-            if (SabberStoneCore.Model.OfflinePoolPolicy.Load().ActiveMetaId != "black-empire")
-                throw new InvalidOperationException("Build with ArenaCardPool=black-empire first.");
+        // Export only the fixed event probes. Keep the two builds distinct and never overwrite an earlier measurement.
+        if (args.Length == 2 && (args[0] == "--measure-current-pool" || args[0] == "--measure-baseline-pool")) {
+            string pool = args[0] == "--measure-current-pool" ? "black-empire" : "violet-hold";
+            if (SabberStoneCore.Model.OfflinePoolPolicy.Load().ActiveMetaId != pool)
+                throw new InvalidOperationException("Build with the " + pool + " card pool first.");
             using (var f = new System.IO.StreamWriter(new System.IO.FileStream(args[1], System.IO.FileMode.CreateNew),
                 new System.Text.UTF8Encoding(false))) {
                 f.NewLine = "\n";
+                f.WriteLine("pool " + pool);
                 foreach (var r in DeathProbe.Generate()) f.WriteLine("death " + r.Serialize());
                 foreach (var r in TriggerProbe.Generate()) f.WriteLine("trigger " + r.Serialize());
                 foreach (var id in TriggerProbe.ArmingHeroPowers()) f.WriteLine("power " + id);

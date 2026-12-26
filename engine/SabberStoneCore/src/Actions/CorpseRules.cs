@@ -34,6 +34,7 @@ namespace SabberStoneCore.Actions
             if (controller.BoardZone.Any(m => m.Card.Id == "CORE_EDR_003" && !m.IsSilenced && !m.Untouchable && !m.ToBeDestroyed))
                 amount = checked(amount * 2);
             controller[GameTag.CORPSES] = checked(controller[GameTag.CORPSES] + amount);
+            CardSets.Client.WildEffectHooks.CorpsesGained?.Invoke(controller, amount);
         }
 
         public static bool TrySpend(Controller controller, int amount,IEntity source=null)
@@ -43,6 +44,7 @@ namespace SabberStoneCore.Actions
             if (!controller.Game.EnableCorpses || Available(controller) < amount) return false;
             controller[GameTag.CORPSES_SPENT_THIS_GAME] = checked(controller[GameTag.CORPSES_SPENT_THIS_GAME] + amount);
             controller.Game.Facts.CorpsesSpent(controller,amount,source);
+            CardSets.Client.WildEffectHooks.CorpsesSpent?.Invoke(controller);
             QuestRules.CorpsesSpent(controller, amount);
             return true;
         }

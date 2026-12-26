@@ -2258,7 +2258,7 @@ namespace SabberStoneCore.CardSets
 					TriggerSource = TriggerSource.HERO,
 					Condition = new SelfCondition(p =>
 						p.Game.CurrentEventData is { EventSource: Hero hero, EventTarget: Minion victim } &&
-						hero.Weapon?.Card.Id == "ICC_236" && victim.IsFrozen &&
+						hero.Weapon?.Card.IsSameCardAs(Cards.FromId("ICC_236")) == true && victim.IsFrozen &&
 						(hero.IsAttacking && victim.IsDefending || hero.IsDefending && victim.IsAttacking)),
 					SingleTask = new DestroyTask(EntityType.EVENT_TARGET)
 				}

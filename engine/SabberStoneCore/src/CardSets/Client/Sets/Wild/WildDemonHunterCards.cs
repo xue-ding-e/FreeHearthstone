@@ -67,24 +67,13 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             });
             Register(58201, "BT_601", card => card.Power = new Power { PowerTask = new CustomTask(DrawSkullCards) });
             Register(58605, "BT_601e", card => ConfigureEnchant(card, Effects.ReduceCost(3)));
-            Register(56652, "BT_937", card => {
-                card.ConsumesHistory = true;
-                card.Power = new Power { Trigger = new Trigger(TriggerType.AFTER_PLAY_CARD) {
-                    TriggerSource = TriggerSource.FRIENDLY,
-                    Condition = new SelfCondition(WasPlayedFromHandEdge),
-                    SingleTask = new DamageTask(1, EntityType.ENEMIES)
-                } };
-            });
+            Register(56652, "BT_937", ConfigureAltruis);
             Register(56873, "BT_427", card => {
                 card.HistoryDisplay(GameTag.TAG_SCRIPT_DATA_NUM_1, FriendlyDeathsThisTurn);
                 card.Power = new Power { PowerTask = new CustomTask((g, c, s, t, stack) =>
                     new DrawTask(c.NumFriendlyMinionsThatDiedThisTurn).Process(g, c, s, t, stack)) };
             });
-            Register(56900, "BT_430", card => card.Power = new Power { Trigger = new Trigger(TriggerType.AFTER_ATTACK) {
-                TriggerSource = TriggerSource.HERO,
-                OwnerCondition = new SelfCondition(p => p == p.Controller.Hero.Weapon && p.Game.CurrentEventData?.EventTarget is Minion),
-                SingleTask = new CustomTask((g, c, s, t, stack) => c.Hero.IsExhausted = false)
-            } });
+            Register(56900, "BT_430", ConfigureWarglaives);
             Register(58610, "BT_753", card => card.Power = new Power {
                 PowerTask = new AddEnchantmentTask("BT_753e", EntityType.OP_CONTROLLER)
             });
@@ -189,12 +178,33 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             card.Power = new Power { PowerTask = task };
         }
 
+        internal static void ConfigureAltruis(Card card)
+        {
+            card.ConsumesHistory = true;
+            card.Power = new Power { Trigger = new Trigger(TriggerType.AFTER_PLAY_CARD) {
+                TriggerSource = TriggerSource.FRIENDLY,
+                Condition = new SelfCondition(WasPlayedFromHandEdge),
+                SingleTask = new DamageTask(1, EntityType.ENEMIES)
+            } };
+        }
+
+        internal static void ConfigureWarglaives(Card card) =>
+            card.Power = new Power { Trigger = new Trigger(TriggerType.AFTER_ATTACK) {
+                TriggerSource = TriggerSource.HERO,
+                OwnerCondition = new SelfCondition(p => p == p.Controller.Hero.Weapon && p.Game.CurrentEventData?.EventTarget is Minion),
+                SingleTask = new CustomTask((g, c, s, t, stack) => c.Hero.IsExhausted = false)
+            } };
+
         private static void StartMetamorphosis(Game game, Controller c, IEntity source, IPlayable target, TaskStack stack)
+            => StartBlast(c, source, "BT_429p");
+
+        internal static void StartBlast(Controller c, IEntity source, string powerId)
         {
             var current = c.Hero.HeroPower;
-            int originalId = current.Card.Id == "BT_429p" || current.Card.Id == "BT_429p2"
+            int originalId = current.Card.IsSameCardAs(Cards.FromId("BT_429p")) || current.Card.IsSameCardAs(Cards.FromId("BT_429p2"))
+                || current.Card.IsSameCardAs(Cards.FromId("TOY_400t6p")) || current.Card.IsSameCardAs(Cards.FromId("TOY_400t6p2"))
                 ? current[GameTag.TAG_SCRIPT_DATA_ENT_1] : current.Id;
-            var blast = (HeroPower)Entity.FromCard(c, Cards.FromId("BT_429p"), new EntityData {
+            var blast = (HeroPower)Entity.FromCard(c, Cards.FromId(powerId), new EntityData {
                 [GameTag.CREATOR] = source.Id,
                 [GameTag.TAG_SCRIPT_DATA_ENT_1] = originalId
             });
@@ -203,7 +213,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
             BasicHeroPowerRules.EnrollPowerAuras(c, blast);
         }
 
-        private static void ConfigureDemonicBlast(Card card)
+        internal static void ConfigureDemonicBlast(Card card)
         {
             card.SetPlayRequirements(new Dictionary<PlayReq, int> { { PlayReq.REQ_TARGET_TO_PLAY, 0 } });
             card.Power = new Power {
@@ -221,9 +231,10 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
         {
             var blast = (HeroPower)source;
             if (c.Hero.HeroPower != blast) return;
-            if (blast.Card.Id == "BT_429p")
+            bool firstEdition = blast.Card.IsSameCardAs(Cards.FromId("TOY_400t6p"));
+            if (firstEdition || blast.Card.IsSameCardAs(Cards.FromId("BT_429p")))
             {
-                blast.Card = Cards.FromId("BT_429p2");
+                blast.Card = Cards.FromId(firstEdition ? "TOY_400t6p2" : "BT_429p2");
                 game.Facts.AdmitDefinition(blast.Card);
                 if (game.History) game.PowerHistory.Add(new PowerHistoryChangeEntity {
                     CardId = blast.Card.Id, Entity = PowerHistoryBuilder.FullEntity(blast).Entity
@@ -249,7 +260,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild
                 && (play.HandPosition == 0 || play.HandPosition == play.HandCount - 1);
         }
 
-        private static void DrawSkullCards(Game game, Controller c, IEntity source, IPlayable target, TaskStack stack)
+        internal static void DrawSkullCards(Game game, Controller c, IEntity source, IPlayable target, TaskStack stack)
         {
             bool discount = OutcastRules.PlayedFromEdge((IPlayable)source);
             for (int i = 0; i < 3 && game.State != State.COMPLETE; i++)

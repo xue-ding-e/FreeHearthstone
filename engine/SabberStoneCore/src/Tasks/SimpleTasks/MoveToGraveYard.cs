@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -38,9 +38,21 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			{
                 if (p.Card.IsSecret && p.Zone == p.Controller.GraveyardZone) continue;
                 if (_destroy && Actions.DrawReplacementRules.DestroyOffboard(p)) continue;
-				p.Controller.GraveyardZone.Add(p.Zone.Remove(p));
+                // GDB_142 无界空宇: a destroyed card (including a Secret destroyed without being revealed) counts;
+                // a revealed Secret or a card merely removed to the graveyard does not.
+                bool destroyed = _destroy || p.Card.IsSecret && p[GameTag.REVEALED] != 1;
+				var souls = p.Card.IsSecret && p[GameTag.REVEALED] == 1
+                    ? CardSets.Client.CompleteRevendreth.CaptureSouls(p) : null;
+                p.Controller.GraveyardZone.Add(p.Zone.Remove(p));
+				if (destroyed)
+					CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(p);
 				if (p.Card.IsSecret && p[GameTag.REVEALED] == 1)
+				{
 					game.TriggerManager.OnSecretRevealedTrigger(p);
+                    CardSets.Client.CompleteRevendreth.ReleaseSouls(p, souls);
+					// TITANS TTN_088 Starstrung Bow: a friendly Secret triggered (was revealed and left play).
+					CardSets.Client.WildEffectHooks.SecretRevealed?.Invoke(p.Controller);
+				}
 			}
 			return TaskState.COMPLETE;
 		}

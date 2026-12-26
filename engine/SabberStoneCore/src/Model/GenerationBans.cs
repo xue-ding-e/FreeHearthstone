@@ -44,8 +44,8 @@ namespace SabberStoneCore.Model
 
         // Wiki ban pool 2. Kronx Dragonhoof (55907) and Dragon Soul, Shattered (123345) are in the current facts.
         private static readonly HashSet<int> HardCodedDbfIds = new HashSet<int> { 90606, 61503, 103354, 55907, 102983, 123345 };
-        // Direct C'Thun printings (OG_279=38856, OG_280=38857, BE_013=132339) whose own text may not name "C'Thun".
-        private static readonly HashSet<int> CthunDbfIds = new HashSet<int> { 38856, 38857, 132339 };
+        // Direct C'Thun printings (OG_279=38856, OG_280=38857, BE_013=132339, WON_135=102680) whose own text may not name "C'Thun".
+        private static readonly HashSet<int> CthunDbfIds = new HashSet<int> { 38856, 38857, 132339, 102680 };
 
         /// <summary>Banned for every controller, starting deck or not: quests and questlines (never sidequests),
         /// Fabled cards and companions, Old Gods, Titans, three-rune Death Knight cards and the hard-coded wiki ids.</summary>

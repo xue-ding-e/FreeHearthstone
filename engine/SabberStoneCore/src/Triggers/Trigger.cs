@@ -390,12 +390,28 @@ namespace SabberStoneCore.Triggers
             Validated = previous;
         }
 
+		/// <summary>
+		/// MAW_032 无语的证人: "Your Secrets can't be revealed." A Secret whose controller controls an unsilenced,
+		/// living Tight-Lipped Witness neither validates nor fires; it stays armed and can be revealed later once the
+		/// Witness leaves play or is silenced. Destroying or stealing a Secret is not revealing it.
+		/// </summary>
+		private bool SecretRevealLocked =>
+			_isSecret && _owner?.Controller != null &&
+			CardSets.Client.WildEffectHooks.SecretsLocked?.Invoke(_owner.Controller) == true;
+
 		private void Process(IEntity source)
 		{
 			// TODO: Report debug log here;
 
 			if (_removed || _owner is Minion dormant && dormant.IsDormant)
 				return;
+
+			// The lock may have appeared after sequence validation queued this Secret.
+			if (SecretRevealLocked)
+			{
+				Validated = false;
+				return;
+			}
 
 			if (_sequenceType == SequenceType.None)
 				Validate(source);
@@ -447,7 +463,7 @@ namespace SabberStoneCore.Triggers
                 ? (int)GameTag.INSPIRE
                 // Spellburst carries its keyword so the client names the lightning-bolt block and native-match R7 can admit it.
                 : _triggerType == TriggerType.SPELLBURST ? (int)GameTag.SPELLBURST : null;
-            if (_isSecret && _owner.Card.Id is "EX1_130" or "VAN_EX1_130")
+            if (_isSecret && Loader.ConstructedIds.EffectId(_owner.Card.Id) is "EX1_130" or "VAN_EX1_130")
                 keyword = (int)GameTag.SECRET;
             if (Actions.SigilRules.IsActive(_owner))
             {
@@ -696,6 +712,8 @@ namespace SabberStoneCore.Triggers
 
 	    private void Validate(IEntity source)
 	    {
+		    if (SecretRevealLocked) return;
+
 		    if (_isSecret && _owner.IsExhausted && _triggerType != TriggerType.TURN_START)
 			    return;
 

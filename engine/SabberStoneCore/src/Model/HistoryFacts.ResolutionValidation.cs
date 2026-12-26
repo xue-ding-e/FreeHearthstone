@@ -72,7 +72,11 @@ namespace SabberStoneCore.Model
                 && OptionalEntity(left.SourceId) && OptionalOwner(left.SourceControllerId) && left.CastId>=0 && left.CastId<NextCast && left.ResolutionId>=0
                 && Enum.IsDefined(typeof(HistoryBoardLeaveReason),left.Reason);
             if(fact is MinionFormChangedFact form) return Entity(form.OldEntityId) && Entity(form.NewEntityId)
-                && form.OldIncarnation>0 && form.OldIncarnation<NextIncarnation && form.NewIncarnation>0 && form.NewIncarnation<NextIncarnation
+                && (form.OldIncarnation>0 && form.OldIncarnation<NextIncarnation ||
+                    form.OldIncarnation==0 && form.OldDefinition?.ReadDefinition()?.Type==CardType.LOCATION
+                    && form.NewDefinition?.ReadDefinition()?.Type==CardType.MINION && form.SourceId==form.OldEntityId
+                    && form.SourceControllerId==form.ControllerId && form.CastId==0)
+                && form.NewIncarnation>0 && form.NewIncarnation<NextIncarnation
                 && form.OldDefinition!=null && form.NewDefinition!=null && _definitions.Contains(form.OldDefinition) && _definitions.Contains(form.NewDefinition)
                 && OptionalEntity(form.SourceId) && OptionalOwner(form.SourceControllerId) && form.CastId>=0 && form.CastId<NextCast && form.ResolutionId>=0;
             if(fact is MatchTerminalFact terminal) return terminal.CurrentControllerId==terminal.ControllerId && Owner(terminal.Player1Id) && Owner(terminal.Player2Id)
@@ -137,6 +141,7 @@ namespace SabberStoneCore.Model
             var deaths=new Dictionary<long,MinionDiedFact>();
             var transfers=new HashSet<long>();
             var actionPlays=new HashSet<long>();
+            var transformedLocations = new HashSet<int>();
             foreach(var f in records)
             {
                 if(f is DamageResolvedHistoryFact d)
@@ -221,7 +226,16 @@ namespace SabberStoneCore.Model
                 }
                 if(f is MinionFormChangedFact form && (!_projected || form.OldEntityId!=0 && form.NewEntityId!=0))
                 {
-                    Require(board.TryGetValue(form.OldEntityId,out var prior) && prior.Incarnation==form.OldIncarnation && prior.Controller==form.ControllerId);
+                    if (form.OldIncarnation == 0)
+                    {
+                        // Scripted activations need not have a player action. Each consumed location can produce one body.
+                        Require(transformedLocations.Add(form.OldEntityId) && !board.ContainsKey(form.OldEntityId)
+                            && game.IdEntityDic[form.OldEntityId] is Entities.BoardObject location
+                            && location.Controller.Id == form.ControllerId && location.Location.UsesCompleted > 0
+                            && location.Zone == location.Controller.SetasideZone
+                            && location.Card.IsSameCardAs(form.OldDefinition.ReadDefinition()));
+                    }
+                    else Require(board.TryGetValue(form.OldEntityId,out var prior) && prior.Incarnation==form.OldIncarnation && prior.Controller==form.ControllerId);
                     board.Remove(form.OldEntityId);Require(!board.ContainsKey(form.NewEntityId));board.Add(form.NewEntityId,(form.NewIncarnation,form.ControllerId));
                 }
                 if(f is MinionAwakenedFact awakened && (!_projected || awakened.EntityId!=0))
@@ -251,6 +265,8 @@ namespace SabberStoneCore.Model
                             HistoryPlayerActionKind.HeroPower=>source is Entities.HeroPower,
                             HistoryPlayerActionKind.ActivateLocation=>source is Entities.BoardObject or Entities.Minion,
                             HistoryPlayerActionKind.ActivateOldGod=>source is Entities.Minion,
+                            HistoryPlayerActionKind.ActivateTitanAbility=>source is Entities.Minion,
+                            HistoryPlayerActionKind.LaunchStarship=>source is Entities.Minion,
                             _=>source is Entities.IPlayable });
                     }
                     if(action.Kind==HistoryPlayerActionKind.PlayCard)
@@ -258,11 +274,12 @@ namespace SabberStoneCore.Model
                             && actionPlay.EntityId==action.SourceId && actionPlay.ControllerId==action.ControllerId && actionPlays.Add(action.RelatedPlayId)
                             && action.Sequence>1 && records[action.Sequence-2] is ManaSpentFact playPayment
                             && playPayment.RelatedPlayId==action.RelatedPlayId && playPayment.ActionKind==HistoryPaymentKind.Play);
-                    else if(action.Kind is HistoryPlayerActionKind.HeroPower or HistoryPlayerActionKind.TradeCard or HistoryPlayerActionKind.PrepareCard)
+                    else if(action.Kind is HistoryPlayerActionKind.HeroPower or HistoryPlayerActionKind.TradeCard or HistoryPlayerActionKind.PrepareCard or HistoryPlayerActionKind.ForgeCard)
                         Require(action.Sequence>1 && records[action.Sequence-2] is ManaSpentFact actionPayment
                             && actionPayment.EntityId==action.SourceId && actionPayment.ControllerId==action.ControllerId
                             && actionPayment.ActionKind==(action.Kind==HistoryPlayerActionKind.HeroPower ? HistoryPaymentKind.HeroPower
-                                : action.Kind==HistoryPlayerActionKind.TradeCard ? HistoryPaymentKind.Trade : HistoryPaymentKind.Prepare));
+                                : action.Kind==HistoryPlayerActionKind.TradeCard ? HistoryPaymentKind.Trade
+                                : action.Kind==HistoryPlayerActionKind.ForgeCard ? HistoryPaymentKind.Forge : HistoryPaymentKind.Prepare));
                     else if(action.Kind is HistoryPlayerActionKind.MinionAttack or HistoryPlayerActionKind.HeroAttack)
                         Require(action.Sequence<records.Length && records[action.Sequence] is AttackStartedFact acceptedAttack
                             && acceptedAttack.AttackerId==action.SourceId && acceptedAttack.ControllerId==action.ControllerId

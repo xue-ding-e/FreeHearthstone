@@ -21,6 +21,7 @@ internal sealed partial class NativeTestControl
 #endif
     private string CaptureRoot => Reports + @"\control";
     private const int TradeKeyword = 1720;
+    private const int ForgeKeyword = 2785;
     // Semantic act classes beyond plain plays: act sets the client's selected option, sub-option, target and position and
     // calls SendOption, the packet the native targeting and Choose One UI send at their end. Flip off to refuse them again.
     internal const bool TargetedBattlecryQualified = true;
@@ -981,8 +982,11 @@ internal sealed partial class NativeTestControl
 #if STANDARD_PROOF || ENGINE_SOURCE
         bool trade = (int)option.Main.PowerKeyword == TradeKeyword && target == 0 && sub == -1 && position == 0
             && task.PlayerTaskType == PlayerTaskType.TRADE_CARD;
+        bool forge = (int)option.Main.PowerKeyword == ForgeKeyword && target == 0 && sub == -1 && position == 0
+            && task.PlayerTaskType == PlayerTaskType.FORGE_CARD;
 #else
         const bool trade = false;
+        const bool forge = false;
 #endif
 #if ENGINE_SOURCE
         bool opposing = (int)option.Main.PowerKeyword == SabberStoneCore.Actions.EitherSideRules.OpposingPowerKeyword
@@ -990,7 +994,7 @@ internal sealed partial class NativeTestControl
 #else
         const bool opposing = false;
 #endif
-        if ((sub != -1 && !ChooseOneQualified) || ((int)option.Main.PowerKeyword != 0 && !trade && !opposing)
+        if ((sub != -1 && !ChooseOneQualified) || ((int)option.Main.PowerKeyword != 0 && !trade && !forge && !opposing)
             || (!TargetedBattlecryQualified && target != 0 && task is PlayCardTask play && play.Source is SabberStoneCore.Model.Entities.Minion))
             throw new InvalidOperationException("Unqualified semantic action class (choose-one/targeted battlecry)");
         expectedSend = "option"; expectedOptions = options.ID; expectedIndex = index;
@@ -2597,7 +2601,7 @@ internal sealed partial class NativeTestControl
                     {
                         var positions = new JsonList();
                         int keyword = (int)(sub?.PowerKeyword ?? 0);
-                        bool enabled = (subIndex == -1 || ChooseOneQualified) && (keyword == 0 || keyword == TradeKeyword
+                        bool enabled = (subIndex == -1 || ChooseOneQualified) && (keyword == 0 || keyword == TradeKeyword || keyword == ForgeKeyword
 #if ENGINE_SOURCE
                             || keyword == SabberStoneCore.Actions.EitherSideRules.OpposingPowerKeyword
 #endif

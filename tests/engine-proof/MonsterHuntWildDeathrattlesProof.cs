@@ -94,7 +94,8 @@ internal static partial class MonsterHuntHeroesProof
         {
             foreach (var (limit, seed) in new[] { (0, 13), (1, 17), (3, 23), (3, 31) })
             {
-                var game = HeroFight("GILA_400h", startingBoard: new[] { id }, seed: seed);
+                // Only the historical Tempest has a Deathrattle. Current timing is covered in MammothUngoroProof.
+                var game = HeroFight("GILA_400h", startingBoard: new[] { id }, seed: seed, unversioned: id == "UNG_846");
                 var owner = game.Player1;
                 while (owner.HandZone.Count < 10 - limit) PlayToHand(owner, "CS2_106");
                 var previous = owner.HandZone.ToArray();

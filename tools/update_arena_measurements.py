@@ -1,8 +1,12 @@
-"""Generate only the measured per-pool differences, leaving the baseline intact.
+"""Regenerate static rows from the fixed event probes, without playing matches.
 
-Build tests/ai-golden with ArenaCardPool=black-empire, run
-GoldenTests --measure-current-pool FILE in an empty directory, then
-python tools/update_arena_measurements.py FILE [--write].
+Build tests/ai-golden separately for each pool, then run:
+  GoldenTests --measure-baseline-pool BASE    (default build)
+  GoldenTests --measure-current-pool CURRENT  (black-empire build)
+  python tools/update_arena_measurements.py CURRENT [--baseline BASE] [--write]
+
+Omit --baseline to check or refresh only the black-empire overrides against
+the checked-in tables. Review domain changes before committing generated files.
 """
 from pathlib import Path
 from collections import defaultdict
@@ -12,38 +16,61 @@ import re
 NPC = Path(__file__).resolve().parents[1] / 'plugin' / 'Npc'
 
 
-def differences(kind, rows):
-    def key(s):
-        return '|'.join(s.split('|')[:1 if kind == 'death' else 2])
-
-    def table(lines):
-        values = {}
-        for row in lines:
-            if not re.fullmatch(r'[A-Za-z0-9_.:|,;\-]+', row) or key(row) in values:
-                raise ValueError(f'Invalid or duplicate {kind} measurement')
-            values[key(row)] = row
-        return values
-
-    baseline = (NPC / (kind.title() + 'ValueData.cs')).read_text(encoding='utf-8')
-    current = table(rows)
-    previous = table(baseline.split('Rows = @"')[1].split('";')[0].strip().splitlines())
-    if current.keys() != previous.keys():
-        raise ValueError('The card domain changed. Review additions or removals first.')
-    result = [current[k] for k in sorted(current) if current[k] != previous[k]]
-    print(f'{kind} pool-sensitive records: {len(result)} / {len(previous)}')
-    return '\n'.join(result)
-
-
-def generate(path):
+def measurements(path, pool):
     rows = defaultdict(list)
     for line in path.read_text(encoding='utf-8').splitlines():
         group, value = line.split(' ', 1)
+        if value.startswith('VAN_'):
+            raise ValueError('Use the repository-only catalog. Classic rows are maintained separately.')
         rows[group].append(value)
-    if set(rows) != {'trigger', 'death', 'power'}:
-        raise ValueError('Expected a full pool measurement')
-    powers = (NPC / 'TriggerValueData.cs').read_text(encoding='utf-8').split('HeroPowerAttack = "')[1].split('";')[0]
-    if sorted(powers.split() + ['ULDA_Brann_HP2']) != sorted(rows['power']):
-        raise ValueError('Unexpected hero power domain. Review before regenerating.')
+    if set(rows) != {'pool', 'trigger', 'death', 'power'} or rows['pool'] != [pool]:
+        raise ValueError(f'Expected a full {pool} measurement')
+    powers = rows['power']
+    if len(set(powers)) != len(powers) or not all(re.fullmatch(r'[A-Za-z0-9_]+', p) for p in powers):
+        raise ValueError('Invalid or duplicate hero power')
+    return rows
+
+
+def table(kind, lines):
+    values = {}
+    for row in lines:
+        parts = row.split('|')
+        key = parts[0] if kind == 'death' else tuple(parts[:2])
+        if (len(parts) != (4 if kind == 'death' else 5) or not re.fullmatch(r'[A-Za-z0-9_.:|,;\-]+', row)
+                or key in values or '|Error|' in row):
+            raise ValueError(f'Invalid or duplicate {kind} measurement: {key}')
+        values[key] = row
+    return values
+
+
+def generate(path, baseline=None):
+    rows = measurements(path, 'black-empire')
+    base = measurements(baseline, 'violet-hold') if baseline else None
+    outputs = {}
+    deltas = {}
+    for kind in ('death', 'trigger'):
+        target = NPC / (kind.title() + 'ValueData.cs')
+        source = target.read_text(encoding='utf-8')
+        prefix, rest = source.split('Rows = @"')
+        body, suffix = rest.split('";', 1)
+        previous = table(kind, body.strip().splitlines())
+        default = table(kind, base[kind]) if base else previous
+        current = table(kind, rows[kind])
+        if current.keys() != default.keys():
+            raise ValueError(f'{kind} domains differ. Review additions or removals in both pools first.')
+        if base:
+            print(f'{kind} added: {len(default.keys() - previous.keys())}, removed: {sorted(previous.keys() - default.keys())}')
+            # Preserve the independent holder list and the probe's trigger-kind order.
+            if kind == 'trigger':
+                prefix = re.sub(r'HeroPowerAttack = "[^"]*"', 'HeroPowerAttack = "' + ' '.join(base['power']) + '"', prefix)
+            outputs[target] = prefix + 'Rows = @"\n' + '\n'.join(default.values()) + '\n";' + suffix
+        if kind == 'trigger':
+            powers = prefix.split('HeroPowerAttack = "')[1].split('";')[0]
+            if sorted(powers.split() + ['ULDA_Brann_HP2']) != sorted(rows['power']):
+                raise ValueError('Unexpected hero power domain. Review before regenerating.')
+        changed = [current[k] for k in sorted(current) if current[k] != default[k]]
+        print(f'{kind} pool-sensitive records: {len(changed)} / {len(default)}')
+        deltas[kind] = '\n'.join(changed)
     template = '''// Generated by tools/update_arena_measurements.py using the offline probes.
 using System;
 using System.Linq;
@@ -85,18 +112,19 @@ __TRIGGER__
 ";
 }
 '''
-    return template.replace('__DEATH__', differences('death', rows['death'])).replace(
-        '__TRIGGER__', differences('trigger', rows['trigger']))
+    outputs[NPC / 'ArenaMeasureRows.cs'] = template.replace('__DEATH__', deltas['death']).replace(
+        '__TRIGGER__', deltas['trigger'])
+    return outputs
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', type=Path)
+    parser.add_argument('--baseline', type=Path, help='also regenerate both default tables from this violet-hold export')
     parser.add_argument('--write', action='store_true')
     args = parser.parse_args()
-    target = NPC / 'ArenaMeasureRows.cs'
-    contents = generate(args.source)
-    if args.write:
-        target.write_text(contents, encoding='utf-8', newline='\n')
-    elif target.read_text(encoding='utf-8') != contents:
-        raise SystemExit('Measured values differ. Review the probes and regenerate.')
+    for target, contents in generate(args.source, args.baseline).items():
+        if target.read_text(encoding='utf-8') != contents:
+            if not args.write:
+                raise SystemExit(f'{target.name} differs. Review the probes and regenerate.')
+            target.write_text(contents, encoding='utf-8', newline='\n')

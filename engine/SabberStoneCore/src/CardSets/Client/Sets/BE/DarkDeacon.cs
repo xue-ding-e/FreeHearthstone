@@ -17,7 +17,8 @@ namespace SabberStoneCore.CardSets.Client.Sets
         private static int Remaining(IPlayable source)
         {
             var history = source.Game.HistoryFacts.Query;
-            return Math.Max(0,2 - history.Casts(history.Residence(source.Id,Zone.HAND)).Count(f =>
+            int required = source.Game.MatchCard(Cards.FromAssetId(DbfId))[GameTag.TAG_SCRIPT_DATA_NUM_1];
+            return Math.Max(0, required - history.Casts(history.Residence(source.Id,Zone.HAND)).Count(f =>
                 f.ControllerId == source.Controller.Id && f.SpellSchool == 6 && f.CasterKind == HistoryCastKind.Player && f.Outcome == HistoryCastOutcome.Completed));
         }
         private static bool Ready(IPlayable source) => Remaining(source) == 0;

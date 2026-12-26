@@ -1,4 +1,6 @@
 using System.Text.Json;
+using SabberStoneCore.Enums;
+using SabberStoneCore.Loader;
 using SabberStoneCore.Model;
 
 // The latest official Wild deck codes supplied by the owner. Every entry is decoded from the checked-in code, its DBF
@@ -95,7 +97,7 @@ internal static class LatestDeckChecks
             Check(ReferenceEquals(plan,NativeDeckCodeImport.RequireCompleteImport(plan)) && plan.Dropped == 0 && plan.SideboardCardsDropped == 0,
                 id + ": lossless plan drops nothing (" + plan.CodeCards + " code cards)");
             Check(plan.Cards.Count == expected.GetProperty("mainCopies").GetInt32(), id + ": lossless plan keeps all " + plan.Cards.Count + " main cards");
-            Check((id is "pirate-warrior" or "shadow-priest" or "shadow-priest-legend" or "miracle-rogue" or "miracle-rogue-legend" or "boar-warlock" or "boar-warlock-legend" ? plan.AwaitingSupport == 0 : plan.AwaitingSupport > 0) && plan.AwaitingSupport <= plan.CodeCards, id + ": " + plan.AwaitingSupport + " of " + plan.CodeCards + " cards await engine support");
+            Check(plan.AwaitingSupport == 0, id + ": every main and sideboard card is supported");
             var plannedMain = plan.Cards.GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
             var officialMain = expected.GetProperty("main").EnumerateArray().SelectMany(row => Enumerable.Repeat(row.GetProperty("id").GetString(), row.GetProperty("count").GetInt32()))
                 .GroupBy(x => x, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
@@ -143,6 +145,10 @@ internal static class LatestDeckChecks
                 }
             }
             var createdIds = new List<(string id, string key, long profileId, DeckCodePlan plan)>();
+            var installed = OfflinePoolPolicy.Load();
+            bool LaterPrinting(string id) => installed.ActiveMetaId == "violet-hold" &&
+                id.StartsWith("BE_", StringComparison.Ordinal) && !installed.ExtraCards.Contains(id);
+            int outsideWindow = 0;
             using (var profile = new LocalProfile(path))
             {
                 foreach (var (id, key, plan) in plans)
@@ -169,7 +175,26 @@ internal static class LatestDeckChecks
                         settings.SetFullUnlock(true);
                         ready.ChangePlaySettings(settings);
                         var playable=ready.CreateDraftFromCode(name,plan.Hero,plan.Cards,plan.Sideboards,LocalProfile.WildFormat,true);
-                        Check(ready.IsDeckComplete(playable.Id),id+": complete playable wild deck in the unlocked profile");
+                        var mainAndSide = plan.Cards.Concat(plan.Sideboards.SelectMany(row => row.Cards));
+                        var later = mainAndSide.Where(LaterPrinting).ToArray();
+                        // Check all 17 complete lists against the rules, including those
+                        // that a historical collection could not yet own.
+                        var engineDeck = LocalProfile.PlayableDeck(name, plan.Hero, plan.Cards, plan.Sideboards, LocalProfile.WildFormat);
+                        Check(engineDeck.Build().Select(c => c.Id).SequenceEqual(plan.Cards) &&
+                            engineDeck.Sideboards.Count == plan.Sideboards.Count &&
+                            plan.Sideboards.All(b => engineDeck.Sideboards[b.Source].SequenceEqual(b.Cards)),
+                            id + ": complete engine deck retains each main and sideboard printing");
+                        if (later.Length == 0)
+                            Check(ready.IsDeckComplete(playable.Id),id+": complete playable wild deck in the unlocked profile");
+                        else
+                        {
+                            outsideWindow++;
+                            string reason = ready.NotPlayableReason(playable.Id);
+                            Check(!ready.IsDeckComplete(playable.Id) && !playable.IncompleteImport &&
+                                ready.MissingDeckSlotCount(playable.Id) == later.Length &&
+                                reason.Contains("历史卡池") && later.All(card => reason.Contains(card) && ready.IsImportedCard(card)),
+                                id + ": historical collection identifies every unavailable main or sideboard copy");
+                        }
                     }
                     var preview = profile.PreviewCodePaste(saved.Id, plan);
                     Check(preview.Cards.SequenceEqual(plan.Cards) && preview.Sideboards.Count == plan.Sideboards.Count, id + ": edit-mode paste previews the full list");
@@ -178,11 +203,30 @@ internal static class LatestDeckChecks
                     createdIds.Add((id, key, saved.Id, plan));
                 }
                 Check(createdIds.Count == 17 && profile.CustomDecks.Count == 17, "profile: all 17 supplied entries saved as full decks");
+                Check(outsideWindow == (installed.ActiveMetaId == "black-empire" ? 0 : 13),
+                    "all 17 engine decks supported, historical release restrictions=" + outsideWindow);
                 // The save path used after the user edits a lossless draft must keep unsupported cards and the marker.
-                var first = createdIds[0];
-                profile.SaveDraft(first.profileId, "Edited " + first.key, first.plan.Hero, first.plan.Cards, first.profileId, first.plan.Sideboards, null, LocalProfile.WildFormat);
-                var reseen = profile.GetDraft(first.profileId);
-                Check(profile.GetDraft(first.profileId).IncompleteImport && reseen.Cards.SequenceEqual(first.plan.Cards), "edit save of an imported draft keeps the full list and the pending-support marker");
+                // Every supplied sample is complete now, so exercise that path in a separate profile with a
+                // still-unimplemented Wild card in place of one card of the first sample. Pick it dynamically so
+                // implementing a previously-pending card (WON_143 was the old fixture) does not invalidate the test;
+                // if no unimplemented neutral Wild minion remains, the pending-save state no longer exists to exercise.
+                string pendingId = Cards.All
+                    .Where(c => c.Collectible && !c.Implemented && c.Type == CardType.MINION && c.Class == CardClass.NEUTRAL
+                        && WildCatalog.IsPrinting(c) && !WildCatalog.IsConstructed(c.Id))
+                    .OrderBy(c => c.AssetId).Select(c => c.Id).FirstOrDefault();
+                if (pendingId != null)
+                using (var pendingProfile = new LocalProfile(Path.Combine(profileRoot, "pending-edit.xml")))
+                {
+                    var pendingSettings = pendingProfile.PlaySettings;
+                    pendingSettings.SetFullUnlock(true);
+                    pendingProfile.ChangePlaySettings(pendingSettings);
+                    var first = createdIds[0];
+                    var editedPending = first.plan.Cards.Take(first.plan.Cards.Count - 1).Append(pendingId).ToArray();
+                    var pendingDraft = pendingProfile.CreateDraftFromCode("Edited " + first.key, first.plan.Hero, editedPending, first.plan.Sideboards, LocalProfile.WildFormat, imported: true);
+                    pendingProfile.SaveDraft(pendingDraft.Id, "Edited " + first.key, first.plan.Hero, editedPending, pendingDraft.Id, first.plan.Sideboards, null, LocalProfile.WildFormat);
+                    var reseen = pendingProfile.GetDraft(pendingDraft.Id);
+                    Check(reseen.IncompleteImport && reseen.Cards.SequenceEqual(editedPending), "edit save of an imported draft keeps the full list and the pending-support marker");
+                }
             }
             using (var reopened = new LocalProfile(path))
             {

@@ -26,7 +26,10 @@ public sealed class DeckDraftEditor : IDisposable
         Commit(initial);
     }
 
-    public IEnumerable<Card> Pool(string? owner = null) => RulesetCatalog.CardPool(Mode, Deck.HeroId, rules, owner);
+    // The main-deck pool follows the current Tourist, so its Perils in Paradise class cards appear once the
+    // Tourist is in the draft. Sideboard pools keep the base class rule (E.T.C. band eligibility is unchanged).
+    public IEnumerable<Card> Pool(string? owner = null) => RulesetCatalog.CardPool(Mode, Deck.HeroId, rules, owner,
+        owner == null ? Deck.Cards.Select(Cards.FromId).ToArray() : null);
 
     public static PlayerSeatSetup Player(PresetDto deck) => new("editor", "editor", deck.HeroId, deck.Cards, deck.Sideboards) { PortraitId = deck.PortraitId };
 

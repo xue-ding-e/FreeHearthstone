@@ -18,6 +18,7 @@ namespace SabberStoneCore.Actions
     public static class GeneratedDefinitionRules
     {
         public const GameTag TextBuilder = (GameTag)782;
+        internal const int ComposedMinionText = 14;
         private const string RecipePrefix = "generated/creation/v1/";
         private const string ComponentPrefix = "generated/component/v1/";
         private static readonly GameTag[] Keywords = {
@@ -80,7 +81,7 @@ namespace SabberStoneCore.Actions
             tags[GameTag.SPELLPOWER] = checked(first.SpellPower + second.SpellPower);
             tags[GameTag.MODULAR_ENTITY_PART_1] = first.AssetId;
             tags[GameTag.MODULAR_ENTITY_PART_2] = second.AssetId;
-            tags[TextBuilder] = 14; // Pinned Zombeast builder merges complete component text.
+            tags[TextBuilder] = ComposedMinionText; // Pinned Zombeast builder merges complete component text.
             var requirements = new Dictionary<PlayReq, int>();
             if (first.TargetingType != TargetingType.None || second.TargetingType != TargetingType.None)
                 requirements[first.MustHaveTargetToPlay || second.MustHaveTargetToPlay
@@ -137,16 +138,25 @@ namespace SabberStoneCore.Actions
                 source.Card[GameTag.AFFECTED_BY_SPELL_POWER] != 0)
                 tags[GameTag.AFFECTED_BY_SPELL_POWER] = source[GameTag.AFFECTED_BY_SPELL_POWER];
             bool watfin = source.Game.IdEntityDic.TryGetValue(source[GameTag.CREATOR],out var creator) && creator.Card.Id == "JAIL_EVENT_100";
-            if (!watfin && source.Card.Id != "CATA_470t1" && source.Card.Id != "JAIL_504t3p" && source.Card.Id != "LOOTA_BOSS_50t" && source.Card.Id != "ICC_828t" && source.Card.Id != "JAIL_EVENT_100t") return;
+            // Generated weapons also freeze the public keyword and targeting flags, without
+            // exporting the internal cleave flag used by the combat resolver.
+            // An assembled Zilliax Deluxe 3000 (TOY_330 + MODULAR_ENTITY_PART_1/2) freezes its composed definition the same
+            // way as the other part-composed cards, so SHOW/FULL carry the combined keyword/cost/stat tags.
+            // Two-part minions also need the generated keywords and text builder on copies and hand re-entry.
+            bool composed = source.Card.Type == CardType.MINION && source.Card[TextBuilder] == ComposedMinionText
+                && source.Card[GameTag.MODULAR_ENTITY_PART_2] != 0;
+            if (!watfin && source.Card.Id != "CATA_470t1" && source.Card.Id != "JAIL_504t3p" && source.Card.Id != "LOOTA_BOSS_50t" && source.Card.Id != "ICC_828t" && source.Card.Id != "JAIL_EVENT_100t"
+                && !ZilliaxRules.IsComposed(source.Card) && !composed && source.Card.Type != CardType.WEAPON) return;
             if (!watfin && source.Card[GameTag.MODULAR_ENTITY_PART_1] == 0) return;
             // Historical snapshots cannot consult the later live object or the uncomposed registry token.
             foreach (var tag in source.Card.Tags.Keys)
-                if (!tags.ContainsKey(tag)) tags[tag] = source[tag];
+                if ((source.Card.Type != CardType.WEAPON || tag != CombatRules.Cleave) && !tags.ContainsKey(tag)) tags[tag] = source[tag];
         }
 
         private static IEnumerable<IAura> AuraParts(IAura aura) => aura is MultiAura multi
             ? multi.SelectMany(AuraParts) : new[] { aura };
-        private static bool CompositeMinion(Card card) => card != null && (card.Id == "CATA_470t1" || card.Id == "ICC_828t" && card[GameTag.MODULAR_ENTITY_PART_2] != 0);
+        private static bool CompositeMinion(Card card) => card != null && (card.Id == "CATA_470t1" || card.Id == "ICC_828t" && card[GameTag.MODULAR_ENTITY_PART_2] != 0
+            || ZilliaxRules.IsComposed(card));
         internal static void ActivateHandAuras(IPlayable source)
         {
             if (CompositeMinion(source.Card) && source.Power?.Aura is MultiAura multi
@@ -242,7 +252,7 @@ namespace SabberStoneCore.Actions
         private static ISimpleTask Chain(ISimpleTask first, ISimpleTask second) => first == null ? second :
             second == null ? first : StateTaskList.Chain(first, second);
 
-        private static Card Build(Card template, Dictionary<GameTag, int> tags, string text, Dictionary<PlayReq, int> requirements)
+        internal static Card Build(Card template, Dictionary<GameTag, int> tags, string text, Dictionary<PlayReq, int> requirements)
         {
             var raw = tags.Select(p => new Tag(p.Key, p.Value)).Concat(new[] {
                 new Tag(GameTag.CARDNAME, template.Name), new Tag(GameTag.CARDTEXT, text)

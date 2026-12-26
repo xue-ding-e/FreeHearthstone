@@ -8,7 +8,7 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Actions
 {
-    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, DeckMinions, DeckSpells, Hand, DeckBottom }
+    public enum DiscoverEntitySource { Deck, EnemyDeckMinions, EnemyHand, EnemyHandGuess, EnemyDeck, DeckMinions, DeckSpells, Hand, DeckBottom, DeckBeasts, DeckLook, EnemyDeckLook, TradeDeck }
     public enum DiscoverEntityAction { Select, Draw, PutOnTop, CopyToHand, CopyToCast }
     public enum RejectedOfferAction { Keep, Bottom, Destroy }
 
@@ -78,7 +78,9 @@ namespace SabberStoneCore.Actions
             => CopyListeners[card] = listener;
 
         private static readonly HashSet<Card> CompletionListeners = new HashSet<Card>(CardIdentity.Comparer);
-        internal static void RegisterCompletionListener(Card card) => CompletionListeners.Add(card);
+        private static readonly HashSet<Card> HistoricalListeners = new HashSet<Card>(CardIdentity.Comparer);
+        internal static void RegisterCompletionListener(Card card, bool historicalOnly = false) =>
+            (historicalOnly ? HistoricalListeners : CompletionListeners).Add(card);
 
         internal static void Completed(Controller c, IPlayable chosen)
         {
@@ -89,7 +91,9 @@ namespace SabberStoneCore.Actions
         private static void NotifyCompletionListeners(Controller c, IPlayable chosen)
         {
             if (chosen[BoundEntity] != 0) chosen = c.Game.IdEntityDic[chosen[BoundEntity]];
-            foreach (var listener in c.BoardZone.Interactable.Where(m => CompletionListeners.Contains(m.Card)
+            foreach (var listener in c.BoardZone.Interactable.Where(m => (CompletionListeners.Contains(m.Card)
+                || (c.Game.HistoricalCardReplay || c.Game.ConstructedBuild == CardSets.Client.ConstructedPrintings.FrozenFactsBuild)
+                    && HistoricalListeners.Contains(m.Card))
                 && !m.IsSilenced && !m.IsDormant).OrderBy(m => m.OrderOfPlay).ToArray())
                 listener.Power.PowerTask.Process(c.Game, c, listener, chosen);
             foreach (var listener in c.AppliedEnchantments?.Where(e => CompletionListeners.Contains(e.Card)).ToArray()
@@ -209,9 +213,11 @@ namespace SabberStoneCore.Actions
         }
 
         private static bool IsDeck(DiscoverEntitySource source) => source is DiscoverEntitySource.Deck or DiscoverEntitySource.DeckSpells or
-            DiscoverEntitySource.DeckMinions or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck;
+            DiscoverEntitySource.DeckMinions or DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck or
+            DiscoverEntitySource.DeckBeasts or DiscoverEntitySource.DeckLook or DiscoverEntitySource.EnemyDeckLook or
+            DiscoverEntitySource.TradeDeck;
 
-        internal static IPlayable[] Sample(Controller chooser, DiscoverEntitySource source, int count)
+        internal static IPlayable[] Sample(Controller chooser, DiscoverEntitySource source, int count, IEntity excluded = null)
         {
             // The bottom three may be physically different copies of one definition.
             // A look at those entities is neither a random sample nor a Discover.
@@ -219,10 +225,13 @@ namespace SabberStoneCore.Actions
             IEnumerable<IPlayable> pool = source switch {
                 DiscoverEntitySource.Hand => chooser.HandZone,
                 DiscoverEntitySource.Deck => chooser.DeckZone,
+                DiscoverEntitySource.TradeDeck => chooser.DeckZone.Where(card => card != excluded),
                 DiscoverEntitySource.DeckSpells => chooser.DeckZone.OfType<Spell>(),
                 DiscoverEntitySource.DeckMinions => chooser.DeckZone.Where(p => p is Minion),
+                DiscoverEntitySource.DeckBeasts => chooser.DeckZone.OfType<Minion>().Where(m => m.IsRace(Race.BEAST)),
+                DiscoverEntitySource.DeckLook => chooser.DeckZone,
                 DiscoverEntitySource.EnemyDeckMinions => chooser.Opponent.DeckZone.Where(p => p is Minion),
-                DiscoverEntitySource.EnemyDeck => chooser.Opponent.DeckZone,
+                DiscoverEntitySource.EnemyDeck or DiscoverEntitySource.EnemyDeckLook => chooser.Opponent.DeckZone,
                 _ => chooser.Opponent.HandZone
             };
             var cards = pool.ToList();
@@ -250,7 +259,9 @@ namespace SabberStoneCore.Actions
             var game = chooser.Game;
             using var offersScope = game.Facts.ChoiceOffers();
             var candidates = new List<(Card Card, int Bound, bool Correct, IPlayable Display)>();
-            var originals = Sample(chooser, origin, origin == DiscoverEntitySource.EnemyHandGuess ? 1 : count);
+            // A Trade replacement samples the original deck. Its source has already been shuffled back.
+            var originals = Sample(chooser, origin, origin == DiscoverEntitySource.EnemyHandGuess ? 1 : count,
+                origin == DiscoverEntitySource.TradeDeck ? source : null);
             foreach (var original in originals)
                 candidates.Add((original.Card, origin == DiscoverEntitySource.EnemyHandGuess ? 0 : original.Id,
                     origin == DiscoverEntitySource.EnemyHandGuess, origin == DiscoverEntitySource.EnemyHandGuess ? null : original));
@@ -277,7 +288,9 @@ namespace SabberStoneCore.Actions
             if (candidates.Count == 0) return false;
             var offers = candidates.Select(p => Proxy(chooser, source, p.Card, p.Bound, p.Correct, p.Display)).ToList();
             Generic.CreateChoice(chooser, source, ChoiceType.GENERAL, ChoiceAction.STACK, offers.Select(p => p.Id).ToList());
-            if (IsDeck(origin))
+            // DeckLook (Sightless Watcher: "Look at 3 cards in your deck") samples the real deck and binds entities, but
+            // it is not a Discover; only genuine deck Discover effects advance Discover facts.
+            if (IsDeck(origin) && origin is not (DiscoverEntitySource.DeckLook or DiscoverEntitySource.EnemyDeckLook))
                 game.Facts.MarkDiscover(chooser.Choice);
             return true;
         }
@@ -321,8 +334,10 @@ namespace SabberStoneCore.Actions
                 DiscoverEntitySource.Deck or DiscoverEntitySource.DeckBottom => real.Zone == chooser.DeckZone,
                 DiscoverEntitySource.DeckSpells => real.Zone == chooser.DeckZone && real is Spell,
                 DiscoverEntitySource.DeckMinions => real.Zone == chooser.DeckZone && real is Minion,
+                DiscoverEntitySource.DeckBeasts => real.Zone == chooser.DeckZone && real is Minion beast && beast.IsRace(Race.BEAST),
+                DiscoverEntitySource.DeckLook or DiscoverEntitySource.TradeDeck => real.Zone == chooser.DeckZone,
                 DiscoverEntitySource.EnemyDeckMinions => real.Zone == chooser.Opponent.DeckZone && real is Minion,
-                DiscoverEntitySource.EnemyDeck => real.Zone == chooser.Opponent.DeckZone,
+                DiscoverEntitySource.EnemyDeck or DiscoverEntitySource.EnemyDeckLook => real.Zone == chooser.Opponent.DeckZone,
                 _ => real.Zone == chooser.Opponent.HandZone
             };
         }
@@ -333,7 +348,8 @@ namespace SabberStoneCore.Actions
             var game = chooser.Game;
             if (origin == DiscoverEntitySource.EnemyHandGuess) return selected;
             var real = game.IdEntityDic[game.IdEntityDic[selected][BoundEntity]];
-            var deck = origin == DiscoverEntitySource.EnemyDeckMinions || origin == DiscoverEntitySource.EnemyDeck ? chooser.Opponent.DeckZone : chooser.DeckZone;
+            var deck = origin is DiscoverEntitySource.EnemyDeckMinions or DiscoverEntitySource.EnemyDeck or DiscoverEntitySource.EnemyDeckLook
+                ? chooser.Opponent.DeckZone : chooser.DeckZone;
             var others = choice.Choices.Where(id => id != selected).Select(id => game.IdEntityDic[game.IdEntityDic[id][BoundEntity]])
                 .Where(p => p.Zone == deck).ToList();
             IPlayable delivered = real;
@@ -367,7 +383,12 @@ namespace SabberStoneCore.Actions
             else if (rejected == RejectedOfferAction.Destroy)
                 foreach (var other in others) if (other.Zone == deck)
                 {
-                    if (!DrawReplacementRules.DestroyOffboard(other)) other.Controller.GraveyardZone.Add(deck.Remove(other));
+                    if (!DrawReplacementRules.DestroyOffboard(other))
+                    {
+                        other.Controller.GraveyardZone.Add(deck.Remove(other));
+                        // GDB_142 无界空宇: a rejected Discover offer destroyed in the deck counts.
+                        CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(other);
+                    }
                 }
             RetainMap(source, choice, selected, delivered);
             if (completedDiscover && action != DiscoverEntityAction.Draw && action != DiscoverEntityAction.CopyToHand)

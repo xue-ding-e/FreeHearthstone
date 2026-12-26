@@ -699,13 +699,18 @@ public sealed class LocalShop
         if (string.IsNullOrWhiteSpace(name) || name.Length > 32 || name.Any(char.IsControl) || !LocalCoreProgression.Heroes.Contains(hero)
             || cards.Length > (complete ? LocalDecks.DeckSize(cards) : LocalDecks.DraftLimit(cards)) || (complete && cards.Length != LocalDecks.DeckSize(cards))
             || cards.Any(id => !LocalProfile.KnownLedgerCard(id))
+            // A later expansion can already be known to the save ledger. Only historical
+            // records may reference it before release, including on the expanded draft path.
+            || (!stored && cards.Any(LocalCardCatalog.InactiveCollectionCard))
             // A stored deck may hold copies allowed under an older rarity; play and saving enforce today's limit.
             || cards.GroupBy(id => id).Any(group => group.Count() > (stored ? LocalEconomy.MaximumPlayset : LocalEconomy.PlayableCap(Cards.FromId(group.Key))))
             || (!stored && !LocalCardCatalog.WithinCopyLimits(cards))
-            || cards.Any(id => (standardOnly && !IsStandardCard(Cards.FromId(id))) || !LocalDecks.IsAllowedInDeck(Cards.FromId(id), LocalDecks.HeroClass(hero))))
+            || cards.Any(id => standardOnly && !IsStandardCard(Cards.FromId(id)))
+            // Tourist-aware main-deck class legality: the single Tourist opens its named class's Perils in Paradise cards.
+            || !LocalDecks.IsMainDeckLegal(cards.Select(Cards.FromId), LocalDecks.HeroClass(hero)))
             throw new InvalidOperationException((standardOnly ? "Invalid Standard recipe deck: " : "Invalid local deck: ") + name);
         LocalDecks.ValidateRunes(cards.Select(Cards.FromId), LocalDecks.HeroClass(hero));
-        new LocalDeck(name, hero, cards).WithSideboards(sideboards, complete);
+        new LocalDeck(name, hero, cards).WithSideboards(sideboards, complete, allowInactive: stored);
     }
     private void Validate() {
         if (catalog == null || catalog.Version != 1 || catalog.Products == null || catalog.Products.Count == 0
@@ -1455,7 +1460,14 @@ public sealed partial class LocalProfile
                     throw new InvalidOperationException("Legacy Legend deck cannot contain a snapshot.");
             } else {
                 if (!LocalShop.ValidId(d.MatchId)) throw new InvalidOperationException("Invalid Legend match ID.");
-                LedgerDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true);
+                // A recorded Legend deck is history. Never require its expansion to be installed to open the save.
+                if (d.Cards.Any(LocalCardCatalog.InactiveCollectionCard)
+                    || d.Sideboards.Any(board => board?.Cards?.Any(LocalCardCatalog.InactiveCollectionCard) == true))
+                {
+                    if (d.Cards.Any(LocalDecks.StoredClassicCard)) throw new InvalidOperationException("Classic cards require a Classic deck.");
+                    LocalShop.ValidateDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true, stored: true, standardOnly: false);
+                }
+                else LedgerDeck(d.DeckName, d.Hero, d.Cards, d.Sideboards, true);
             }
         }
         if (p.MilestoneCatchUp != null) {

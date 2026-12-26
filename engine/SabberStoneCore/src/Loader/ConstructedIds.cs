@@ -21,6 +21,7 @@ namespace SabberStoneCore.Loader
             public bool Portrait { get; }
             public bool Equivalent { get; }
             public string Power { get; }
+            internal Rarity? PrintingRarity { get; }
             internal Entry(string[] fields)
             {
                 int Positive(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture,
@@ -32,6 +33,13 @@ namespace SabberStoneCore.Loader
                 TargetDbf = Positive(fields[3]);
                 Target = fields[4];
                 Power = Portrait ? fields[5] : null;
+                if (Equivalent && fields[5] != "-")
+                {
+                    if (!Enum.TryParse(fields[5], out Rarity rarity) ||
+                        rarity is not (Rarity.FREE or Rarity.COMMON or Rarity.RARE or Rarity.EPIC) ||
+                        fields[5] != rarity.ToString()) throw new InvalidDataException("Invalid reprint rarity " + Id);
+                    PrintingRarity = rarity;
+                }
                 if ((!Portrait && !Equivalent && fields[0] != "different") || Id == "" || Target == "" ||
                     (Portrait && (!Id.StartsWith(Target, StringComparison.Ordinal) || Target.Length != 7 ||
                         !Target.StartsWith("HERO_", StringComparison.Ordinal) || Power == "-" || Power == "")) ||
@@ -67,12 +75,18 @@ namespace SabberStoneCore.Loader
                     ById.Add(entry.Id, entry);
                 }
             }
-            if (ByDbf.Values.Count(e => e.Portrait) != 799 || ByDbf.Count != 1419)
+            if (ByDbf.Values.Count(e => e.Portrait) != 799 || ByDbf.Count != 1416)
                 throw new InvalidDataException("Incomplete constructed identity table.");
         }
         public static IEnumerable<Entry> All => ByDbf.Values;
         public static Entry Lookup(int dbf) => ByDbf.TryGetValue(dbf, out var row) ? row : null;
         public static Entry Lookup(string id) => id != null && ById.TryGetValue(id, out var row) ? row : null;
+
+        // Definition-keyed callbacks follow only the verified 258741 print pairs.
+        // Identity also groups cards with different effects. Never use this lookup
+        // for a physical entity, its history, or a saved definition.
+        internal static int EffectDbf(int dbf) => Lookup(dbf) is { Equivalent: true } row ? row.TargetDbf : dbf;
+        internal static string EffectId(string id) => Lookup(id) is { Equivalent: true } row ? row.Target : id;
 
         public static Card Hero(int dbf)
         {
@@ -84,15 +98,23 @@ namespace SabberStoneCore.Loader
             return hero != null && hero.Type == CardType.HERO && (known == null || hero.Class == known.Class)
                 && Cards.HeroCard(hero.Class)?.Id == row.Target ? hero : null;
         }
+        // The rule body is useful for eligibility and diagnostics. For a Wild
+        // deck, use DeckPrinting so its original ID also survives an export.
         public static Card DeckCard(int dbf)
         {
             var row = Lookup(dbf);
             if (row == null) return Cards.FromAssetId(dbf);
             if (!row.Equivalent) return null;
             var direct = Cards.FromAssetId(dbf);
-            if (direct != null) return direct.Id == row.Id ? direct : null;
+            if (direct == null || direct.Id != row.Id) return null;
             var other = row.TargetCard();
-            return WildCatalog.IsPrinting(other) ? other : null;
+            return WildCatalog.IsPrinting(other) && direct.IsSameCardAs(other) ? other : null;
+        }
+
+        public static Card DeckPrinting(int dbf)
+        {
+            if (DeckCard(dbf) == null) return null;
+            return Cards.FromAssetId(dbf);
         }
     }
 }

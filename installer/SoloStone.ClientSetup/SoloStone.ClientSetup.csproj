@@ -37,6 +37,7 @@
     <EmbeddedResource Include="$(ArenaBundle)" LogicalName="SoloStone.Arena.exe" Condition="Exists('$(ArenaBundle)')" />
     <EmbeddedResource Include="$(ArenaCardIndex)" LogicalName="SoloStone.CardIndex.tsv" Condition="Exists('$(ArenaCardIndex)')" />
     <Compile Include="../../plugin/DeckCodeText.cs" Link="DeckCodeText.cs" />
+    <Compile Include="../../shared/DeckIndex/CardLookup.cs" Link="CardLookup.cs" />
     <Reference Include="System.Xml.Linq" />
     <Compile Include="../../shared/Diagnostics/BoardLog.cs" Link="BoardLog.cs" />
     <Compile Include="../../shared/Diagnostics/LinkedGame.cs" Link="LinkedGame.cs" />

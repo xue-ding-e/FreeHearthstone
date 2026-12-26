@@ -102,6 +102,11 @@ internal static class PlaySettingsTests
             var all = p.Collection;
             Check(LocalProfile.SupportedCheatCards.All(c => all.ContainsKey(c.Id)), "all supported cards");
             var projected = NativeUIProjection.CollectionStacks(p).Where(v => v.Count > 0).ToArray();
+            bool empire = SabberStoneCore.Model.OfflinePoolPolicy.Load().ActiveMetaId == "black-empire";
+            Check(all.ContainsKey("BE_152") == empire && p.OwnedCards.Any(v => v.Id == "BE_152" && v.Premium == 1) == empire
+                && projected.Any(v => v.Id == "BE_152") == empire && NativeUIProjection.TotalOwned(p).ContainsKey("BE_152") == empire
+                && projected.Any(v => v.Id == "BE_036") && projected.Any(v => v.Id == "SCH_120"),
+                "full unlock projects released cards and window grants only");
             var registered = NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds,p.OwnedCards).ToHashSet();
             var omitted = projected.Select(v => v.Id).Distinct().Where(id => !registered.Contains(id)
                 || !NativeUIProjection.IsNativeCollectible(id,p)).ToArray();

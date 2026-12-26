@@ -12,7 +12,7 @@ namespace SabberStoneCore.Model
     public enum HistoryBurnReason { FullHand }
     public enum HistoryKeyword { Frozen }
     public enum HistoryBoardLeaveReason { Other }
-    public enum HistoryPlayerActionKind { PlayCard, MinionAttack, HeroAttack, HeroPower, TradeCard, PrepareCard, ActivateLocation, ActivateOldGod }
+    public enum HistoryPlayerActionKind { PlayCard, MinionAttack, HeroAttack, HeroPower, TradeCard, PrepareCard, ActivateLocation, ActivateOldGod, ForgeCard, ActivateTitanAbility, LaunchStarship }
 
     public sealed class CardDiscardedFact : HistoryCardFact
     {
@@ -391,6 +391,15 @@ namespace SabberStoneCore.Model
                 Store.Definition(oldCard),entity.Id,board.Incarnation,Store.Definition(entity.Card),source?.Id??0,source?.Controller?.Id??0,
                 CastId(source as IPlayable),_game.Resolution.Current.SequenceId));
         }
+        // Locations have no minion incarnation. Keep the activation as provenance without recording a summon.
+        internal void LocationTransformed(BoardObject location, Minion body)
+        {
+            var board = Store.Board(body.Id);
+            Store.Append(new MinionFormChangedFact(Seq, Turn, body.Controller.Id, Active,
+                location.Id, 0, Store.Definition(location.Card), body.Id, board.Incarnation,
+                Store.Definition(body.Card), location.Id, location.Controller.Id, 0, _game.Resolution.Current.SequenceId));
+        }
+
         internal void TransformReplacement(Minion oldEntity,Minion newEntity)
         {
             var oldBoard=Store.Board(oldEntity.Id);
@@ -432,8 +441,8 @@ namespace SabberStoneCore.Model
                 _kind=enabled ? task switch {
                 PlayCardTask=>HistoryPlayerActionKind.PlayCard,MinionAttackTask=>HistoryPlayerActionKind.MinionAttack,
                 HeroAttackTask=>HistoryPlayerActionKind.HeroAttack,HeroPowerTask=>HistoryPlayerActionKind.HeroPower,
-                TradeCardTask=>HistoryPlayerActionKind.TradeCard,PrepareCardTask=>HistoryPlayerActionKind.PrepareCard,
-                ActivateLocationTask=>HistoryPlayerActionKind.ActivateLocation,ActivateOldGodTask=>HistoryPlayerActionKind.ActivateOldGod,_=>null } : null;
+                TradeCardTask=>HistoryPlayerActionKind.TradeCard,PrepareCardTask=>HistoryPlayerActionKind.PrepareCard,ForgeCardTask=>HistoryPlayerActionKind.ForgeCard,
+                ActivateLocationTask=>HistoryPlayerActionKind.ActivateLocation,ActivateOldGodTask=>HistoryPlayerActionKind.ActivateOldGod,ActivateTitanAbilityTask=>HistoryPlayerActionKind.ActivateTitanAbility,LaunchStarshipTask=>HistoryPlayerActionKind.LaunchStarship,_=>null } : null;
                 _controller=task.Controller.Id;
                 _source=(task switch { HeroAttackTask=>task.Controller.Hero,HeroPowerTask=>task.Source??task.Controller.Hero.HeroPower,_=>task.Source })?.Id??0;
                 _target=task.ActionTarget?.Id??0;

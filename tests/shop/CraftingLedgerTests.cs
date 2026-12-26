@@ -57,6 +57,18 @@ internal static class CraftingLedgerTests
         string giftPath = Path.Combine(giftDirectory, "profile.xml");
         int unreleasedSet = (int)SabberStoneCore.Model.Cards.FromId("BE_152").Set;
         bool empire = SabberStoneCore.Model.OfflinePoolPolicy.Load().ActiveMetaId=="black-empire";
+        Check(set.Contains("BE_152") == empire && LocalCrafting.CraftableCardIds.Contains("BE_152") == empire
+            && NativeUIProjection.IsNativeCollectible("BE_152", null)
+            && NativeUIProjection.ForcesTestPlayability(true, "BE_152") == empire
+            && !NativeUIProjection.ForcesWildPlayability(true, "BE_152"),
+            "BE_152 registers only after release and never uses the Wild event bypass");
+        Check(NativeUIProjection.NativeCollectiblePool(new[] { "BE_152" }).Contains("BE_152") == empire,
+            "a supplied crafting list cannot register a future expansion");
+        var wildEvents = new[] { "BE_EVENT_104", "BE_EVENT_105", "BE_EVENT_106", "BE_EVENT_107", "BE_EVENT_108" };
+        foreach (string id in wildEvents.Prepend("BE_EVENT_103"))
+            Check(set.Contains(id) == empire && LocalCrafting.TryGetPrice(id, out _, out _) == empire
+                && !FairPackRules.IsWildAdmitted(id) && !LocalCardCatalog.InActiveMetaPack(SabberStoneCore.Model.Cards.FromId(id)),
+                "37.2 events follow release without entering boosters: " + id);
         using (var profile = new LocalProfile(giftPath))
         {
             var unownedPool = NativeUIProjection.NativeCollectiblePool(LocalCrafting.CraftableCardIds, profile.OwnedCards);
@@ -113,12 +125,28 @@ internal static class CraftingLedgerTests
                 : "Fabled companion stays out of the native pool: " + card.Id);
         Check(!LocalCrafting.CraftableCardIds.Any(LocalCardCatalog.IsCore), "Core cards are added only through the existing catalogue");
         Check(pool.Count==pool.Distinct(StringComparer.Ordinal).Count() &&
-                LocalDecks.WildCards.Value.All(c=>set.Contains(c.Id)) &&
+                LocalDecks.WildCards.Value.All(c => set.Contains(c.Id) ==
+                    (LocalCardCatalog.InActiveMeta(c) || empire && wildEvents.Contains(c.Id))) &&
                 LocalCrafting.CraftableCardIds.All(set.Contains),
-            "every physical Wild printing and every craftable id must be present exactly once");
-        Check(LocalDecks.IsLegalWildCard("BOT_914") && !LocalDecks.IsPlayableWildCard("BOT_914") &&
+            "every released Wild printing and craftable id occurs once, and no inactive printing registers");
+        Check(LocalDecks.IsLegalWildCard("BOT_914") && LocalDecks.IsPlayableWildCard("BOT_914") &&
             LocalCrafting.GetIneligibility("BOT_914")==CraftIneligibility.None,
-            "a collectible may be crafted before its effect is executable");
+            "BOT_914 is craftable and its single-card recipes are implemented");
+        foreach (var card in LocalDecks.WildCards.Value.Where(c => !c.Implemented && LocalCardCatalog.InActiveMeta(c)))
+        {
+            Check(!LocalDecks.IsPlayableWildCard(card.Id), "collection cannot admit an unimplemented effect: " + card.Id);
+            if (!LocalCardCatalog.IsCore(card.Id) && card.Rarity != Rarity.FREE && !LocalWelcomeGift.HistoricalCardIds.Contains(card.Id))
+                Check(LocalCrafting.TryGetPrice(card.Id, out _, out _), "unimplemented Wild printing stays craftable: " + card.Id);
+        }
+        foreach (var wave in SabberStoneCore.Loader.WildCatalog.Waves)
+        {
+            var ids = FairPackRules.Eligible(FairPackRules.Wild, FairPackRules.RuleVersion, wave.PoolVersion)
+                .Select(c => c.Id).ToArray();
+            Check(ids.Length == ids.Distinct().Count() && ids.ToHashSet().SetEquals(
+                    SabberStoneCore.Loader.WildCatalog.IdsAtVersion(wave.PoolVersion))
+                && !ids.Intersect(new[] { "EX1_007", "BOT_914", "SCH_120", "BE_152" }).Any(),
+                "collection additions must not change Wild booster wave " + wave.PoolVersion);
+        }
         Console.WriteLine("PASS native collectible pool " + pool.Count + " ids (" + LocalCrafting.CraftableCardIds.Count + " craftable)");
     }
 

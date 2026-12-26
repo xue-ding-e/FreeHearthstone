@@ -47,6 +47,7 @@ namespace SabberStoneCore.Actions
                 }
                 if (recipe != null)
                 {
+                    if (spell.ChooseOne) CardSets.Client.WildEffectHooks.ChooseOneCast?.Invoke(spell, chooseOne);
                     spell.Power.Trigger?.Activate(spell);
                     spell.Power.Aura?.Activate(spell);
                     if (spell.IsTwinSpell)
@@ -209,7 +210,8 @@ namespace SabberStoneCore.Actions
             if (completion.ControllerId != game.Player1.Id && completion.ControllerId != game.Player2.Id)
                 throw new SerializationException("Invalid decision spell controller.");
             var c = game.ControllerById(completion.ControllerId);
-            var power = Cards.FromAssetId(completion.DefinitionDbfId)?.Power?.PowerTask;
+            var definition = Cards.FromAssetId(completion.DefinitionDbfId);
+            var power = (game.UsesCurrentPrintings ? game.MatchCard(definition) : definition)?.Power?.PowerTask;
             var recipe = (power as DecisionSpellTask)?.Recipe ?? power as SuspendableTask;
             if (completion.Stage != DecisionCompletionStage.Recipe || HasDecisionPlay(c) ||
                 !game.IdEntityDic.TryGetValue(completion.SourceId, out var source) || !(source is Spell) ||

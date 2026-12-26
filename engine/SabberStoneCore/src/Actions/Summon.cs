@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -165,6 +165,28 @@ namespace SabberStoneCore.Actions
 				if (minion.IsRace(Race.TOTEM))
 					minion.Controller.NumTotemSummonedThisGame++;
 			};
+
+		/// <summary>
+		/// Publishes the single summon event of a launched Starship. The waiting Permanent has occupied its board slot
+		/// since the first piece died, so the launch turns that same entity into a regular minion in place (this is why
+		/// a full board never blocks a launch). Summon effects still see the launch as one summon: immediate AFTER_SUMMON
+		/// triggers run now and "whenever you summon" listeners receive the same entity in the next Summon Resolution Step.
+		/// Patch 31.4.0: "launching a Starship could count as summoning twice for 'when summoned' effects" was a bug;
+		/// this mirrors Generic.SummonBlock's single AfterSummonTrigger + SummonedMinions.Add pair.
+		/// </summary>
+		internal static void NotifyLaunchedSummon(Game g, Minion minion, IEntity summoner)
+		{
+			using var resolution = g.Resolution.Enter(ResolutionKind.SummonAfter, minion.Id);
+			g.TaskQueue.StartEvent();
+			EventMetaData temp = g.CurrentEventData;
+			if (summoner != null)
+				g.CurrentEventData = new EventMetaData(summoner as IPlayable, minion);
+			g.TriggerManager.OnAfterSummonTrigger(minion);
+			g.ProcessTasks();
+			g.CurrentEventData = temp;
+			g.TaskQueue.EndEvent();
+			g.SummonedMinions.Add(minion);
+		}
 	}
 #pragma warning restore CS1591 // Missing XML comment for publicly visible type or member
 }

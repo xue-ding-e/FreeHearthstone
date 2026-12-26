@@ -6,18 +6,126 @@ using PegasusGame;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Loader;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks.PlayerTasks;
+using EngineEntity = SabberStoneCore.Model.Entities.Entity;
 using EngineGame = SabberStoneCore.Model.Game;
 
 internal static partial class Program
 {
-    // Returns the number of failed candidates (a skipped candidate is not a failure), after the reports are written,
-    // so the caller can fail the process without losing them.
-    private static int RunWildCandidateSweep(string listPath, string outPath = null)
+    // Some legal inputs only become a playable option after a specific board,
+    // death, resource payment or hand transformation. Exercise those transitions
+    // on the actual engine while leaving the card's requirements intact.
+    private static IPlayable PrepareWildPlay(NativeMatch match, Capture capture, SabberStoneCore.Model.Card card)
+    {
+        var game = match.Game;
+        var owner = game.Player1;
+        var enemy = game.Player2;
+        var id = card.Id;
+        void Place(Controller player, string key)
+        {
+            var minion = (Minion)EngineEntity.FromCard(player, Cards.FromId(key));
+            Generic.SummonBlock(game, minion, -1, player.Hero);
+            game.DeathProcessingAndAuraUpdate();
+        }
+        void Cast(string key)
+        {
+            var source = Generic.DrawCard(owner, Cards.FromId(key));
+            var options = PublishOptions(match, capture);
+            int index = options.Options.FindIndex(o => o.MainOption?.Id == source.Id && o.MainOption.PowerKeyword == 0);
+            Check(index >= 0, "sweep setup cannot play " + key);
+            match.SendOption(options.Id, index, 0, -1, source is BoardObject ? 1 : 0);
+        }
+        switch (id)
+        {
+            case "NEW1_003": case "BT_488": case "DMF_111": case "TOY_915":
+                Place(owner, "CS2_065"); break;
+            case "EX1_622": case "CORE_EX1_622": Place(enemy, "CS2_200"); break;
+            case "CATA_203": case "AV_138": Place(enemy, "EX1_116"); break;
+            case "OG_081": enemy.BoardZone[0].IsFrozen = true; break;
+            case "GDB_340": Place(enemy, "GDB_101"); break;
+            case "REV_842": case "CORE_REV_842": Place(owner, "CS2_101t"); break;
+            case "EDR_804": Place(owner, "CS2_231"); break;
+            case "ETC_320": case "TOY_881": Place(owner, "EX1_008"); break;
+            case "SC_757": Place(owner, "SC_751t"); break;
+            case "VAC_937": Place(owner, "NEW1_018"); break;
+            case "TIME_EVENT_997": Cast("JAIL_877"); break;
+            case "TLC_436": CorpseRules.Gain(owner, card.Cost); break;
+            case "BE_042": owner.Hero.Armor = card.Cost; break;
+            case "ICC_213": case "CORE_ICC_213": case "LOOT_187": case "GIL_571": case "BOT_912":
+            case "TRL_566": case "DAL_377": case "DAL_724": case "BRM_017":
+                foreach (var minion in owner.BoardZone.ToArray()) minion.Destroy();
+                game.DeathProcessingAndAuraUpdate();
+                Check(owner.GraveyardZone.OfType<Minion>().Count() >= 3, "missing death history");
+                break;
+        }
+        var input = EngineEntity.FromCard(owner, card);
+        Check(input.Card.Id == id && input.Card.AssetId == card.AssetId, "wrong input printing");
+        Generic.AddHandPhase(owner, input);
+        if (card.Shatter?.ParentId == id)
+        {
+            var parts = owner.HandZone.Where(c => c.Card.Shatter?.ParentId == id).ToArray();
+            Check(parts.Select(c => c.Card.Id).Order().SequenceEqual(new[] { card.Shatter.FirstHalfId, card.Shatter.SecondHalfId }.Order()),
+                "Shatter must deliver both halves");
+            foreach (var other in owner.HandZone.Except(parts).ToArray())
+                owner.SetasideZone.Add(owner.HandZone.Remove(other));
+            ShatterRules.StabilizeHand(owner);
+            var joined = owner.HandZone.Single();
+            Check(joined.Card.Id == id && joined.Card.AssetId == card.AssetId && joined.Id != input.Id, "Shatter rejoin");
+            return joined;
+        }
+        if (id is "RLK_567" or "CORE_RLK_567")
+        {
+            Cast("GAME_005");
+            Check(input.Card.Id == "GAME_005" && input.AppliedEnchantments.Any(e => e.Card.Id == "RLK_567e2"),
+                "Shadow of Demise copies a cast spell in place");
+        }
+        else if (id == "LOOT_104")
+        {
+            InvokeProcess(match, EndTurnTask.Any(owner));
+            FlushFieldHistory(match);
+            InvokeProcess(match, EndTurnTask.Any(enemy));
+            Check(game.CurrentPlayer == owner && input.Card.Id != id && input.Card.Type == CardType.SPELL &&
+                input.AppliedEnchantments.Any(e => e.Card.Id == "LOOT_104e"), "Shifting Scroll changes at turn start");
+        }
+        else if (input.Card.Id != id)
+        {
+            bool expected = id switch
+            {
+                "LOOT_278" or "LOOT_285" or "LOOT_286" or "DAL_366" => card.Entourage.Contains(input.Card.Id),
+                "JAM_000" or "JAM_012" or "JAM_015" or "JAM_033" or "JAM_018" or "TLC_452" =>
+                    input.Card.Id.StartsWith(id + "t", StringComparison.Ordinal),
+                "CATA_615" => input.Card.Id == "CATA_615t",
+                _ => (id.StartsWith("BAR_", StringComparison.Ordinal) || id == "ONY_016") && input.Card.Id == id + "t2"
+            };
+            Check(expected && input.Card.Implemented && Cards.FromAssetId(input.Card.AssetId)?.Id == input.Card.Id,
+                id + " unexpected held form " + input.Card.Id);
+        }
+        return input;
+    }
+
+    // Pick from the installed definitions, never from a manually curated success list.
+    // Partition in DBF order so separate processes can run non-overlapping shards.
+    private static int RunPrintingSweep(string prefix, int shard, int count)
+    {
+        var printings = Cards.All.Where(WildCatalog.IsPrinting)
+            .Concat(ConstructedIds.All.Where(row => row.Equivalent).Select(row => ConstructedIds.DeckPrinting(row.Dbf)))
+            .OrderBy(c => c.AssetId).ToArray();
+        Check(printings.Length == 7161 && printings.Select(c => c.AssetId).Distinct().Count() == printings.Length &&
+            printings.Select(c => c.Id).Distinct().Count() == printings.Length, "258741 Wild printing census");
+        if (count < 1 || count > printings.Length || shard < 0 || shard >= count)
+            throw new ArgumentOutOfRangeException(nameof(shard));
+        var ids = printings.Where((_, index) => index % count == shard).Select(c => c.Id).ToArray();
+        string output = count == 1 ? prefix : prefix + "." + shard + "-of-" + count;
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
+        return RunWildCandidateSweep(ids, output, strict: true);
+    }
+
+    private static int RunWildCandidateSweep(string[] ids, string outPath, bool strict)
     {
         NativeMatch.ClockFreeBot = true;
-        var ids = File.ReadAllLines(listPath).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith("#", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToArray();
         var passed = new List<string>();
         var failed = new List<(string Id, string Reason)>();
         var skipped = new List<(string Id, string Reason)>();
@@ -26,33 +134,19 @@ internal static partial class Program
         {
             try
             {
-                var card = Cards.FromId(id);
+                var card = SabberStoneCore.CardSets.Client.ConstructedPrintings.Current(Cards.FromId(id));
                 if (card == null) { failed.Add((id, "Cards.FromId null")); continue; }
-                if (!card.Implemented && !string.IsNullOrWhiteSpace(card.Text)) { failed.Add((id, "not implemented")); continue; }
+                if (!card.Implemented) { failed.Add((id, "not implemented")); continue; }
+                if (strict) Check(WildCatalog.IsConstructed(id), "printing is not admitted");
 
-                // Stage a rich Wild board so targeted spells, Mechs, Dragons, Pirates, Beasts, Demons, Murlocs, Totems,
-                // weapons, damaged minions, Combo, and enemy boards all have legal play targets!
-                string hero = card.Class switch {
-                    CardClass.DRUID => "HERO_06",
-                    CardClass.HUNTER => "HERO_05",
-                    CardClass.MAGE => "HERO_08",
-                    CardClass.PALADIN => "HERO_04",
-                    CardClass.PRIEST => "HERO_09",
-                    CardClass.ROGUE => "HERO_03",
-                    CardClass.SHAMAN => "HERO_02",
-                    CardClass.WARLOCK => "HERO_07",
-                    CardClass.WARRIOR => "HERO_01",
-                    CardClass.DEMONHUNTER => "HERO_10",
-                    CardClass.DEATHKNIGHT => "HERO_11",
-                    _ => "HERO_08",
-                };
-                string deckKey = LocalDecks.All.Concat(LocalDecks.PlayerStarterDecks).FirstOrDefault(d => !d.IsClassic && d.Hero == hero)?.Id ?? "mage";
+                // These are direct action fixtures, independent of the complete deck tests.
+                var hero = LocalDecks.PlayerHeroes.Select(Cards.FromId).First(h => CardClassRules.IsAllowedInDeck(card, h.Class));
                 var capture = new Capture();
                 // Put one friendly minion of several tribes (GVG_078 Mech, CS2_120 Beast, FP1_012 Undead) + 2 enemy minions
                 string enemyBoard = "CS2_182,CS2_120";
                 if (card.PlayRequirements.TryGetValue(PlayReq.REQ_TARGET_WITH_RACE, out int race) && race == (int)Race.DEMON)
                     enemyBoard += ",CS2_065";
-                var match = new NativeMatch(capture.Send, deckKey, "warrior", 777) {
+                var match = new NativeMatch(capture.Send, hero, Enumerable.Repeat(Cards.FromId("CS2_182"), 30), 777) {
                     IsWild = true,
                     DebugScenario = DebugScenario.Parse($"humanMana=10\nhumanSeat=first\nhumanBoard=GVG_078,CS2_120,FP1_012\nnpcBoard={enemyBoard}"),
                     BotTrace = _ => { },
@@ -61,6 +155,7 @@ internal static partial class Program
                 match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int>());
 
                 var game = match.Game;
+                Check(game.UsesCurrentPrintings && game.PoolFormat == GenerationFormat.Wild, "sweep requires current Wild rules");
                 var human = game.Player1;
                 var npc = game.Player2;
 
@@ -73,21 +168,20 @@ internal static partial class Program
                 if (card.PlayRequirements.ContainsKey(PlayReq.REQ_WEAPON_EQUIPPED))
                 {
                     var axe = Generic.DrawCard(human, Cards.FromId("CS2_106"));
-                    FlushFieldHistory(match);
-                    typeof(NativeMatch).GetMethod("SendHumanOptions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(match, null);
-                    var wOpt = capture.Last<AllOptions>(14);
+                    var wOpt = PublishOptions(match, capture);
                     int wIdx = wOpt.Options.FindIndex(o => o.MainOption?.Id == axe.Id);
-                    if (wIdx >= 0) match.SendOption(wOpt.Id, wIdx, 0, -1, 0);
+                    Check(wIdx >= 0, "weapon prerequisite");
+                    match.SendOption(wOpt.Id, wIdx, 0, -1, 0);
+                    human.UsedMana = 0;
                 }
                 // Play a cheap Coin first if card has Combo
                 if (card.Combo)
                 {
                     var coin = Generic.DrawCard(human, Cards.FromId("GAME_005"));
-                    FlushFieldHistory(match);
-                    typeof(NativeMatch).GetMethod("SendHumanOptions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(match, null);
-                    var preOpt = capture.Last<AllOptions>(14);
+                    var preOpt = PublishOptions(match, capture);
                     int coinIdx = preOpt.Options.FindIndex(o => o.MainOption?.Id == coin.Id);
-                    if (coinIdx >= 0) match.SendOption(preOpt.Id, coinIdx, 0, -1, 0);
+                    Check(coinIdx >= 0, "Combo prerequisite");
+                    match.SendOption(preOpt.Id, coinIdx, 0, -1, 0);
                 }
 
                 // Make sure hand has room and draw the candidate card
@@ -97,23 +191,20 @@ internal static partial class Program
                     human.HandZone.Remove(drop);
                     human.SetasideZone.Add(drop);
                 }
-                var staged = Generic.DrawCard(human, card);
+                var staged = PrepareWildPlay(match, capture, card);
                 if (staged.Cost > 10)
                 {
                     staged[GameTag.COST] = 10;
                     if (staged.Cost > 10) human.BaseMana = Math.Max(human.BaseMana, staged.Cost);
                 }
-                FlushFieldHistory(match);
-                typeof(NativeMatch).GetMethod("SendHumanOptions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(match, null);
-
-                var options = capture.Last<AllOptions>(14);
+                var options = PublishOptions(match, capture);
                 int playIndex = -1;
                 int subIndex = -1;
                 int targetId = 0;
                 for (int i = 0; i < options.Options.Count; i++)
                 {
                     var opt = options.Options[i];
-                    if (opt.MainOption?.Id != staged.Id) continue;
+                    if (opt.MainOption?.Id != match.WireReturnId(staged.Id) || opt.MainOption.PowerKeyword is 1720 or 4354 or 2785) continue;
                     if (opt.SubOptions != null && opt.SubOptions.Count > 0)
                     {
                         for (int s = 0; s < opt.SubOptions.Count; s++)
@@ -140,44 +231,51 @@ internal static partial class Program
                     continue;
                 }
 
-                int position = (card.Type == CardType.MINION || card.Type == CardType.LOCATION) ? 1 : 0;
+                int position = (staged.Card.Type == CardType.MINION || staged.Card.Type == CardType.LOCATION) ? 1 : 0;
+                int sourceId = staged.Id;
                 match.SendOption(options.Id, playIndex, targetId, subIndex, position);
 
-                // Resolve up to 4 chained Discover / Choice screens if the card opened any
-                for (int step = 0; step < 4 && game.State == State.RUNNING; step++)
+                void FinishChoices()
                 {
-                    var choices = capture.Last<EntityChoices>(17);
-                    if (choices == null || choices.Id != match.HumanChoiceId) break;
-                    var pick = choices.Entities.Take(Math.Max(1, choices.CountMin)).ToList();
-                    match.SendChoices(choices.Id, pick);
+                    for (int step = 0; human.Choice != null && game.State == State.RUNNING; step++)
+                    {
+                        Check(step < 32, "choice chain did not terminate");
+                        var choices = capture.Last<EntityChoices>(17);
+                        Check(choices.Id == match.HumanChoiceId && choices.PlayerId == human.PlayerId, "missing native prompt");
+                        var pick = choices.Entities.Take(Math.Max(1, choices.CountMin)).ToList();
+                        match.SendChoices(choices.Id, pick);
+                    }
                 }
+                FinishChoices();
+                Check(game.HistoryFacts.Query.Plays().Any(f => f.EntityId == sourceId && f.ControllerId == human.Id),
+                    "native option did not result in the selected entity being played");
 
                 // If played minion has Deathrattle and is on board, destroy it so Deathrattle + transport packets are tested too
                 if (game.State == State.RUNNING && staged is Minion playedMinion && playedMinion.Zone == human.BoardZone && card.Deathrattle)
                 {
                     playedMinion.Destroy();
-                    var endOpts = capture.Last<AllOptions>(14);
-                    int endIdx = endOpts?.Options.FindIndex(o => o.MainOption == null) ?? -1;
-                    if (endIdx >= 0) match.SendOption(endOpts.Id, endIdx, 0, -1, 0);
+                    game.DeathProcessingAndAuraUpdate();
+                    FlushFieldHistory(match);
+                    if (human.Choice != null) PublishOptions(match, capture);
+                    FinishChoices();
                 }
 
-                // Check R1-R7 transport admission!
-                var packetFaults = NativeAdmission.ValidatePackets(capture.HistorySnapshots().Select(p => (IReadOnlyList<PowerHistoryData>)p.List));
+                capture.SerializeAll();
+                var packetFaults = AdmitFixture("wild-sweep", id, human.PlayerId, capture.HistorySnapshots(), game);
                 if (packetFaults.Count > 0)
                 {
                     failed.Add((id, "ADMISSION: " + string.Join("; ", packetFaults.Take(3).Select(f => f.ToString()))));
                     continue;
                 }
-                var ctrlFaults = ControllerAdmissionInvariant.Faults(game);
-                if (ctrlFaults.Count > 0)
-                {
-                    failed.Add((id, "R5: " + string.Join("; ", ctrlFaults.Take(2))));
-                    continue;
-                }
 
-                // Check Exact Clone & Snapshot Restore!
+                // Compare both seats, all recorded entities, zone ordering, history and RNG.
+                string fingerprint = MatchRecorder.Fingerprint(game), rng = MatchRecorder.RandomState(game);
                 var clone = game.CloneExact(history: true);
                 var snap = EngineGame.LoadSnapshot(game.SaveSnapshot());
+                foreach (var variant in new[] { clone, snap })
+                    Check(variant.ConstructedBuild == game.ConstructedBuild && variant.State == game.State &&
+                        MatchRecorder.RandomState(variant) == rng && MatchRecorder.Fingerprint(variant) == fingerprint,
+                        variant == clone ? "clone state/RNG mismatch" : "restored state/RNG mismatch");
                 if (clone.Turn != game.Turn || snap.Turn != game.Turn
                     || clone.Player1.BoardZone.Count != game.Player1.BoardZone.Count
                     || snap.Player1.BoardZone.Count != game.Player1.BoardZone.Count
@@ -207,6 +305,6 @@ internal static partial class Program
             File.WriteAllLines(outPath + ".skip.txt", skipped.Select(x => x.Id + "\t" + x.Reason));
             File.WriteAllLines(outPath + ".fail.txt", failed.Select(x => x.Id + "\t" + x.Reason));
         }
-        return failed.Count;
+        return failed.Count + (strict ? skipped.Count : 0);
     }
 }

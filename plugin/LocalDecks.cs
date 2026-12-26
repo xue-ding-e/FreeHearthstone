@@ -6,6 +6,9 @@ using SabberStoneCore.Model;
 using EngineCard = SabberStoneCore.Model.Card;
 
 public enum DeckStyle { Tempo, Value, Control, Frost, Combo }
+// A main deck's Tourist rule failure; WrongClass keeps deck creation's existing wording, TooManyTourists is the
+// one-Tourist deckbuilding limit.
+internal enum MainDeckProblem { None, WrongClass, TooManyTourists }
 
 // Separate from LocalDecks: recording a missing startup binding must never initialize the engine.
 internal static class ClassicCompatibility
@@ -38,7 +41,7 @@ public sealed class LocalDeck
     {
         var rows = (selections ?? Enumerable.Empty<LocalSideboard>()).ToArray();
         if (allowUnsupported) LocalDecks.ValidateImportedSideboards(cards, rows);
-        else LocalDecks.ValidateNativeSave(cards, rows, complete);
+        else LocalDecks.ValidateNativeSave(cards, rows, complete, LocalDecks.SideboardDeckClass(Hero));
         var next = rows.ToDictionary(row => row.Source, row => row.Cards.ToArray());
         if (Id == "custom" && !allowInactive && !allowUnsupported && !IsWild && next.SelectMany(row => row.Value).Any(id => !LocalCardCatalog.InActiveMeta(Cards.FromId(id))))
             throw new InvalidOperationException("Sideboard card is outside the active meta.");
@@ -76,7 +79,8 @@ public sealed class LocalDeck
         if (!IsClassic && result.Any(c => Cards.IsFormatLegal(c, SabberStoneCore.Enums.FormatType.FT_CLASSIC)))
             throw new InvalidOperationException("Mixed Classic deck: " + Id);
         SabberStoneCore.Actions.DeckbuildingRules.Validate(cards, sideboards,
-            IsClassic ? SabberStoneCore.Enums.FormatType.FT_CLASSIC : SabberStoneCore.Enums.FormatType.FT_WILD, drafted: Drafted);
+            IsClassic ? SabberStoneCore.Enums.FormatType.FT_CLASSIC : SabberStoneCore.Enums.FormatType.FT_WILD, drafted: Drafted,
+            deckClass: IsClassic ? (SabberStoneCore.Enums.CardClass?)null : LocalDecks.SideboardDeckClass(Hero));
 #endif
         return result;
     }
@@ -100,7 +104,8 @@ public static class LocalDecks
 
     // The vendor engine has no definitions for these cards; source-engine proofs check this against tag 997.
     internal static readonly IReadOnlyDictionary<string, int> VendorDeckSizes = new Dictionary<string, int>(StringComparer.Ordinal) {
-        ["JAIL_430"] = 20, ["REV_018"] = 40, ["TIME_005"] = 40
+        ["JAIL_430"] = 20, ["REV_018"] = 40, ["TIME_005"] = 40,
+        ["BOT_914"] = 1, ["DAL_800"] = 1, ["TOY_700"] = 1
     };
 
     public static int DeckSize(IEnumerable<string> ids)
@@ -231,8 +236,11 @@ public static class LocalDecks
     internal static bool IsWildCollectionCard(string id) => id != null && (legacyIds.Value.Contains(id) || IsAdmittedWildCard(id));
     internal static IEnumerable<EngineCard> HallOfFameCollectionCards => LocalCardCatalog.Current
         .Where(card => card.Set == SabberStoneCore.Enums.CardSet.HOF && IsWildCollectionCard(card.Id));
-    public static bool IsLegalWildCard(string id) => id != null && !StoredClassicCard(id)
-        && (IsWildCollectionCard(id) || LocalCardCatalog.IsStandardId(id));
+    public static bool IsLegalWildCard(string id)
+    {
+        id = LocalCardCatalog.LedgerPrinting(id);
+        return id != null && !StoredClassicCard(id) && (IsWildCollectionCard(id) || LocalCardCatalog.IsStandardId(id));
+    }
     // Any card definition the engine knows, including a token/module a lossless import keeps in a sideboard and a collectible
     // hero card in the main deck (Wildheart Guff, Deathwing Worldbreaker). Hero powers never belong to a deck.
     internal static bool IsKnownImportCard(string id)
@@ -278,7 +286,14 @@ public static class LocalDecks
         {
             if (row == null) { count++; continue; }
             if (!HasModelledSideboard(row.Source)) { count += row.Cards?.Count ?? 0; continue; }
-            count += (row.Cards ?? Enumerable.Empty<string>()).Count(id => !IsPlayableWildCard(id));
+            // Zilliax Deluxe 3000: the two Modules and one Art Piece are noncollectible sideboard tokens. A complete
+            // valid configuration is supported; an invalid or partial one still needs attention.
+            if (!SideboardSelectionComplete(row.Source, row.Cards ?? Enumerable.Empty<string>()))
+            {
+                count += row.Cards?.Count ?? 0;
+                continue;
+            }
+            count += (row.Cards ?? Enumerable.Empty<string>()).Count(id => !IsPlayableWildCard(id) && !SideboardCardSupported(row.Source, id));
         }
         return count;
     }
@@ -303,11 +318,16 @@ public static class LocalDecks
             }
             return new LocalDeck(name, hero, ids, classic: false, wild: true).WithSideboards(rows, complete, allowInactive: true, allowUnsupported: imported);
         }
-        if (!imported && allIds.Any(id => !IsLegalWildCard(id)))
+        if (!imported && (ids.Any(id => !IsLegalWildCard(id))
+            || rows.Any(row => row == null || row.Source == null || row.Cards == null
+                || row.Cards.Any(id => !IsLegalWildCard(id) && !SideboardCardSupported(row.Source, id)))))
             throw new InvalidOperationException("Card is not admitted for Wild play.");
         if (imported && allIds.Any(id => !IsKnownImportCard(id)))
             throw new InvalidOperationException("Unknown local card.");
-        if (complete && allIds.Any(id => !IsPlayableWildCard(id)))
+        if (complete && (ids.Any(id => !IsPlayableWildCard(id))
+            || rows.Any(row => row == null || row.Source == null || row.Cards == null
+                || !SideboardSelectionComplete(row.Source, row.Cards)
+                || row.Cards.Any(id => !IsPlayableWildCard(id) && !SideboardCardSupported(row.Source, id)))))
             throw new InvalidOperationException("Card is not playable in this build yet.");
         var allowed = allIds.Distinct(StringComparer.Ordinal).ToArray();
         var deck = CreateCustom(name, hero, ids, PlayerHeroes, allowed, complete, classic: false, wild: true, allowCrossClass: imported);
@@ -1474,8 +1494,10 @@ public static class LocalDecks
         var cards = cardIds.Select(id => known.Contains(id) ? (classic ? StoredCard(id) : Cards.FromId(id)) : null).ToArray();
         if (cards.Any(card => card == null)) throw new InvalidOperationException("Unknown local card.");
         var selectedClass = HeroClass(hero);
-        if (!allowCrossClass && cards.Any(card => !IsAllowedInDeck(card, selectedClass)))
-            throw new InvalidOperationException("Card does not belong to the selected class.");
+        // A legal Tourist main deck may include its named class's Perils in Paradise cards; everything else,
+        // and any second Tourist, is refused. Lossless imported Wild drafts skip the class pass and stay unplayable
+        // until they become complete and legal (IsDeckComplete -> PlayableDeck -> here).
+        if (!allowCrossClass) ValidateMainDeck(cards, selectedClass);
         ValidateRunes(cards, selectedClass);
         if (cards.GroupBy(card => card.Id).Any(group => group.Count() > (group.First().Rarity == SabberStoneCore.Enums.Rarity.LEGENDARY ? 1 : 2)))
             throw new InvalidOperationException("Deck exceeds the playable copy limit.");
@@ -1489,6 +1511,14 @@ public static class LocalDecks
         ? (SabberStoneCore.Enums.CardClass)14
         : (SabberStoneCore.Enums.CardClass)Enum.Parse(typeof(SabberStoneCore.Enums.CardClass),
             LocalCoreProgression.ClassName(hero).Replace(" ", "").ToUpperInvariant());
+
+    // E.T.C.'s band follows the deck's base class; an unparseable stored hero leaves that to the other deck checks.
+    internal static SabberStoneCore.Enums.CardClass? SideboardDeckClass(string hero)
+    {
+        if (string.IsNullOrEmpty(hero)) return null;
+        try { return HeroClass(hero); }
+        catch (Exception) { return null; }
+    }
 
     internal static bool IsAllowedInDeck(EngineCard card, SabberStoneCore.Enums.CardClass heroClass)
     {
@@ -1512,6 +1542,74 @@ public static class LocalDecks
 #endif
     }
 
+    internal static bool IsTouristCard(EngineCard card)
+    {
+#if ENGINE_SOURCE
+        return SabberStoneCore.Actions.TouristRules.IsTourist(card);
+#else
+        return card != null && card[(SabberStoneCore.Enums.GameTag)3228] != 0;
+#endif
+    }
+
+    // True for a non-Neutral class card of the Tourist's named class printed in Perils in Paradise (set 1905).
+    internal static bool IsAllowedByTourist(EngineCard card, EngineCard tourist)
+    {
+#if ENGINE_SOURCE
+        var granted = SabberStoneCore.Actions.TouristRules.GrantedClass(tourist);
+        return granted.HasValue && SabberStoneCore.Actions.TouristRules.IsGrantedClassCard(card, granted.Value);
+#else
+        if (card == null || tourist == null || (int)card.Set != 1905) return false;
+        int granted = tourist[(SabberStoneCore.Enums.GameTag)3228];
+        return granted > 0 && granted != (int)SabberStoneCore.Enums.CardClass.NEUTRAL
+            && card.Class != SabberStoneCore.Enums.CardClass.NEUTRAL && IsAllowedInDeck(card, (SabberStoneCore.Enums.CardClass)granted);
+#endif
+    }
+
+    // Class legality of one card in the context of the whole main deck (Tourist allowance included).
+    internal static bool IsAllowedInDeck(EngineCard card, SabberStoneCore.Enums.CardClass heroClass, IReadOnlyCollection<EngineCard> mainDeck)
+    {
+#if ENGINE_SOURCE
+        return SabberStoneCore.Actions.TouristRules.IsAllowedInDeck(card, heroClass, mainDeck);
+#else
+        return IsAllowedInDeck(card, heroClass) || mainDeck != null && mainDeck.Any(tourist => IsTouristCard(tourist)
+            && IsAllowedInDeck(tourist, heroClass) && IsAllowedByTourist(card, tourist));
+#endif
+    }
+
+    // Main-deck class/Tourist validation shared by deck creation, shop/ledger decks, recipes and import.
+    // Throws InvalidOperationException so every existing caller keeps its failure contract.
+    internal static MainDeckProblem MainDeckProblemOf(IEnumerable<EngineCard> mainDeck, SabberStoneCore.Enums.CardClass heroClass)
+    {
+        var cards = mainDeck as IReadOnlyCollection<EngineCard> ?? mainDeck.ToArray();
+#if ENGINE_SOURCE
+        switch (SabberStoneCore.Actions.TouristRules.ValidateMainDeck(cards, heroClass))
+        {
+            case SabberStoneCore.Actions.MainDeckViolation.WrongClass: return MainDeckProblem.WrongClass;
+            case SabberStoneCore.Actions.MainDeckViolation.TooManyTourists: return MainDeckProblem.TooManyTourists;
+            default: return MainDeckProblem.None;
+        }
+#else
+        return cards.Any(card => !IsAllowedInDeck(card, heroClass)) ? MainDeckProblem.WrongClass : MainDeckProblem.None;
+#endif
+    }
+
+    internal static void ValidateMainDeck(IEnumerable<EngineCard> mainDeck, SabberStoneCore.Enums.CardClass heroClass)
+    {
+        switch (MainDeckProblemOf(mainDeck, heroClass))
+        {
+            case MainDeckProblem.WrongClass:
+                throw new InvalidOperationException("Card does not belong to the selected class.");
+            case MainDeckProblem.TooManyTourists:
+                throw new InvalidOperationException("A deck may include only one Tourist.");
+        }
+    }
+
+    internal static bool IsMainDeckLegal(IEnumerable<EngineCard> mainDeck, SabberStoneCore.Enums.CardClass heroClass)
+    {
+        try { ValidateMainDeck(mainDeck, heroClass); return true; }
+        catch (InvalidOperationException) { return false; }
+    }
+
     internal static bool HasModelledSideboard(string owner)
     {
 #if ENGINE_SOURCE
@@ -1530,8 +1628,8 @@ public static class LocalDecks
 #endif
     }
 
-    // A card the client treats as a sideboard owner that SoloStone does not model (E.T.C. Band Manager, Zilliax Deluxe 3000):
-    // ValidateNativeSave refuses it in a main deck, so deck-code import drops it before saving.
+    // A card the client treats as a sideboard owner that SoloStone does not model (Zilliax Deluxe 3000; E.T.C. Band Manager
+    // is modelled): ValidateNativeSave refuses it in a main deck, so ordinary deck-code import drops it before saving.
     internal static bool IsUnsupportedSideboardOwner(string id)
     {
 #if ENGINE_SOURCE
@@ -1542,8 +1640,20 @@ public static class LocalDecks
 #endif
     }
 
+    // E.T.C.'s band is modelled; a lossless native paste still keeps band cards the current build cannot play yet, so
+    // AwaitingSupport marks the deck as saved-but-unplayable instead of silently dropping picks from the native client.
+    internal static bool PreservesPendingSideboard(string owner)
+    {
+#if ENGINE_SOURCE
+        return owner == "ETC_080";
+#else
+        return false;
+#endif
+    }
+
     // Shared by recipe validation and native editor save; incomplete ownership never rejects a draft.
-    internal static void ValidateNativeSave(IEnumerable<string> main, IEnumerable<LocalSideboard> sideboards, bool complete = false)
+    internal static void ValidateNativeSave(IEnumerable<string> main, IEnumerable<LocalSideboard> sideboards, bool complete = false,
+        SabberStoneCore.Enums.CardClass? deckClass = null)
     {
         var ids = main.ToArray();
         var rows = (sideboards ?? Enumerable.Empty<LocalSideboard>()).ToArray();
@@ -1561,7 +1671,7 @@ public static class LocalDecks
                 && !SabberStoneCore.Actions.DeckbuildingRules.HasSideboard(id))
                 throw new InvalidOperationException("Unsupported native sideboard owner: " + id);
         SabberStoneCore.Actions.DeckbuildingRules.Validate(ids, rows.ToDictionary(row => row.Source, row => row.Cards.ToArray()),
-            SabberStoneCore.Enums.FormatType.FT_WILD, complete);
+            SabberStoneCore.Enums.FormatType.FT_WILD, complete, deckClass: deckClass);
 #else
         if (rows.Length != 0) throw new InvalidOperationException("Sideboards require the source engine.");
 #endif
@@ -1569,7 +1679,7 @@ public static class LocalDecks
 
     // Lossless imported drafts keep the native client's own sideboards (E.T.C. Band Manager, Zilliax Deluxe 3000) without
     // pretending the rules engine can play them. Only structure and known card ids are checked here; playability still
-    // requires HasModelledSideboard and an implemented card, so a deck holding them stays saved but unplayable.
+    // requires HasModelledSideboard and an implemented card, so a deck holding pending cards stays saved but unplayable.
     internal static void ValidateImportedSideboards(IEnumerable<string> main, IEnumerable<LocalSideboard> sideboards)
     {
         var ids = main?.ToArray() ?? throw new ArgumentNullException(nameof(main));
@@ -1599,17 +1709,47 @@ public static class LocalDecks
 
     // Engine deckbuilding legality of one sideboard selection (owner modelled by DeckbuildingRules, active meta). Native
     // uses it for an owner whose server-delivered sideboard subset is empty offline (King of the Underbelly, 19499).
+    // With a deck class, E.T.C. band cards must also be legal in that class.
     internal static bool SideboardEligible(string owner, string cardId)
+        => SideboardEligible(owner, cardId, null);
+    internal static bool SideboardEligible(string owner, string cardId, SabberStoneCore.Enums.CardClass? deckClass)
     {
 #if ENGINE_SOURCE
         if (!SabberStoneCore.Actions.DeckbuildingRules.HasSideboard(owner) || cardId == null) return false;
         EngineCard card;
         try { card = Cards.FromId(cardId); } catch (KeyNotFoundException) { return false; }
         // Eligible rejects most cards in a few field reads; the meta check scans policies, so it runs last.
-        return card != null && SabberStoneCore.Actions.DeckbuildingRules.Eligible(owner, card, SabberStoneCore.Enums.FormatType.FT_WILD)
+        return card != null && SabberStoneCore.Actions.DeckbuildingRules.Eligible(owner, card, SabberStoneCore.Enums.FormatType.FT_WILD, deckClass)
             && LocalCardCatalog.InActiveMeta(card);
 #else
         return false;
+#endif
+    }
+
+    // A noncollectible token a modelled sideboard accepts in place of a main-deck card: currently only Zilliax Deluxe
+    // 3000's Module and Art Piece tokens. They are playable only inside a complete TOY_330 configuration, never as
+    // main-deck cards, so Wild import/main-deck admission keeps using IsPlayableWildCard.
+    internal static bool SideboardCardSupported(string owner, string cardId)
+    {
+#if ENGINE_SOURCE
+        if (owner != SabberStoneCore.Actions.DeckbuildingRules.Zilliax || cardId == null) return false;
+        EngineCard card;
+        try { card = Cards.FromId(cardId); } catch (KeyNotFoundException) { return false; }
+        return card != null && card.Implemented && SabberStoneCore.Actions.ZilliaxRules.IsComponent(card);
+#else
+        return false;
+#endif
+    }
+
+    // True when the row can stand on its own: Zilliax requires exactly two distinct Modules and one Art Piece. Other
+    // owners keep their existing per-card rules (ETC's completeness is checked by the importer/validator separately).
+    internal static bool SideboardSelectionComplete(string owner, IEnumerable<string> cardIds)
+    {
+#if ENGINE_SOURCE
+        return owner != SabberStoneCore.Actions.DeckbuildingRules.Zilliax
+            || SabberStoneCore.Actions.ZilliaxRules.CompleteSelection(cardIds);
+#else
+        return true;
 #endif
     }
 
@@ -1672,8 +1812,18 @@ public static class LocalDecks
 
     internal static void ValidateRunes(IEnumerable<EngineCard> cards, SabberStoneCore.Enums.CardClass heroClass)
     {
-        if (heroClass == SabberStoneCore.Enums.CardClass.DEATHKNIGHT && RuneCounts(cards).Sum() > 3)
+        var materialized = cards as IReadOnlyCollection<EngineCard> ?? cards.ToArray();
+#if ENGINE_SOURCE
+        // A Death Knight hero always uses the three-rune budget; another class whose single main-deck Tourist grants
+        // Death Knight chooses a Rune combination the same way. Cards outside the main deck never widen that budget.
+        if (!SabberStoneCore.Actions.RuneRules.IsLegalForDeck(SabberStoneCore.Actions.RuneRules.FromCards(materialized), heroClass, materialized))
+            throw new InvalidOperationException(heroClass == SabberStoneCore.Enums.CardClass.DEATHKNIGHT
+                ? "Death Knight decks may require at most three runes."
+                : "Decks using a Death Knight Tourist may require at most three runes.");
+#else
+        if (heroClass == SabberStoneCore.Enums.CardClass.DEATHKNIGHT && RuneCounts(materialized).Sum() > 3)
             throw new InvalidOperationException("Death Knight decks may require at most three runes.");
+#endif
     }
 
     private static bool ValidDeckName(string name)

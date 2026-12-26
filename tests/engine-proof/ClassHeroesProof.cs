@@ -138,8 +138,11 @@ internal static class ClassHeroesProof
         foreach (var format in new[] { FormatType.FT_WILD, FormatType.FT_STANDARD, FormatType.FT_WILD })
         foreach (int seed in new[] { 7, 123 })
         {
+            // The frozen legacy DH pool is the pre-Outland class roster, not every DH card implemented later:
+            // WildModules.IsLegacyDemonHunter is the authoritative membership used by Cards.Wild/Standard.
+            // New DH cards from later 37.2 batches (ExcludeFromLegacyRandomPools) must not enter this replay pool.
             var expectedClass = Cards.All.Where(c => c.Collectible && c.Implemented && c.Type != CardType.HERO
-                && c.Class == CardClass.DEMONHUNTER && !outland.Contains(c.Id)
+                && c.Class == CardClass.DEMONHUNTER && SabberStoneCore.CardSets.Client.WildModules.IsLegacyDemonHunter(c.Id)
                 && (format != FormatType.FT_STANDARD || Cards.StandardSets.Contains(c.Set))).ToArray();
             string deckCard = expectedClass.FirstOrDefault()?.Id ?? "CS2_179";
             var game = NewGame(CardClass.DEMONHUNTER, format: format, seed: seed, deckCard: deckCard);

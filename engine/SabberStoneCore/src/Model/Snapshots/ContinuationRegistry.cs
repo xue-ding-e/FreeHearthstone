@@ -42,6 +42,11 @@ namespace SabberStoneCore.Model.Snapshots
                 Visit(card, "card/" + card.Id + "/v1", seen);
             foreach (Card card in Loader.ClassicMatchCatalog.ScopedDefinitions.OrderBy(c => c.Id, StringComparer.Ordinal))
                 Visit(card, "classic/" + card.Id + "/v1", seen);
+            foreach (var card in CardSets.Client.ConstructedPrintings.Definitions.OrderBy(c => c.Id, StringComparer.Ordinal))
+                Visit(card, "constructed/258741/" + card.Id, seen);
+            // DEEP_001 Mismatched Fossils keeps two static Discover continuation tasks outside a Card graph; they are
+            // definition callbacks (method groups) so pending second Discover choices survive snapshot continuation.
+            CardSets.Client.WildModules.RegisterContinuations((value, path) => Visit(value, path, new HashSet<object>(ReferenceEquality.Instance)));
             // These definitions formerly had a Beast predicate under the graveyard task chain.
             Visit(ComplexTask.LegacySummonRandomDeadMinionChain(), "card/GIL_571/v1/<Power>k__BackingField/<PowerTask>k__BackingField", seen);
             Visit(ComplexTask.LegacySummonRandomDeadMinionChain(), "card/ICC_825/v1/<Power>k__BackingField/<DeathrattleTask>k__BackingField", seen);

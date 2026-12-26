@@ -14,7 +14,7 @@ public sealed partial class LocalProfile
         new HashSet<string>(LocalShop.StandardCollectionCards.Where(card => card != null).Select(card => card.Id), StringComparer.Ordinal));
     private static readonly Lazy<EngineCard[]> supportedCheatCards = new Lazy<EngineCard[]>(() => LocalCardCatalog.Supported
         .Concat(LocalDecks.LegalDeckbuildingCards)
-        .Concat(LocalDecks.WildCards.Value)
+        .Concat(LocalDecks.WildCards.Value.Where(card => !LocalCardCatalog.InactiveCollectionCard(card.Id)))
         .Concat(FairPackRules.PackTypes.Where(type => type != FairPackRules.Classic)
             .SelectMany(type => FairPackRules.Eligible(type, FairPackRules.RuleVersion)))
         .Concat(LocalShop.StandardCollectionCards)

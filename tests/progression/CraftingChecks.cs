@@ -33,9 +33,9 @@ internal static class CraftingChecks
             ("CORE_EX1_012", CraftIneligibility.CoreCard),
             ("CS3_038", CraftIneligibility.CoreCard),
             ("CS2_029", CraftIneligibility.FreeCard),
-            ("EX1_007", CraftIneligibility.FreeCard),
-            ("BOT_914", CraftIneligibility.NotInCraftableSets),
-            ("SCH_120", CraftIneligibility.NotInCraftableSets),
+            ("CORE_EX1_007", CraftIneligibility.CoreCard),
+            ("GAME_005", CraftIneligibility.NotCollectible),
+            ("BE_036", CraftIneligibility.GrantOnly),
             ("HERO_08", CraftIneligibility.HeroOrNonCard),
             ("CS2_034", CraftIneligibility.HeroOrNonCard),
             ("TB_BaconUps_002", CraftIneligibility.Premium) }) {
@@ -115,9 +115,10 @@ internal static class CraftingChecks
                 ["CS2_029"] = 8, ["CORE_EX1_012"] = 9, ["BOT_914"] = 7, ["NO_SUCH_CARD"] = 5, ["CATA_EVENT_000"] = 5, ["BE_036"] = 5 },
             Acquired = new Dictionary<string, int> { ["CATA_452"] = 2, ["CATA_458"] = 1 } };
         plan = LocalCrafting.PlanMassDisenchant(view);
-        Check(plan.Ok && plan.DustDelta == 1660 && plan.Cards.Count == 2, "mass credits eligible extras once");
+        Check(plan.Ok && plan.DustDelta == 1660 + 6 * 800 && plan.Cards.Count == 3, "mass credits eligible extras once");
         Check(plan.Cards.Single(c => c.CardId == "CATA_452").CountDelta == -3
             && plan.Cards.Single(c => c.CardId == "CATA_458").CountDelta == -2
+            && plan.Cards.Single(c => c.CardId == "BOT_914").CountDelta == -6
             && plan.Cards.All(c => c.AcquiredBefore == c.AcquiredAfter), "mass keeps playsets/history");
         Check(view.Dust == 17 && view.Counts["CATA_452"] == 5 && view.Counts["CATA_458"] == 3, "mass planning is pure");
         view.Dust = long.MaxValue - 100;
@@ -135,7 +136,7 @@ internal static class CraftingChecks
         foreach (var rarity in new[] { ("CATA_452", LocalTokenRarity.Common), ("EDR_001", LocalTokenRarity.Rare),
             ("CATA_493", LocalTokenRarity.Epic), ("CATA_458", LocalTokenRarity.Legendary) })
             Check(LocalCrafting.TryGetTokenRarity(rarity.Item1, out var found) && found == rarity.Item2, "token rarity: " + rarity.Item1);
-        Check(!LocalCrafting.TryGetTokenRarity("CORE_EX1_012", out _) && !LocalCrafting.TryGetTokenRarity("SCH_120", out _)
+        Check(!LocalCrafting.TryGetTokenRarity("CORE_EX1_012", out _) && !LocalCrafting.TryGetTokenRarity("GAME_005", out _)
             && !LocalCrafting.TryGetTokenRarity(null, out _), "uncraftable cards take no token");
         var legendaryToken = new LocalCardTokens { Legendary = 1 };
         plan = LocalCrafting.PlanBatch(Tokened(0, "CATA_458", 0, legendaryToken), "CATA_458", CraftDirection.Craft, 1, 0);
@@ -171,6 +172,43 @@ internal static class CraftingChecks
             using var profile = new LocalProfile(Path.Combine(root.FullName, "profile.xml"));
             profile.CommitChange(next => { next.DustBalance = 10000; return true; });
             var ledger = new LocalCraftingLedger(profile);
+
+            // The original starter printing and its Core reprint have different ledger identities.
+            Check(Cards.FromId("CORE_EX1_007").AssetId == 76316 && profile.OwnedCount("CORE_EX1_007") == 2
+                && profile.OwnedCount("EX1_007") == 0, "a new Core playset grants no original copies");
+            foreach (var (id, dbf, rarity, cost) in new[] {
+                ("EX1_007", 1659, LocalTokenRarity.Common, 40),
+                ("BOT_914", 50477, LocalTokenRarity.Legendary, 1600),
+                ("SCH_120", 59619, LocalTokenRarity.Epic, 400) })
+            {
+                Check(Cards.FromId(id).AssetId == dbf && !FairPackRules.IsWildAdmitted(id)
+                    && LocalCrafting.GetIneligibility(id) == CraftIneligibility.None
+                    && LocalCrafting.TryGetPrice(id, out int buy, out int sell) && buy == cost && sell == cost / 2
+                    && LocalCrafting.TryGetTokenRarity(id, out var token) && token == rarity,
+                    "priced Wild printing outside booster waves: " + id);
+                var plan = LocalCrafting.PlanBatch(View(cost), id, CraftDirection.Craft, 1, 0);
+                Check(plan.Ok && plan.DustDelta == -cost && plan.Cards.Single().CardId == id, "craft original printing: " + id);
+                Refused(LocalCrafting.PlanBatch(View(cost - 1), id, CraftDirection.Craft, 1, 0));
+            }
+            Check(profile.TotalOwnedCount("BOT_914") == 0 && profile.TotalOwnedCount("SCH_120") == 0
+                && profile.TotalOwnedCount("BE_152") == 0, "a progression profile does not receive the collection");
+            Check(ledger.CommitBatch("EX1_007", CraftDirection.Craft, 1, 0).Ok && profile.OwnedCount("EX1_007") == 1
+                && ledger.CommitBatch("EX1_007", CraftDirection.Disenchant, 1, 1).Ok && profile.OwnedCount("EX1_007") == 0
+                && profile.OwnedCount("CORE_EX1_007") == 2 && profile.DustBalance == 9980,
+                "crafting and selling an original preserves the Core playset");
+            bool empire = OfflinePoolPolicy.Load().ActiveMetaId == "black-empire";
+            Check(Cards.FromId("BE_152").AssetId == 129131 && LocalCrafting.GetIneligibility("BE_152") ==
+                (empire ? CraftIneligibility.None : CraftIneligibility.NotInCraftableSets), "BE_152 follows release");
+            foreach (int premium in new[] { 0, 1, 2, 3 })
+                Check(LocalCrafting.TryGetPrice("BE_152", premium, out _, out _) == empire, "BE_152 price follows release");
+            Check(LocalCrafting.TryGetUpgradePrice("BE_152", out _) == empire
+                && LocalCrafting.TryGetTokenRarity("BE_152", out _) == empire, "BE_152 upgrade and token follow release");
+            if (!empire)
+            {
+                Refused(ledger.CommitBatch("BE_152", CraftDirection.Craft, 1, 0));
+                Refused(LocalCrafting.PlanMassDisenchant(new CraftLedgerView {
+                    Counts = new Dictionary<string, int> { ["BE_152"] = 3 }, Acquired = new Dictionary<string, int>() }));
+            }
 
             foreach (string id in new[] { "CS2_181", "EX1_091", "EX1_402", "EX1_556" })
             {

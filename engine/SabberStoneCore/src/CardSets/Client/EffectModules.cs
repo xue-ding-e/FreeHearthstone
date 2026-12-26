@@ -51,7 +51,11 @@ namespace SabberStoneCore.CardSets.Client
 
             Sets.LocationCards.Apply(Register);
             WildModules.Apply(Register);
+            ReservePrintings.Apply(cards, Register);
+            HarthStonebrew.Apply(Register);
+            ExperimentalDecks.Apply(Register);
             Sets.Wild.SharedLackeys.Apply(Register, Registry);
+            Sets.Wild.IslandCompletion.RegisterSharedLoot(Register, Registry);
             // Per-set registries also define the collectible stress corpus.
             void RegisterStandard(int dbfId, string id, Action<Card> configure)
             {

@@ -123,12 +123,24 @@ internal static partial class Program
         if (args.Contains("--dec20-classic-only")) { Dec20ClassicProfile(); return; }
         if (args.Contains("--classic-profile-only")) { ClassicProfileProof(); return; }
         if (args.Contains("--wild-profile-only")) { WildProfileProof(); return; }
+        if (args.Contains("--constructed-decks-only")) { NativeMatch.ClockFreeBot = true; ConstructedDeckAdmission(); FinishAdmissionSweep(); return; }
+        if (args.Contains("--board-position-only")) { NativeMatch.ClockFreeBot = true; BoardPositionContract(); return; }
         if (args.Contains("--uldum-fx")) { NativeMatch.ClockFreeBot = true; UldumFxHistory(); return; }
         if (args.Contains("--dragons-fx-only")) { NativeMatch.ClockFreeBot = true; DragonsFxHistory(); return; }
+        if (args.FirstOrDefault() == "--wild-printings-sweep")
+        {
+            if (args.Length is not (2 or 4)) throw new ArgumentException("Expected report prefix and optional zero-based shard index and count.");
+            int shard = args.Length == 4 ? int.Parse(args[2]) : 0;
+            int count = args.Length == 4 ? int.Parse(args[3]) : 1;
+            if (RunPrintingSweep(args[1], shard, count) != 0) Environment.ExitCode = 1;
+            return;
+        }
         if (args.Length >= 2 && args[0] == "--wild-candidate-sweep")
         {
             // The sweep writes its reports first; any failed candidate then fails the process (skipped ones never do).
-            int sweepFailed = RunWildCandidateSweep(args[1], args.Length >= 3 ? args[2] : null);
+            var ids = File.ReadAllLines(args[1]).Select(l => l.Trim())
+                .Where(l => l.Length > 0 && !l.StartsWith("#", StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToArray();
+            int sweepFailed = RunWildCandidateSweep(ids, args.Length >= 3 ? args[2] : null, strict: false);
             if (sweepFailed > 0) { Console.WriteLine("TEST: " + sweepFailed + " Wild candidate(s) failed the sweep"); Environment.ExitCode = 1; }
             return;
         }
@@ -298,7 +310,6 @@ internal static partial class Program
             return;
         }
         if (args.Contains("--enchant-visibility-only")) { NativeMatch.ClockFreeBot = true; EnchantmentVisibilityHistory(); return; }
-        if (args.Contains("--board-position-only")) { NativeMatch.ClockFreeBot = true; BoardPositionContract(); return; }
         if (args.Contains("--hand-text-only")) { HandTextCounters(); return; }
         if (args.Contains("--terminal-spell-only")) { TerminalDiscoverSpellLifecycle(); return; }
         if (args.Contains("--discover-only")) { DiscoverSpellLifecycle(args.ElementAtOrDefault(1)); TerminalDiscoverSpellLifecycle(); return; }
@@ -691,17 +702,22 @@ internal static partial class Program
         new XmlSerializer(typeof(LocalProfileData)).Serialize(stream, profile);
     }
 
+    private static JsonDocument ReadPublicIdentities(string source)
+    {
+        byte[] bytes = File.ReadAllBytes(source);
+        if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) !=
+            "7106ef0f0de5de78e10b0e8e0358efe6b1db780c90614ef933a2461aa47a7029")
+            throw new InvalidDataException("Expected HearthstoneJSON 258741 zhCN/cards.json.");
+        return JsonDocument.Parse(bytes);
+    }
+
     private static readonly Lazy<HashSet<string>> PinnedClientIds = new Lazy<HashSet<string>>(() => {
         // Public, version-pinned identity-only run for a checkout without a client
         // export. This verifies wire IDs, not asset loading or animation playback.
         var source = Environment.GetEnvironmentVariable("FREE_TEST_PUBLIC_IDENTITIES");
         if (!string.IsNullOrEmpty(source))
         {
-            byte[] bytes = File.ReadAllBytes(source);
-            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)) !=
-                "7106ef0f0de5de78e10b0e8e0358efe6b1db780c90614ef933a2461aa47a7029")
-                throw new InvalidDataException("Expected HearthstoneJSON 258741 zhCN/cards.json.");
-            using var publicRows = System.Text.Json.JsonDocument.Parse(bytes);
+            using var publicRows = ReadPublicIdentities(source);
             Console.WriteLine("Wire identity check uses public HearthstoneJSON 258741 (no asset check)");
             return publicRows.RootElement.EnumerateArray().Select(c => c.GetProperty("id").GetString()).ToHashSet(StringComparer.Ordinal);
         }
@@ -1678,20 +1694,35 @@ internal static partial class Program
 
     private static void StandardBatchLoanerTransport(bool admissionOnly = false, string admissionCard = null)
     {
-        using var input = File.OpenRead(ClientTestInputs.CardDatabase);
-        using var gzip = new GZipStream(input, CompressionMode.Decompress);
-        using var export = JsonDocument.Parse(gzip);
-        var definitions = export.RootElement.GetProperty("cards").EnumerateArray()
-            .ToDictionary(card => card.GetProperty("cardId").GetString());
+        var publicFile = Environment.GetEnvironmentVariable("FREE_TEST_PUBLIC_IDENTITIES");
+        bool publicIds = !string.IsNullOrEmpty(publicFile);
+        using var input = publicIds ? null : File.OpenRead(ClientTestInputs.CardDatabase);
+        using var gzip = publicIds ? null : new GZipStream(input, CompressionMode.Decompress);
+        using var export = publicIds ? ReadPublicIdentities(publicFile) : JsonDocument.Parse(gzip);
+        var definitions = (publicIds ? export.RootElement : export.RootElement.GetProperty("cards")).EnumerateArray()
+            .ToDictionary(card => card.GetProperty(publicIds ? "id" : "cardId").GetString());
+        if (publicIds) Console.WriteLine("Dual-class probe: engine tags vs public 258741 classes by id and DBF, not a client export.");
+        JsonElement.ArrayEnumerator Classes(string id) =>
+            definitions[id].GetProperty(publicIds ? "classes" : "cardClasses").EnumerateArray();
         string[] dualIds = "END_001 END_002 END_004 END_007 END_008 END_014 END_017 END_023 END_025 END_026 END_028 END_031 END_032".Split(' ');
         var nativeClassRule = typeof(DeckRule_IsClassCardOrNeutral).GetMethod("CardIsClassCardOrNeutral", BindingFlags.Static | BindingFlags.NonPublic);
         foreach (string id in dualIds)
         {
             var definition = new EntityDef();
-            foreach (var tag in definitions[id].GetProperty("tags").EnumerateObject())
-                definition.SetTag(int.Parse(tag.Name), tag.Value.GetInt32());
-            definition.SetTag((int)GAME_TAG.CARD_SET, definitions[id].GetProperty("cardSet").GetProperty("id").GetInt32());
-            var expectedClasses = definitions[id].GetProperty("cardClasses").EnumerateArray()
+            if (publicIds)
+            {
+                var engine = Cards.FromId(id);
+                Check(engine.AssetId == definitions[id].GetProperty("dbfId").GetInt32(), "public identity " + id);
+                foreach (var tag in engine.Tags) definition.SetTag((int)tag.Key, tag.Value);
+                definition.SetTag((int)GAME_TAG.CARD_SET, (int)engine.Set);
+            }
+            else
+            {
+                foreach (var tag in definitions[id].GetProperty("tags").EnumerateObject())
+                    definition.SetTag(int.Parse(tag.Name), tag.Value.GetInt32());
+                definition.SetTag((int)GAME_TAG.CARD_SET, definitions[id].GetProperty("cardSet").GetProperty("id").GetInt32());
+            }
+            var expectedClasses = Classes(id)
                 .Select(cls => Enum.Parse<TAG_CLASS>(cls.GetString())).ToHashSet();
             var nativeClasses = new List<TAG_CLASS>();
             definition.GetClasses(nativeClasses);
@@ -1779,7 +1810,7 @@ internal static partial class Program
                     // Imbue on END_001). A controller-less query excludes those for every class.
                     var candidates = OfflineCardPools.Candidates(game, heroClass,
                         new OfflinePoolFilter(classMode: PoolClassMode.Exact, exactClass: heroClass), 0, controller: owner);
-                    bool legalClass = definitions[id].GetProperty("cardClasses").EnumerateArray()
+                    bool legalClass = Classes(id)
                         .Any(cls => cls.GetString() == heroClass.ToString());
                     Check(candidates.Contains(source.Card) == legalClass, "dual-class offline class filter: " + id + "/" + hero);
                 }

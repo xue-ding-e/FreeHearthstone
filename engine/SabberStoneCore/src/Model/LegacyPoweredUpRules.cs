@@ -29,8 +29,16 @@ namespace SabberStoneCore.Model
         internal static bool FourEnemyMinions(IPlayable source) => source.Controller.Opponent.BoardZone.CountExceptUntouchables >= 4;
         internal static bool MortalStrike(IPlayable source) => LowHealth.Eval(source.Controller.Hero);
         internal static bool WeaponEquipped(IPlayable source) => SelfCondition.IsAnyWeaponEquiped.Eval(source.Controller.Hero);
-        internal static bool InShadowform(IPlayable source) => ShadowformTwo.Eval(source) || ShadowformVoid.Eval(source);
+        internal static bool InShadowform(IPlayable source) => !source.Game.UsesCurrentPrintings && (ShadowformTwo.Eval(source) || ShadowformVoid.Eval(source));
         internal static bool CthunEmpowered(IPlayable source) => CthunAttackTen.Eval(source);
         internal static bool PlayedElementalLastTurn(IPlayable source) => ElementalLastTurn.Eval(source);
+        /// <summary>True when the controller cast (played from hand) a completed spell on their previous own turn.</summary>
+        internal static bool CastSpellLastTurn(IPlayable source)
+        {
+            var history = source.Game.HistoryFacts.Query;
+            return history.Casts(history.PreviousTurnOf(source.Controller.Id))
+                .Any(f => f.ControllerId == source.Controller.Id && f.CasterKind == HistoryCastKind.Player
+                    && f.Outcome == HistoryCastOutcome.Completed);
+        }
     }
 }

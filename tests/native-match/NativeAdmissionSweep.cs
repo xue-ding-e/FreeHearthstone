@@ -29,7 +29,7 @@ internal static partial class Program
 
     private static void NativeAdmissionSweep(string onlyCard = null)
     {
-        if (onlyCard == null) { HeistChapterAdmission(); ChoiceAdmission(); RunJaraxxusPlay(); }
+        if (onlyCard == null) { HeistChapterAdmission(); ChoiceAdmission(); RunJaraxxusPlay(); ConstructedDeckAdmission(); }
         StandardBatchLoanerTransport(admissionOnly: true, admissionCard: onlyCard);
         AutomaticAdmissionFixtures(onlyCard);
         if (onlyCard == null || onlyCard == "EX1_323") LegacyHeroAdmission();
@@ -44,11 +44,20 @@ internal static partial class Program
     private static void LegacyHeroAdmission()
     {
         foreach (bool npc in new[] { false, true })
+        foreach (bool frozen in new[] { false, true })
         {
-            var (match, capture) = AnimationMatch(botTurn: npc, deck: NpcCatalog.All[0].DeckId);
+            var (match, capture) = AnimationMatch(botTurn: npc, deck: NpcCatalog.All[0].DeckId, frozen: frozen);
             var owner = match.Game.CurrentPlayer;
             var card = SabberStoneCore.Actions.Generic.DrawCard(owner, SabberStoneCore.Model.Cards.FromId("EX1_323"));
+            Check(match.Game.UsesCurrentPrintings == !frozen && card.Card.AssetId == 777 &&
+                card.Card.Type == (frozen ? SabberStoneCore.Enums.CardType.MINION : SabberStoneCore.Enums.CardType.HERO),
+                "original Jaraxxus uses the selected printing");
             FlushFieldHistory(match);
+            if (!npc)
+            {
+                var shown = DeckDiscoverWireState(History(capture, 0))[card.Id];
+                Check(shown.Card == (frozen ? "VAN_EX1_323" : "EX1_323"), "original Jaraxxus hand actor " + shown);
+            }
             if (npc)
             {
                 var task = owner.Options().First(option => option.PlayerTaskType == SabberStoneCore.Tasks.PlayerTasks.PlayerTaskType.PLAY_CARD && option.Source?.Id == card.Id);
@@ -58,10 +67,12 @@ internal static partial class Program
             {
                 typeof(NativeMatch).GetMethod("SendHumanOptions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Invoke(match, null);
                 var options = capture.Last<AllOptions>(14);
-                match.SendOption(options.Id, options.Options.FindIndex(option => option.MainOption?.Id == card.Id && option.MainOption.PowerKeyword == 0), 0, -1, 1);
+                match.SendOption(options.Id, options.Options.FindIndex(option => option.MainOption?.Id == card.Id && option.MainOption.PowerKeyword == 0), 0, -1, frozen ? 1 : 0);
             }
-            Check(owner.Hero.Card.Id == "EX1_323h", "legacy Jaraxxus admission replaces hero");
-            AdmitFixture("hero-replacement", "EX1_323", owner.PlayerId, capture.HistorySnapshots(), match.Game);
+            Check(owner.Hero.Card.Id == (frozen ? "EX1_323h" : "EX1_323") &&
+                (owner.Hero.Id == card.Id) == !frozen && owner.Hero.HeroPower.Card.Id == "EX1_tk33" &&
+                owner.Hero.Weapon.Card.Id == "EX1_323w", "Jaraxxus admission replaces hero, power and weapon");
+            AdmitFixture(frozen ? "hero-replacement-frozen" : "hero-replacement", "EX1_323", owner.PlayerId, capture.HistorySnapshots(), match.Game);
         }
     }
 

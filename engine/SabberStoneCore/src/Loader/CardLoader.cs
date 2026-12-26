@@ -42,7 +42,8 @@ namespace SabberStoneCore.Loader
                     Requirements = magmawBody.Requirements, Entourage = magmawBody.Entourage,
                     ReferencedTags = magmawBody.ReferencedTags
                 }, overlay: true));
-            embedded = embedded.Concat(magmawArt).Concat(EventDefinitions.Load()).ToArray();
+            embedded = embedded.Concat(magmawArt).Concat(EventDefinitions.Load()).Concat(LegacyTokenDefinitions.Load()).ToArray();
+            embedded = embedded.Concat(CardSets.Client.ReservePrintings.Load(embedded)).ToArray();
             var classic = ClassicMatchCatalog.Load();
             if (classic.Length == 0) return embedded;
             var known = embedded.ToDictionary(c => c.Id, StringComparer.Ordinal);

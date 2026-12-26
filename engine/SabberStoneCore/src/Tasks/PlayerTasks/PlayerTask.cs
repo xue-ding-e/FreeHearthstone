@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -21,7 +21,7 @@ namespace SabberStoneCore.Tasks.PlayerTasks
 {
 	public enum PlayerTaskType
 	{
-		CHOOSE, CONCEDE, END_TURN, HERO_ATTACK, HERO_POWER, MINION_ATTACK, PLAY_CARD, TRADE_CARD, PREPARE_CARD, ACTIVATE_LOCATION = 9, ACTIVATE_OLD_GOD = 10
+		CHOOSE, CONCEDE, END_TURN, HERO_ATTACK, HERO_POWER, MINION_ATTACK, PLAY_CARD, TRADE_CARD, PREPARE_CARD, ACTIVATE_LOCATION = 9, ACTIVATE_OLD_GOD = 10, FORGE_CARD = 11, ACTIVATE_TITAN_ABILITY = 12, LAUNCH_STARSHIP = 13
 	}
 
 	//[DebuggerTypeProxy(typeof(PlayerTaskDebuggerProxy))]
@@ -104,11 +104,17 @@ namespace SabberStoneCore.Tasks.PlayerTasks
                 case PrepareCardTask prepare:
                     sb.Append($"[PREPARE_CARD] {prepare.Source}");
                     break;
-				case TradeCardTask tradeCard:
-					sb.Append($"[TRADE_CARD] {tradeCard.Source}");
+				case ForgeCardTask forge:
+					sb.Append($"[FORGE_CARD] {forge.Source}");
 					break;
-				default:
-					throw new ArgumentOutOfRangeException();
+                case TradeCardTask tradeCard:
+                    sb.Append($"[TRADE_CARD] {tradeCard.Source}");
+                    break;
+                case LaunchStarshipTask launchStarship:
+                    sb.Append($"[LAUNCH_STARSHIP] {launchStarship.Source}");
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException();
 			}
 
 			sb.Append($"[P{Controller.PlayerId}]");

@@ -17,6 +17,21 @@ using SabberStoneCore.Model.Entities;
 
 namespace SabberStoneCore.Tasks.SimpleTasks
 {
+    // Delayed enchantments still own their original target when the turn event
+    // fires. The host may have left play by the time the queued task runs.
+    internal sealed class DestroyAttachedMinionTask : DestroyTask
+    {
+        internal DestroyAttachedMinionTask() : base(EntityType.TARGET) { }
+
+        public override TaskState Process(in Game game, in Controller controller, in IEntity source,
+            in IPlayable target, in TaskStack stack = null)
+        {
+            var host = (source as Enchantment)?.Target as Minion ?? target as Minion;
+            if (host == null || host.Zone != host.Controller.BoardZone) return TaskState.COMPLETE;
+            return base.Process(game, controller, source, host, stack);
+        }
+    }
+
 	public class DestroyTask : SimpleTask
 	{
 		private readonly bool _forcedDeathPhase;

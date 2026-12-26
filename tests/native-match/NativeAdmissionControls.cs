@@ -51,6 +51,7 @@ internal static partial class Program
         Assert("public controller transfer requires identity", new[] { Tag(20, GameTag.ZONE, 3), Tag(20, GameTag.CONTROLLER, 1) }, "R3", 1);
         Assert("Jaraxxus cannot borrow parent FULLs", new[] { Full(10, "CORE_EX1_323", 3), Start(10, BlockType.PLAY), Full(30, "power", 10), Full(31, "weapon", 7), Start(10), end, end }, "R4", 1);
         Assert("Jaraxxus owns both FULLs", new[] { Full(10, "CORE_EX1_323", 3), Start(10), Full(30, "power", 10), Full(31, "weapon", 7), end }, "R4", 0);
+        Assert("original-print hero cannot omit its weapon", new[] { Full(10, "EX1_323", 3), Start(10), Full(30, "power", 10), end }, "R4", 1);
         Assert("game/player phase blocks have no SuperSpell", new[] { Full(10, "", 2), Start(10, BlockType.TRIGGER), Tag(20, GameTag.ZONE_POSITION, 1), end }, "R1", 0);
         Assert("new hidden FULL exists before impact", new[] { Start(10), Full(30, "", 0, 2, 2), Tag(30, GameTag.ZONE_POSITION, 1), end }, "R1", 1);
         Assert("new typed FULL has realtime logical tags", new[] { Start(10), Full(30, "new", 4, 1, 2), Tag(30, GameTag.ZONE_POSITION, 1), end }, "R1", 0);

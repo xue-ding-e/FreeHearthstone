@@ -47,44 +47,58 @@ public static class DoomedMinionTests
     private static FairCard Mine(Game g, IEntity minion) => View(g).Facts.Own.Board.Single(c => c.EntityId == minion.Id);
     private static FairCard Theirs(Game g, IEntity minion) => View(g).Facts.Opponent.Board.Single(c => c.EntityId == minion.Id);
 
-    private static bool DiesWithinARound(Card enchantment)
+    private static bool DestroyedWithinARound(Card enchantment)
     {
         var g = Fixture(CardClass.WARRIOR, CardClass.MAGE);
         var minion = Board(g, true, "CS2_182");
         SabberStoneCore.Actions.Generic.AddEnchantmentBlock(g, enchantment, minion, minion);
         for (int i = 0; i < 2 && g.State != SabberStoneCore.Enums.State.COMPLETE; i++) g.Process(EndTurnTask.Any(g.CurrentPlayer));
-        return !g.Player1.BoardZone.Any(m => m.Id == minion.Id);
+        return g.HistoryFacts.Query.Deaths().Any(d => d.EntityId == minion.Id && d.Cause == HistoryDeathCause.Destroy);
     }
 
     // Generated list, not a hand-written one: every printed enchantment is attached to a vanilla minion and the engine is
-    // asked whether the minion is gone within a full round. Detection must match that behaviour, with no card ids involved.
+    // asked whether the minion was destroyed within a full round. Changing zones or controllers is not a death.
     public static void TestDetectionMatchesEngineBehaviour()
     {
         var enchantments = Cards.All.Where(c => c.Type == CardType.ENCHANTMENT).ToArray();
         var died = new HashSet<string>(); int tried = 0;
         foreach (var c in enchantments) {
-            try { if (DiesWithinARound(c)) died.Add(c.Id); tried++; } catch (Exception) { }
+            try { if (DestroyedWithinARound(c)) died.Add(c.Id); tried++; } catch (Exception) { }
         }
         Check(tried > 1000, "the sweep must reach most enchantments: " + tried + "/" + enchantments.Length);
         var detected = new HashSet<string>(enchantments.Where(c => DoomedMinions.EnchantmentDooms(c.Id)).Select(c => c.Id));
-        // Not self-destroys: two control swaps that return the minion to its owner at end of turn (Shadow Madness and a
-        // sibling), two bare-attach artifacts whose scripted numbers are unset in this harness, and Curse of Flame
-        // (ULDA_BOSS_67p2e), which deals 5 damage to all characters on its creator's turn (killing the 5-health Yeti in this
-        // harness) rather than self-destroying its bearer.
-        var other = new HashSet<string> { "CFM_603e", "EX1_334e", "CFM_063e", "ICC_827e", "ULDA_BOSS_67p2e" };
-        var missed = died.Except(detected).Except(other).ToArray();
+        // Control changes, shuffle, unset scripted stats and lethal damage must not count as self-destruction.
+        foreach (var id in new[] { "CFM_603e", "EX1_334e", "CFM_063e", "ICC_827e", "ULDA_BOSS_67p2e", "VAC_926e", "VAC_959t01e" })
+            Check(!detected.Contains(id), "non-destroy effect marked doomed: " + id);
+        var missed = died.Except(detected).ToArray();
         Check(missed.Length == 0, "an enchantment the engine destroys its minion with is not detected: " + string.Join(",", missed));
         var wrong = detected.Except(died).ToArray();
         Check(wrong.Length == 0, "a detected enchantment that does not destroy its minion: " + string.Join(",", wrong));
-        foreach (var id in new[] { "EX1_316e", "UNG_831e", "DREAM_05e", "BOT_566e", "BOT_437e", "CS2_063e", "BE_553e", "DAL_607e", "DINO_417e", "GILA_BOSS_48e" })
+        foreach (var id in new[] { "EX1_316e", "UNG_831e", "DREAM_05e", "BOT_566e", "BOT_437e", "CS2_063e", "BE_553e", "DAL_607e", "DINO_417e", "GILA_BOSS_48e", "MAW_002e" })
             Check(detected.Contains(id), "known delayed destroy not detected: " + id);
         if (enchantments.Any(c => c.Id == "VAN_DREAM_05e" && c.Power?.Trigger != null))
             Check(detected.Remove("VAN_DREAM_05e"), "Classic Nightmare delayed destroy");
-        Check(detected.Count == 10, "detected set: " + string.Join(",", detected.OrderBy(x => x)));
-        // Frail Ghoul and the optional Classic Force of Nature Treant both expire at end of turn.
+        Check(detected.Count == 11, "detected set: " + string.Join(",", detected.OrderBy(x => x)));
+        // Both modern tokens and the optional Classic Force of Nature Treant expire at end of turn.
         var own = Cards.All.Where(c => c.Type == CardType.MINION && DoomedMinions.Dooms(c.Power?.Trigger, false)).Select(c => c.Id).ToArray();
-        var expected = ClassicAiValues.Available ? new[] { "HERO_11bpt", "VAN_EX1_tk9b" } : new[] { "HERO_11bpt" };
+        var expected = ClassicAiValues.Available ? new[] { "HERO_11bpt", "WW_368t", "VAN_EX1_tk9b" } : new[] { "HERO_11bpt", "WW_368t" };
         Check(new HashSet<string>(own).SetEquals(expected), "printed self-destroy minions: " + string.Join(",", own));
+    }
+
+    public static void TestPrintedExpiryRespectsControllerAndSilence()
+    {
+        var game = Position(CardClass.DEATHKNIGHT);
+        var active = Board(game, true, "WW_368t");
+        var silenced = Board(game, true, "WW_368t");
+        var enemy = Board(game, false, "WW_368t");
+        silenced.Silence();
+        var state = View(game);
+        Check(active.Card.AssetId == 102105 && state.Facts.Own.Board.Single(c => c.EntityId == active.Id).Doomed
+            && !state.Facts.Own.Board.Single(c => c.EntityId == silenced.Id).Doomed
+            && state.Facts.Opponent.Board.Single().Doomed, "WW_368t public expiry flags");
+        var ended = state.ForReplyEndTurn();
+        Check(ended.Facts.Own.Board.Single().EntityId == silenced.Id && ended.Facts.Opponent.Board.Single().EntityId == enemy.Id,
+            "only the active controller's unsilenced WW_368t expires");
     }
 
     public static void TestFlagsOnPublicState()

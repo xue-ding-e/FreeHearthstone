@@ -177,10 +177,7 @@ namespace SabberStoneCore.CardSets.Client.Sets.Wild.BlackTemple
         // lambdas throw at startup).
         private static bool CastSpellLastTurn(IPlayable source)
         {
-            var q = source.Game.HistoryFacts.Query;
-            return q.Casts(q.PreviousTurnOf(source.Controller.Id))
-                .Any(f => f.ControllerId == source.Controller.Id && f.CasterKind == HistoryCastKind.Player
-                    && f.Outcome == HistoryCastOutcome.Completed);
+            return LegacyPoweredUpRules.CastSpellLastTurn(source);
         }
     }
 }

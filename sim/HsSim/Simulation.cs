@@ -37,6 +37,9 @@ public sealed class GameRecord
     // Previous recordings delayed some shield-loss reactions in the parent task queue.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsolatedCombatWave { get; set; }
+    // Pool policy alone does not date these writes. They also affect entity ids and legal tasks.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TracksBranchAndSecretHistory { get; set; }
     public string Id { get; set; }
     public string Suite { get; set; }
     public string Player { get; set; }
@@ -213,7 +216,7 @@ public static class Simulation
         // Records a fresh game on the frozen pools without stamping the policy version: repairing the hashes of a record
         // that predates the random pool policy must not move it onto the new pools.
         bool frozenRandomPools = false, bool legacyTransformOptionTags = false, bool legacyChoiceResolution = false,
-        bool legacyPoolReplay = false, bool legacyCombatQueue = false
+        bool legacyPoolReplay = false, bool legacyCombatQueue = false, bool legacyBranchAndSecretHistory = false
         )
     {
         if (replay && record.ReplaySchema is not (2 or 3))
@@ -262,6 +265,7 @@ public static class Simulation
             LegacyPoolReplay = legacyPoolReplay || replay && record.ReplaySchema == 2,
             LegacyMulliganOrder = replay && record.LegacyMulliganOrder,
             LegacyCombatQueue = legacyCombatQueue || replay && !record.IsolatedCombatWave,
+            LegacyBranchAndSecretHistory = legacyBranchAndSecretHistory || replay && !record.TracksBranchAndSecretHistory,
             // An unversioned record replays on the frozen legacy lists, like unversioned Dark Gifts below. Live matches
             // run as FT_WILD yet play the Standard pool, so the pool policy is set explicitly (the default).
             UnversionedRandomPoolReplay = frozenRandomPools || replay && record.ReplaySchema == 3 && record.RandomPoolPolicyVersion == null,
@@ -287,6 +291,7 @@ public static class Simulation
             record.RandomPoolPolicyVersion = frozenRandomPools ? null : SabberStoneCore.Model.RandomPools.MatchRandomPool.PolicyVersion;
             record.ResolvedChooseOneBranches = !legacyChoiceResolution;
             record.IsolatedCombatWave = !legacyCombatQueue;
+            record.TracksBranchAndSecretHistory = game.TracksBranchAndSecretHistory;
             record.IndependentTransformOptionTags = !legacyTransformOptionTags;
         }
 #else
@@ -346,7 +351,7 @@ public static class Simulation
         , OfflinePoolManifest pools = null
 #endif
         , bool frozenRandomPools = false, bool legacyTransformOptionTags = false, bool legacyChoiceResolution = false,
-        bool legacyPoolReplay = false, bool legacyCombatQueue = false
+        bool legacyPoolReplay = false, bool legacyCombatQueue = false, bool legacyBranchAndSecretHistory = false
         )
     {
         if (record.Policy is not ("random" or "first")) throw new ArgumentException("policy must be random or first");
@@ -356,7 +361,8 @@ public static class Simulation
             , pools
 #endif
             , frozenRandomPools: frozenRandomPools, legacyTransformOptionTags: legacyTransformOptionTags,
-            legacyChoiceResolution: legacyChoiceResolution, legacyPoolReplay: legacyPoolReplay, legacyCombatQueue: legacyCombatQueue);
+            legacyChoiceResolution: legacyChoiceResolution, legacyPoolReplay: legacyPoolReplay, legacyCombatQueue: legacyCombatQueue,
+            legacyBranchAndSecretHistory: legacyBranchAndSecretHistory);
         started?.Invoke(game);
         // The XOR salts (0x485353494D = "HSSIM" here, 0x434C4F4E45 = "CLONE" for fuzz clone points) derive separate PRNG streams from
         // the game seed, so the policy and the clone-point choice never consume the game's own randomness.

@@ -48,9 +48,14 @@ namespace SabberStoneCore.Actions
             // A boss that draws nothing (Tad, Treasure Vault) draws nothing from any effect either (Coldlight Oracle), and so
             // takes no fatigue from it.
             if (BossRules.DrawsNothing(controller)) return null;
+            // GDB_145 Kil'jaeden: an active endless Demon portal owns every draw from this deck: random Demon, refill to 30.
+            if (Actions.KiljaedenRules.PortalActive(controller))
+                return Actions.KiljaedenRules.PortalDraw(controller, controller, selected);
             if (selected != null && selected.Zone != controller.DeckZone)
                 return DrawFrom(controller, selected.Controller, selected);
             if (!PreDrawPhase(controller)) return null;
+            if (selected == null && controller.NumCardsDrawnThisTurn == 0 && controller.Game.CurrentPlayer == controller)
+                selected = CardSets.Client.WildEffectHooks.FirstDraw?.Invoke(controller);
             return CompleteDraw(controller, controller.DeckZone.Draw(selected));
         };
 
@@ -59,6 +64,9 @@ namespace SabberStoneCore.Actions
         {
             if (recipient.Game != deckOwner.Game || selected != null && selected.Zone != deckOwner.DeckZone)
                 throw new ArgumentException("Draw source must be in the specified game's source deck.");
+            // GDB_145 Kil'jaeden: the portal belongs to the deck's owner; whoever draws from that deck gets a random Demon.
+            if (Actions.KiljaedenRules.PortalActive(deckOwner))
+                return Actions.KiljaedenRules.PortalDraw(recipient, deckOwner, selected);
             if (deckOwner.DeckZone.IsEmpty) { PreDrawPhase(recipient, true); return null; }
             var playable = deckOwner.DeckZone.Draw(selected);
             using var transfer=recipient.Game.Facts.CardTransfer(playable,deckOwner.Id,Zone.DECK);
@@ -67,7 +75,13 @@ namespace SabberStoneCore.Actions
             return CompleteDraw(recipient, playable);
         }
 
-        public static IPlayable Draw(Controller controller, int index) => CompleteDraw(controller, controller.DeckZone.Remove(index));
+        public static IPlayable Draw(Controller controller, int index)
+        {
+            // GDB_145 Kil'jaeden: positional/forced-index draws still draw a random Demon from the portal.
+            if (Actions.KiljaedenRules.PortalActive(controller))
+                return Actions.KiljaedenRules.PortalDraw(controller, controller, null);
+            return CompleteDraw(controller, controller.DeckZone.Remove(index));
+        }
 
         internal static IPlayable CompleteDraw(Controller controller, IPlayable playable)
         {
@@ -80,11 +94,29 @@ namespace SabberStoneCore.Actions
                 game.Facts.HeistProgress(controller, HeistProgressKind.CardDrawn);
 
             bool entered = !DrawReplacementRules.RetainOverdraw(controller, playable) && AddDrawnHandPhase(controller, playable);
+            // Capture before draw triggers can cause a nested draw. A spell with its own topdeck effect
+            // consumes a charge too, but only that native effect resolves.
+            bool castOnDraw = entered && playable is Spell &&
+                CardSets.Client.WildEffectHooks.ConsumeDrawnSpellCharge?.Invoke(controller) == true;
+            // GDB_142 无界空宇: opening hands and mulligans are dealt before gameplay and are not card draws (Card draw:
+            // opening hands "do not trigger effects related to card drawing"). An overdraw is not a card draw either; the
+            // burned card is destroyed instead.
+            if (game.Step >= Step.MAIN_BEGIN)
+            {
+                if (entered)
+                    CardSets.Client.WildEffectHooks.CardDrawn?.Invoke(controller);
+                else if (playable.Zone == controller.GraveyardZone)
+                    CardSets.Client.WildEffectHooks.CardDestroyed?.Invoke(playable);
+            }
             game.TaskQueue.StartEvent();
             game.TriggerManager.OnDrawTrigger(playable);
             game.ProcessTasks();
             game.TaskQueue.EndEvent();
             if (!entered) DrawReplacementRules.Overdrawn(playable);
+            // A draw reaction can change the card's type. The physical id survives, but the old
+            // CLR object no longer represents the card in hand for Topdeck or the caller.
+            else if (game.IdEntityDic.TryGetValue(playable.Id, out var current) && current.Zone == controller.HandZone)
+                playable = current;
 
             if (entered && playable.Zone == controller.HandZone && playable is Spell granted
                 && granted.AppliedEnchantments?.Any(e => e.Card.Id == "BE_143t2e") == true)
@@ -95,6 +127,23 @@ namespace SabberStoneCore.Actions
                     cast.AllowBodyClaim = true;
                     new PlayTask(PlayType.SPELL, randTarget: true).Process(game, controller, granted, null,
                         new TaskStack { Playables = new System.Collections.Generic.List<IPlayable> { granted } });
+                    cast.Complete();
+                }
+                Draw(controller);
+                if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
+            }
+
+            // VAC_443 Surfalopod: the next spell drawn is Cast When Drawn. The wild hook consumes VAC_443e Ride the Wave;
+            // the drawn spell is then cast automatically (random enemy target when possible) and a replacement card is
+            // drawn, following the same draw-cast-redraw shape as the other Cast-When-Drawn paths above.
+            if (entered && playable.Zone == controller.HandZone && playable is Spell autoSpell && autoSpell.Power?.TopdeckTask == null
+                && (CardSets.Client.WildEffectHooks.DrawnSpellAutoCast?.Invoke(controller, autoSpell) == true || castOnDraw))
+            {
+                if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, autoSpell.Id, "", 0, 0));
+                using (var cast = game.Facts.Cast(autoSpell, HistoryCastKind.Drawn))
+                {
+                    cast.AllowBodyClaim = true;
+                    AutoPlayRules.Play(autoSpell, controller.Hero, preferEnemies: !castOnDraw);
                     cast.Complete();
                 }
                 Draw(controller);

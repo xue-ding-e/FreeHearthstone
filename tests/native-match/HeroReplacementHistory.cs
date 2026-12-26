@@ -26,7 +26,7 @@ internal static partial class Program
     // transformed in hand, and one already at position 0. Then a Rewind must not hand the client the old slot back.
     private static void HeroSlotAcrossRoutes()
     {
-        foreach (string cardId in new[] { "CORE_EX1_323", "CATA_190h", "TLC_513t" })
+        foreach (string cardId in new[] { "CORE_EX1_323", "EX1_323", "CATA_190h", "TLC_513t" })
         {
             var (match, capture) = AnimationMatch(botTurn: true, deck: NpcCatalog.All[0].DeckId);
             var bot = match.Game.Player2;
@@ -121,9 +121,10 @@ internal static partial class Program
         HeroSlotAcrossRoutes();
         foreach (var (cardId, generated) in new[] { ("CORE_EX1_323", true), ("CORE_EX1_323", false),
             ("EX1_323", false), ("TLC_513t", false), ("CATA_190h", false), ("ICC_829", false), ("ICC_834", false) })
+        foreach (bool frozen in cardId == "EX1_323" ? new[] { true, false } : new[] { false })
         {
-            var card = Cards.FromId(cardId);
-            var (capture, match) = ChoiceRetirementMatch(cardId == "CATA_190h" ? CardClass.WARLOCK : card.Class);
+            var card = frozen ? Cards.FromId(cardId) : SabberStoneCore.CardSets.Client.ConstructedPrintings.Current(Cards.FromId(cardId));
+            var (capture, match) = ChoiceRetirementMatch(cardId == "CATA_190h" ? CardClass.WARLOCK : card.Class, frozen);
             var owner = match.Game.Player1;
             int damage = generated ? 0 : 11, armor = generated ? 0 : 3;
             owner.Hero.Damage = damage;
@@ -145,7 +146,7 @@ internal static partial class Program
                 match.SendChoices(choice.Id, new List<int> { choice.Entities[0] });
             }
             var history = History(capture, cursor);
-            string label = cardId + (generated ? " (Entity.FromCard, undamaged)" : " (drawn, damaged)");
+            string label = cardId + (frozen ? " (frozen minion)" : "") + (generated ? " (Entity.FromCard, undamaged)" : " (drawn, damaged)");
             if (dump) DumpHeroReplacement(label, source.Id, oldHero, oldPower, history);
             var hero = owner.Hero;
             Check(owner.Choice == null && !match.Game.Resolution.HasSuspendedEffect, cardId + " finishes engine resolution");
@@ -171,7 +172,7 @@ internal static partial class Program
                     "JaraxxusHeroSpell receives Blood Fury FULL_ENTITY inside its POWER task list");
                 CheckJaraxxusTaskList(history, power, cardId);
                 CheckJaraxxusSpawnZones(body, owner.PlayerId);
-                if (cardId == "EX1_323") CheckReplacementHeroFull(history, hero.Id, oldHero, owner.PlayerId, cardId);
+                if (frozen) CheckReplacementHeroFull(history, hero.Id, oldHero, owner.PlayerId, cardId);
                 int weaponCreate = body.FindIndex(e => e.HasFullEntity && e.FullEntity.Entity == hero.Weapon.Id);
                 int weaponPlay = body.FindIndex(e => IsZone(e, hero.Weapon.Id, SabberStoneCore.Enums.Zone.PLAY));
                 Check(weaponCreate >= 0 && weaponPlay > weaponCreate && hero.Weapon.AttackDamage == 3 && hero.Weapon.Durability == 8,
@@ -184,7 +185,7 @@ internal static partial class Program
                 Check(SnapshotTag(full, GameTag.ZONE) == (int)SabberStoneCore.Enums.Zone.PLAY
                     && SnapshotTag(full, GameTag.CONTROLLER) == owner.PlayerId, cardId + " generic hero Battlecry weapon spawns in PLAY");
             }
-            if (cardId != "EX1_323")
+            if (!frozen)
             {
                 Check(hero.Id == source.Id && hero.Health == 30 - damage && hero.Armor == armor + card[GameTag.ARMOR],
                     cardId + " retains damaged hero health, adds armor, uses played entity");
@@ -311,7 +312,7 @@ internal static partial class Program
 
     private static void LegacyJaraxxusNpcHistory(bool dump)
     {
-        var (match, capture) = AnimationMatch(botTurn: true, deck: NpcCatalog.All[0].DeckId);
+        var (match, capture) = AnimationMatch(botTurn: true, deck: NpcCatalog.All[0].DeckId, frozen: true);
         var owner = match.Game.Player2;
         var source = Generic.DrawCard(owner, Cards.FromId("EX1_323"));
         int oldHero = owner.Hero.Id, oldPower = owner.Hero.HeroPower.Id;
@@ -333,8 +334,9 @@ internal static partial class Program
     {
         foreach (bool npc in new[] { false, true })
         foreach (string cardId in new[] { "CORE_EX1_323", "EX1_323", "ICC_834" })
+        foreach (bool frozen in cardId == "EX1_323" ? new[] { true, false } : new[] { false })
         {
-            var (match, capture) = AnimationMatch(botTurn: npc, deck: NpcCatalog.All[0].DeckId);
+            var (match, capture) = AnimationMatch(botTurn: npc, deck: NpcCatalog.All[0].DeckId, frozen: frozen);
             var owner = match.Game.CurrentPlayer;
             var axe = Generic.DrawCard(owner, Cards.FromId("CS2_106"));
             InvokeProcess(match, owner.Options().Single(task => task.PlayerTaskType == PlayerTaskType.PLAY_CARD && task.Source?.Id == axe.Id));
@@ -373,7 +375,8 @@ internal static partial class Program
                 CheckJaraxxusSpawnZones(history, owner.PlayerId);
                 CheckJaraxxusTaskList(history, power, label);
                 Check(weapon.Card.Id == "EX1_323w" && owner.Hero.HeroPower.Card.Id == "EX1_tk33", label + " equips Blood Fury and INFERNO!");
-                if (cardId == "EX1_323") CheckReplacementHeroFull(history, owner.Hero.Id, oldHero, owner.PlayerId, label);
+                if (frozen) CheckReplacementHeroFull(history, owner.Hero.Id, oldHero, owner.PlayerId, label);
+                else Check(owner.Hero.Id == source.Id && owner.Hero.Card.Id == cardId, label + " preserves the played hero printing");
             }
             else Check(weapon.Card.Id == "ICC_834w", label + " equips Shadowmourne");
             CheckReplacementBlocks(history, label);

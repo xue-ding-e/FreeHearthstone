@@ -43,6 +43,8 @@ namespace SabberStoneCore.Identity
 		internal static void Build(IEnumerable<Card> cards, Dictionary<string, Card> byId)
 		{
 			var links = ComputeLinks(cards, byId);
+            foreach (var row in Loader.ConstructedIds.All.Where(row => row.Equivalent))
+                links.Add(row.Dbf, row.TargetDbf);
 			Links.Clear();
 			foreach (KeyValuePair<int, int> link in links) Links[link.Key] = link.Value;
 			Roots = ResolveRoots(links);

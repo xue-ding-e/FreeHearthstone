@@ -23,6 +23,11 @@ public sealed record CatalogEntry(int Dbf,string Id,string Name,string Class,int
 }
 public static class OfficialCatalog
 {
+    // These bits admit a token only inside the corresponding assembled sideboard.
+    // They cannot authorize a main-deck slot, collectible grant or format change.
+    public static int ComponentFlags(Card card) =>
+        DeckbuildingRules.Eligible(DeckbuildingRules.Zilliax, card, SabberStoneCore.Enums.FormatType.FT_WILD)
+            ? ZilliaxRules.IsModule(card) ? 512 : 1024 : 0;
     private static readonly Lazy<IReadOnlyDictionary<string,CatalogEntry>> Loaded=new(Read);
     public static IEnumerable<CatalogEntry> All=>Loaded.Value.Values;
     public static string Name(string? id) => string.IsNullOrWhiteSpace(id)?"—":
@@ -51,11 +56,11 @@ public static class OfficialCatalog
         {
             var f=text.Split('\t');
             if(f.Length!=6 || !int.TryParse(f[0],out int dbf) || !int.TryParse(f[3],out int set) ||
-                !int.TryParse(f[4],out int flags) || dbf<=0 || (flags&~511)!=0 ||
+                !int.TryParse(f[4],out int flags) || dbf<=0 || (flags&~2047)!=0 ||
                 f[5].Length==0 || f[5].Any(char.IsControl)) throw new InvalidDataException("catalog_pair_mismatch");
             var row=ConstructedIds.Lookup(dbf);
             int expected=row==null ? 0 : row.Portrait ? 64 : row.Equivalent ? 128 : 256;
-            if ((flags&448)!=expected || (row==null
+            if ((flags&448)!=expected || (flags&1536) != ComponentFlags(Cards.FromAssetId(dbf)) || (row==null
                 ? !Cards.TryFromId(f[1],out var c) || c.AssetId!=dbf
                 : row.Id!=f[1] || row.TargetCard()?.Class.ToString()!=f[2] ||
                   (row.Portrait || !row.Equivalent) && (flags&3)!=0))

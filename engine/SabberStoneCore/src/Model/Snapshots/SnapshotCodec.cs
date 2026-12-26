@@ -190,6 +190,12 @@ namespace SabberStoneCore.Model.Snapshots
                     }
                     if (version == 6) ReadRunSetup(game.SnapshotRunSetup);
                     if (stream.Position != stream.Length) throw new SerializationException("Trailing snapshot data.");
+                    int build = game[CardSets.Client.ConstructedPrintings.MatchBuild];
+                    if (build != 0 && ((build != CardSets.Client.ConstructedPrintings.Build &&
+                        build != CardSets.Client.ConstructedPrintings.FrozenFactsBuild) ||
+                        game.FormatType == Enums.FormatType.FT_CLASSIC || game.HistoricalCardReplay))
+                        throw new SerializationException("Unrecognized constructed card build.");
+                    game.SnapshotRunSetup.ConstructedBuild = build;
                     game.RestoreSnapshotCorpses(corpseFlag == 1);
                     game.RestoreOfflinePools(manifest);
                     Rewind.TimeResetRules.RestoreTurnStart(game, turnStart);
@@ -270,6 +276,12 @@ namespace SabberStoneCore.Model.Snapshots
             if (depth > 256 || _written.Count > MaxItems) throw new NotSupportedException("Snapshot state exceeds graph limits.");
             if (value == null) { _writer.Write((byte)Kind.Null); return; }
             Type type = value.GetType();
+            if (value is Card edition && CardSets.Client.ConstructedPrintings.IsCurrentDefinition(edition))
+            {
+                _writer.Write((byte)Kind.CardDefinition);
+                _writer.Write("$258741/" + edition.Id);
+                return;
+            }
             // Legacy card scripts use reference equality (notably Kazakus exclusion sampling).
             // Only generated cards are materialized; catalogue identities must stay canonical.
             if (value is Card card && (ReferenceEquals(card, Card.CardGame) || ReferenceEquals(card, Card.CardPlayer) ||
@@ -415,6 +427,13 @@ namespace SabberStoneCore.Model.Snapshots
             if (kind == Kind.CardDefinition)
             {
                 string id = _reader.ReadString();
+                if (id.StartsWith("$258741/", StringComparison.Ordinal))
+                {
+                    var current = CardSets.Client.ConstructedPrintings.Current(Cards.FromId(id.Substring(8)));
+                    if (!CardSets.Client.ConstructedPrintings.IsCurrentDefinition(current))
+                        throw new SerializationException("Unknown constructed printing.");
+                    return current;
+                }
                 return id == "$game" ? Card.CardGame : id == "$player" ? Card.CardPlayer :
                     Cards.FromId(id) ?? throw new SerializationException("Unknown snapshot card definition: " + id);
             }

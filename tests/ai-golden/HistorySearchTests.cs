@@ -153,10 +153,34 @@ public static class HistorySearchTests
         }
         Check(failures.Count == 0, "private history reached in fair search:\n" + string.Join("\n", failures));
     }
+    public static void TestAstralVigilantReplyKeepsSecretPrivate()
+    {
+        foreach (bool playedDraenei in new[] { false, true }) {
+            var game = AuditSetup(playedDraenei);
+            var ended = FairView(game).ForReplyEndTurn();
+            var reply = ended.Determinize(new[] { "GDB_461" }, 5).ForReply();
+            var actor = reply.Facts.Own.Hand.Single(c => c.CardId == "GDB_461");
+            var after = reply.Apply(reply.Actions.First(a => a.Type == PlayerTaskType.PLAY_CARD && a.Source == actor.EntityId));
+            var expected = playedDraenei ? new[] { "GDB_722" } : Array.Empty<string>();
+            Check(after.Facts.Own.Hand.Select(c => c.CardId).SequenceEqual(expected),
+                "GDB_461 must copy only a previously played Draenei across a face-down Secret");
+
+            // Changing seats for a reply must not restore the original opponent's hidden definition.
+            var hidden = after.FingerprintGame.HistoryFacts.Query.Plays().Single(f => !f.DefinitionKnown);
+            Check(hidden.ControllerId == game.CurrentPlayer.Opponent.Id && hidden.EntityId == 0, "Secret play must stay anonymous");
+            try { _ = hidden.Definition; throw new Exception("Secret definition exposed in reply"); }
+            catch (NotSupportedException error) when (FairHistory.IsPrivate(error)) { }
+        }
+    }
+
     // The human moved first: a face-down Secret and a visible play leave definition-private opponent history.
-    private static Game AuditSetup()
+    private static Game AuditSetup(bool playDraenei = false)
     {
         var game = Setup(2); var human = game.CurrentPlayer;
+        if (playDraenei) {
+            var draenei = Entity.FromCard(human, Cards.FromId("GDB_722"), zone: human.HandZone);
+            Check(game.Process(human.Options().First(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == draenei.Id)), "human plays Draenei");
+        }
         var secret = Entity.FromCard(human, Cards.All.Where(c => c.Implemented && c.Collectible && c.IsSecret && c.Class == CardClass.MAGE)
             .OrderBy(c => c.Id, StringComparer.Ordinal).First(), zone: human.HandZone);
         var minion = Entity.FromCard(human, Cards.FromId("CS2_120"), zone: human.HandZone);

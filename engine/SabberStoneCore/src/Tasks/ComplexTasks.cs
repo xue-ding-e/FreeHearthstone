@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -511,6 +511,8 @@ namespace SabberStoneCore.Tasks
 		{
 			var secretList = list.ToList();
 			secretList.Add(new SetGameTagTask(GameTag.REVEALED, 1, EntityType.SOURCE));
+			// The single SecretRevealed raise point is MoveToGraveYard (a REVEALED Secret leaving play), which both
+			// DMF_109 Sayge and TTN_088 Starstrung Bow listen to; no second raise here.
 			secretList.Add(new MoveToGraveYard(EntityType.SOURCE));
 			return StateTaskList.Chain(secretList.ToArray());
 		}

@@ -364,6 +364,11 @@ internal static class DeckVersionSaveTests
         {
             var draft = profile.CreateDraft("Stale Golden", "HERO_08");
             profile.SaveDraft(draft.Id, draft.Name, draft.Hero, LocalDecks.Get("player-core-mage").CardIds, draft.SortOrder);
+            // The creation preset has supplied real starting copies. Disable the
+            // virtual projection before removing every owned copy from the test save.
+            var settings = profile.PlaySettings;
+            settings.AllCards = false;
+            profile.ChangePlaySettings(settings);
             id = draft.Id;
             stale = profile.GetDraft(id).Cards.First();
             Check(profile.IsDeckComplete(id) && profile.OwnedCount(stale, 1) == 0, "fixture: complete deck, no Golden copy owned");

@@ -18,7 +18,7 @@ internal static class AzalinaDeckSizeProof
         Core2026Proof.Check(!FabledRules.DeckErrors(new[] { "NOT_A_CARD" }).Any() && FabledRules.DeckSize(new[] { "NOT_A_CARD" }) == 30,
             "size selection leaves unknown definitions to caller validation");
 
-        var modifiers = Cards.All.Where(card => card.Collectible && card[(GameTag)997] > 1)
+        var modifiers = Cards.All.Where(card => card.Collectible && card[(GameTag)997] > 0)
             .ToDictionary(card => card.Id, card => card[(GameTag)997]);
         Core2026Proof.Check(LocalDecks.VendorDeckSizes.OrderBy(row => row.Key).SequenceEqual(modifiers.OrderBy(row => row.Key)),
             "vendor fallback exactly matches collectible tag-997 modifiers");

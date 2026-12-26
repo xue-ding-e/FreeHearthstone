@@ -194,6 +194,11 @@ namespace SabberStoneCore.Config
 		[field: NonSerialized] // Versioned snapshot header keeps legacy field layout unchanged.
 		public bool EnableCorpses { get; set; } = false;
 
+        // Frozen when a constructed game is created, persisted in the Game's
+        // own rule tags so pre-existing snapshot layouts remain readable.
+        [field: NonSerialized]
+        public int ConstructedBuild { get; set; }
+
 		/// <summary>
 		/// Gets or sets a value indicating whether <see cref="Game"/> should skip the Mulligan phase.
 		/// </summary>
@@ -233,8 +238,15 @@ namespace SabberStoneCore.Config
         // Journals recorded before #574 shuffled each replaced card back immediately.
         internal bool LegacyMulliganOrder { get; set; }
 
+        // Older native journals already pinned their random pools but predate the
+        // persistent draw, play and destruction counters added with GDB_142.
+        internal bool LegacyJournalCounters { get; set; }
+
         // Replays written before combat damage had its own trigger event keep the original timing.
         internal bool LegacyCombatQueue { get; set; }
+
+        // Early match-random/1 recordings predate the AV_210 and DMF_102/109 player history.
+        internal bool LegacyBranchAndSecretHistory { get; set; }
 
 		// Set by Game.MarkSearchCopy on an NPC's search copy; MemberwiseClone carries it to every clone of that copy.
 		internal bool SearchCopy { get; set; }

@@ -99,9 +99,13 @@ public static class TriggerValueTests
         var generated = TriggerProbe.Generate().Select(r => r.Serialize()).ToArray();
         var shipped = TriggerMeasures.Rows.Select(r => r.Serialize()).ToArray();
         var stale = generated.Except(shipped).Concat(shipped.Except(generated)).ToArray();
-        Check(stale.Length == 0, "regenerate with `hs ai trigger-values --write`: " + string.Join(",", stale.Take(10)));
+        Check(stale.Length == 0, "regenerate with tools/update_arena_measurements.py using both pool exports: " + string.Join(",", stale.Take(10)));
+        Check(shipped.Length == generated.Length, "no duplicate trigger rows");
         var armed = TriggerProbe.ArmingHeroPowers();
         Check(armed.All(TriggerMeasures.HeroPowerArms) && armed.Count > 0, "hero power sweep in sync");
+        var powers = ArenaMeasureRows.Powers + (ClassicAiValues.Available ? ClassicAiValues.Powers : "");
+        Check(powers.Split(new[] { ' ', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Length == armed.Count,
+            "no stale or duplicate arming hero powers");
     }
     // The Spider Rider shape: same stats, same cost, and the engine is worth more than the vanilla body.
     public static void TestEngineOutscoresEqualStatVanilla()

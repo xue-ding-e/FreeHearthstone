@@ -64,9 +64,9 @@ namespace SabberStoneCore.Actions
             card.Implemented = true;
             card.ExcludeFromLegacyRandomPools = true;
             var keyword = Pool[index];
-            card.Power = new Power { Enchant = keyword == Elusive
+            card.Power = new Power { Enchant = (keyword == Elusive
                 ? new Enchant(Effects.CantBeTargetedBySpellsAndHeroPowers)
-                : new Enchant(keyword, EffectOperator.SET, 1) };
+                : new Enchant(keyword, EffectOperator.SET, 1)).WithScriptStats() };
         }
 
         private static void Set(Minion target, GameTag keyword, bool active)

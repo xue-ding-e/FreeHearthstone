@@ -292,7 +292,18 @@ internal static class SummonTimingProof
     internal static List<string> Sweep()
     {
         var failures = new List<string>();
-        var reactors = Cards.All.Where(c => c.Implemented && Reacts(c)).OrderBy(c => c.Id, StringComparer.Ordinal).ToArray();
+        // Reactors whose own trigger changes the sweep's setup summon, so the generic pre-summoned carrier model does
+        // not apply; both are covered by their dedicated batch proofs.
+        var sweepSpecialCases = new Dictionary<string, string>
+        {
+            ["ETC_831e"] = "one-shot player-bound enchantment 'The next Beast you summon gets +1/+1': the sweep's setup summon consumes it before the measured death phase (BattleBatchProof)",
+            ["TOY_512e1"] = "one-shot player-bound tracker 'The next minion you summon this turn has its stats set to 4/4': the sweep's setup summon consumes it before the measured death phase (WhizbangBatchProof)",
+            ["VAC_531"] = "silences and destroys the opponent's minion summoned during the controller's turn: the sweep's setup summon is removed before it can die with a granted Deathrattle (IslandBatchProof)",
+        };
+        foreach (var special in sweepSpecialCases.OrderBy(p => p.Key, StringComparer.Ordinal))
+            Console.WriteLine($"SUMMON-SWEEP {special.Key} SKIP special reactor: {special.Value}");
+        var reactors = Cards.All.Where(c => c.Implemented && Reacts(c) && !sweepSpecialCases.ContainsKey(c.Id))
+            .OrderBy(c => c.Id, StringComparer.Ordinal).ToArray();
         int pass = 0, skipped = 0;
         foreach (var card in reactors)
         foreach (int seat in new[] { 1, 2 })

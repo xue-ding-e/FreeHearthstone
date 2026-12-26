@@ -15,8 +15,8 @@ namespace SabberStoneCore.Model
         private static readonly int PlayableClassMask = PlayableClasses.Aggregate(0, (mask, c) => mask | 1 << ((int)c - 1));
         // The key carries both the pool format (a Wild match adds the Wild extras to Standard and Wild scopes) and the
         // unlocked conditional ban groups, so a Wild pick and a Standard pick of one filter never share a cache entry.
-        private static readonly ConcurrentDictionary<(string, Config.GenerationFormat, CardClass, OfflinePoolFilter, int, PoolDestination, bool, int, GenerationBans.Groups, bool), IReadOnlyList<Card>> Cache =
-            new ConcurrentDictionary<(string, Config.GenerationFormat, CardClass, OfflinePoolFilter, int, PoolDestination, bool, int, GenerationBans.Groups, bool), IReadOnlyList<Card>>();
+        private static readonly ConcurrentDictionary<(string, Config.GenerationFormat, CardClass, OfflinePoolFilter, int, PoolDestination, bool, int, GenerationBans.Groups, bool, int), IReadOnlyList<Card>> Cache =
+            new ConcurrentDictionary<(string, Config.GenerationFormat, CardClass, OfflinePoolFilter, int, PoolDestination, bool, int, GenerationBans.Groups, bool, int), IReadOnlyList<Card>>();
 
         public static int PrintedClassMask(Card source)
         {
@@ -37,7 +37,7 @@ namespace SabberStoneCore.Model
 
         private static IReadOnlyList<Card> Candidates(OfflinePoolManifest manifest, Config.GenerationFormat poolFormat, CardClass heroClass,
             OfflinePoolFilter filter, int sourceDbfId, PoolDestination destination, bool allowDiscoverFallback,
-            int? sourceClassMask, GenerationBans.Groups unlocked)
+            int? sourceClassMask, GenerationBans.Groups unlocked, int build = 0)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
             if (!Enum.IsDefined(typeof(PoolDestination), destination)) throw new ArgumentOutOfRangeException(nameof(destination));
@@ -46,7 +46,7 @@ namespace SabberStoneCore.Model
                 ? (sourceClassMask ?? PrintedClassMask(Cards.FromAssetId(sourceDbfId))) & PlayableClassMask : 0;
             bool original = manifest.OriginalGeneration;
             return Cache.GetOrAdd((manifest.Hash, poolFormat, heroClass, filter, sourceDbfId, destination,
-                allowDiscoverFallback, classes, unlocked, original), _ => {
+                allowDiscoverFallback, classes, unlocked, original, build), _ => {
                 int sourceIdentity = Cards.FromAssetId(sourceDbfId)?.Identity ?? sourceDbfId;
                 IEnumerable<OfflinePoolPolicy.Member> scopeMembers;
                 if (filter.Scope == PoolScope.Wild)
@@ -66,6 +66,8 @@ namespace SabberStoneCore.Model
                 {
                     scopeMembers = manifest.Past;
                 }
+                if (build != 0)
+                    scopeMembers = scopeMembers.Select(m => CardSets.Client.ConstructedPrintings.Member(m, build));
                 var eligible = scopeMembers
                 // The source's reprints are the source too (#225).
                 .Where(m => !IsSource(m.DbfId, sourceDbfId, sourceIdentity) &&
@@ -82,7 +84,7 @@ namespace SabberStoneCore.Model
                     // Unpinned empty-pool fallback; never fill a nonempty hero pool with source-class cards.
                     selected = eligible.Where(m => PlayableClasses.Any(c => (classes & 1 << ((int)c - 1)) != 0 && Matches(m, c, filter, unlocked, admitted: original))).ToArray();
                 }
-                return Array.AsReadOnly(selected.Select(OfflinePoolManifest.Definition).ToArray());
+                return Array.AsReadOnly(selected.Select(m => CardSets.Client.ConstructedPrintings.Resolve(OfflinePoolManifest.Definition(m), build)).ToArray());
             });
         }
 
@@ -100,15 +102,15 @@ namespace SabberStoneCore.Model
         public static IReadOnlyList<Card> Candidates(Game game, CardClass heroClass,
             OfflinePoolFilter filter, int sourceDbfId, PoolDestination destination = PoolDestination.Hand, int? sourceClassMask = null,
             Controller controller = null) =>
-            Candidates(Manifest(game), game.PoolFormat, heroClass, filter, sourceDbfId, destination, true, sourceClassMask, GenerationBans.Unlocked(controller));
+            Candidates(Manifest(game), game.PoolFormat, heroClass, filter, sourceDbfId, destination, true, sourceClassMask, GenerationBans.Unlocked(controller), game.ConstructedBuild);
 
         public static Card[] SampleDistinct(Game game, OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId,
             PoolDestination destination = PoolDestination.Hand, int? sourceClassMask = null, Controller controller = null) =>
-            SampleDistinct(Manifest(game), game.PoolFormat, game.Random, filter, heroClass, sourceDbfId, destination, sourceClassMask, GenerationBans.Unlocked(controller));
+            SampleDistinct(Manifest(game), game.PoolFormat, game.Random, filter, heroClass, sourceDbfId, destination, sourceClassMask, GenerationBans.Unlocked(controller), game.ConstructedBuild);
 
         public static Card Pick(Game game, OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId,
             PoolDestination destination = PoolDestination.Hand, Controller controller = null) =>
-            Pick(Manifest(game), game.PoolFormat, game.Random, filter, heroClass, sourceDbfId, destination, GenerationBans.Unlocked(controller));
+            Pick(Manifest(game), game.PoolFormat, game.Random, filter, heroClass, sourceDbfId, destination, GenerationBans.Unlocked(controller), game.ConstructedBuild);
 
         private static bool Matches(OfflinePoolPolicy.Member m, CardClass heroClass, OfflinePoolFilter f,
             GenerationBans.Groups unlocked, bool admitted = false)
@@ -174,10 +176,10 @@ namespace SabberStoneCore.Model
             SampleDistinct(manifest, Config.GenerationFormat.Standard, random, filter, heroClass, sourceDbfId, destination, sourceClassMask, unlocked);
 
         private static Card[] SampleDistinct(OfflinePoolManifest manifest, Config.GenerationFormat poolFormat, Util.DeepCloneableRandom random,
-            OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId, PoolDestination destination, int? sourceClassMask, GenerationBans.Groups unlocked)
+            OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId, PoolDestination destination, int? sourceClassMask, GenerationBans.Groups unlocked, int build = 0)
         {
             if (random == null) throw new ArgumentNullException(nameof(random));
-            var candidates = Candidates(manifest, poolFormat, heroClass, filter, sourceDbfId, destination, true, sourceClassMask, unlocked);
+            var candidates = Candidates(manifest, poolFormat, heroClass, filter, sourceDbfId, destination, true, sourceClassMask, unlocked, build);
             // Two printings of one card are one choice (#225): a pick that repeats a chosen card is dropped and redrawn, so a pool
             // without reprints consumes exactly the draws it always did.
             if (candidates.Count <= 3) return CardIdentity.Distinct(candidates.ToArray());
@@ -211,10 +213,10 @@ namespace SabberStoneCore.Model
             Pick(manifest, Config.GenerationFormat.Standard, random, filter, heroClass, sourceDbfId, destination, unlocked);
 
         private static Card Pick(OfflinePoolManifest manifest, Config.GenerationFormat poolFormat, Util.DeepCloneableRandom random,
-            OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId, PoolDestination destination, GenerationBans.Groups unlocked)
+            OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId, PoolDestination destination, GenerationBans.Groups unlocked, int build = 0)
         {
             if (random == null) throw new ArgumentNullException(nameof(random));
-            var candidates = Candidates(manifest, poolFormat, heroClass, filter, sourceDbfId, destination, false, null, unlocked);
+            var candidates = Candidates(manifest, poolFormat, heroClass, filter, sourceDbfId, destination, false, null, unlocked, build);
             return candidates.Count == 0 ? null : candidates[random.Next(candidates.Count)];
         }
 
@@ -222,7 +224,7 @@ namespace SabberStoneCore.Model
         internal static Card Pick(Game game, OfflinePoolFilter filter, CardClass heroClass, int sourceDbfId, PoolDestination destination, Func<Card, bool> exclude,
             Controller controller = null)
         {
-            var candidates = Candidates(Manifest(game), game.PoolFormat, heroClass, filter, sourceDbfId, destination, false, null, GenerationBans.Unlocked(controller))
+            var candidates = Candidates(Manifest(game), game.PoolFormat, heroClass, filter, sourceDbfId, destination, false, null, GenerationBans.Unlocked(controller), game.ConstructedBuild)
                 .Where(card => !exclude(card)).ToArray();
             return candidates.Length == 0 ? null : candidates[game.Random.Next(candidates.Length)];
         }

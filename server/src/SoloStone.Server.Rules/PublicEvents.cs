@@ -45,8 +45,11 @@ internal static class PublicEvents
                 ClientActionKind.Choose => "choice_complete",
                 ClientActionKind.ActivateLocation => "location",
                 ClientActionKind.ActivateOldGod => "activate",
+                ClientActionKind.ActivateTitanAbility => "titan_ability",
+                ClientActionKind.LaunchStarship => "starship_launch",
                 ClientActionKind.Trade => "trade",
                 ClientActionKind.Prepare => "prepare",
+                ClientActionKind.Forge => "forge",
                 _ => "action"
             };
             batch.Add(new(0, kind, intent.Kind == ClientActionKind.Mulligan ? 0 : seat,

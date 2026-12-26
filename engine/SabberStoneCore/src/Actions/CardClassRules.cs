@@ -7,6 +7,7 @@ namespace SabberStoneCore.Actions
     /// <summary>Printed deck membership, including modern class masks and historical faction groups.</summary>
     public static class CardClassRules
     {
+        internal const GameTag UsePrintedClassMask = (GameTag)45580;
         internal const GameTag NonRogueHandEntries = (GameTag)32703;
 
         public static bool IsInternalTag(GameTag tag) => tag == NonRogueHandEntries;
@@ -22,7 +23,7 @@ namespace SabberStoneCore.Actions
         internal static void HideHandEntryCount(Controller controller) => controller.NativeTags.Remove(NonRogueHandEntries);
 
         internal static bool IsFromAnotherClass(Card card, CardClass heroClass) =>
-            card.Class != CardClass.INVALID && !IsAllowedInDeck(card, heroClass);
+            (card.Class != CardClass.INVALID || card[UsePrintedClassMask] != 0) && !IsAllowedInDeck(card, heroClass);
 
         /// <summary>True when <paramref name="card"/> belongs to <paramref name="heroClass"/> (single-class or multi-class), never Neutral.</summary>
         public static bool IsClassCard(Card card, CardClass heroClass) =>

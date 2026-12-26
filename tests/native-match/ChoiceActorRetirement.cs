@@ -103,10 +103,11 @@ internal static partial class Program
         capture.SerializeAll();
     }
 
-    private static (Capture, NativeMatch) ChoiceRetirementMatch(CardClass hero)
+    private static (Capture, NativeMatch) ChoiceRetirementMatch(CardClass hero, bool frozen = false)
     {
         var capture = new Capture();
         var match = new NativeMatch(capture.Send, Cards.HeroCard(hero), Enumerable.Repeat(Cards.FromId("CS2_182"), 30), 1337);
+        if (frozen) match.Encounter = new EncounterSpec { FirstPlayer = 1 };
         match.Start();
         match.SendChoices(capture.Last<EntityChoices>(17).Id, new List<int>());
         var player = match.Game.Player1;

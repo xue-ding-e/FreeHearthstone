@@ -51,7 +51,7 @@ namespace SabberStoneCore.CardSets.Client.Sets
             foreach(var tag in new[] { GameTag.MODULAR_ENTITY_PART_1,GameTag.MODULAR_ENTITY_PART_2 })
             {
                 if(g.State==State.COMPLETE) break;
-                var component=Cards.FromAssetId(s[tag]);
+                var component=g.MatchCard(Cards.FromAssetId(s[tag]));
                 if(!Components.Contains(component.Id)) throw new InvalidOperationException("Trial has no valid saved component.");
                 component.Power.PowerTask.Process(g,c,s,null,new TaskStack());
                 g.DeathProcessingAndAuraUpdate();
@@ -75,8 +75,9 @@ namespace SabberStoneCore.CardSets.Client.Sets
             if(candidates.Length>0) new ControlTask(EntityType.TARGET).Process(g,c,s,candidates[g.Random.Next(candidates.Length)]);
         }));
         [StandardCard("CAP_405t3",132843)]
-        internal static void Smuggling(Card card) => ConfigurePart(card,new CustomTask((g,c,s,t,stack) => {
-            for(int i=0;i<2 && !c.Opponent.HandZone.IsEmpty;i++) {
+        internal static void Smuggling(Card card) => ConfigurePart(card, Steal(2));
+        internal static ISimpleTask Steal(int count) => new CustomTask((g,c,s,t,stack) => {
+            for(int i=0;i<count && !c.Opponent.HandZone.IsEmpty;i++) {
                 var stolen=c.Opponent.HandZone[g.Random.Next(c.Opponent.HandZone.Count)];
                 using var historyTransfer=g.Facts.CardTransfer(stolen,c.Opponent.Id,Zone.HAND,s);
                 using var transfer=TemporaryRules.PreserveHandTransfer(stolen);
@@ -85,7 +86,7 @@ namespace SabberStoneCore.CardSets.Client.Sets
                 stolen.Controller=c;stolen[GameTag.CONTROLLER]=c.PlayerId;
                 Generic.AddHandPhase(c,stolen);
             }
-        }));
+        });
         [StandardCard("CAP_405t4",132838)]
         internal static void Contraband(Card card) => ConfigurePart(card,new CustomTask((g,c,s,t,stack) => {
             for(int i=0;i<3 && g.State!=State.COMPLETE;i++) Generic.Draw(c);
@@ -93,7 +94,7 @@ namespace SabberStoneCore.CardSets.Client.Sets
         [StandardCard("CAP_405t5",132844)]
         internal static void Shiv(Card card) => ConfigurePart(card,new CustomTask((g,c,s,t,stack) => {
             foreach(var m in c.BoardZone.GetAll().Cast<IPlayable>().Concat(c.HandZone).OfType<Minion>().ToArray())
-                Generic.AddEnchantmentBlock(g,Cards.FromId("CAP_405t5e"),(IPlayable)s,m);
+                Generic.AddEnchantmentBlock(g,g.MatchCard(Cards.FromId("CAP_405t5e")),(IPlayable)s,m);
         }));
         [StandardCard("CAP_405t6",132850)]
         internal static void Contract(Card card) => ConfigurePart(card,new CustomTask((g,c,s,t,stack) => {

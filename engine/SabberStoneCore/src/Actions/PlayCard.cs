@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -27,6 +27,10 @@ namespace SabberStoneCore.Actions
 	public static partial class Generic
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
 	{
+        // Printed tag 818 marks a secret Choose One. Keep the real option for resolution and replay only.
+        internal static bool ConcealSpellChoice(IEntity source) =>
+            source is Spell && source.Card.ChooseOne && source.Card[(GameTag)818] != 0;
+
 		public static bool PlayCard(Controller c, IPlayable source, IPlayable target = null, int zonePosition = -1, int chooseOne = 0, bool skipPrePhase = false)
 		{
 			return PlayCardBlock.Invoke(c, source, target, zonePosition, chooseOne, skipPrePhase);
@@ -73,7 +77,7 @@ namespace SabberStoneCore.Actions
 				// Start play block
 				if (history)
 					game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.PLAY, source.Id, "",
-                        source.ChooseOne && chooseOne > 0 && !UsesChooseBoth(source) ? chooseOne - 1 : 0, target?.Id ?? 0));
+                        source.ChooseOne && chooseOne > 0 && !UsesChooseBoth(source) && !ConcealSpellChoice(source) ? chooseOne - 1 : 0, target?.Id ?? 0));
 
 				game.CurrentEventData = new EventMetaData(source, target);
 
@@ -100,6 +104,27 @@ namespace SabberStoneCore.Actions
                     return false;
                 }
 
+                if (playedFromHand && source is Minion paidMinion &&
+                    CardSets.Client.WildEffectHooks.CounterMinion?.Invoke(paidMinion) == true)
+                {
+                    // Match the client's predicted drop without entering a board or creating a death.
+                    if (history)
+                    {
+                        game.PowerHistory.Add(PowerHistoryBuilder.TagChange(source.Id, GameTag.ZONE, (int)Zone.PLAY));
+                        game.PowerHistory.Add(PowerHistoryBuilder.TagChange(source.Id, GameTag.ZONE_POSITION, zonePosition + 1));
+                    }
+                    // The payment ledger requires its paired play even for a counter. No on-play
+                    // listeners, hand progress rewards, Dark Gifts or Battlecry may resolve.
+                    c.PlayHistory.Add(historyEntry);
+                    using var paidPlay = game.Facts.Play(source);
+                    if (source.Power?.PowerTask is DecisionBattlecryTask) c[DecisionEcho] = 0;
+                    OutcastRules.Clear(source);
+                    c.GraveyardZone.Add(source);
+                    QuestRules.SettleHandCountChanges(c);
+                    FinishCardPlay(c, source, false);
+                    return true;
+                }
+
                 if (playedFromHand) RepeatRules.Capture(source, playedCost, repeatOrigin);
                 DarkGifts.PreparePlayTriggers(source, playedFromHand);
 
@@ -108,6 +133,8 @@ namespace SabberStoneCore.Actions
 
 				c.NumCardsPlayedThisTurn++;
 				c.LastCardPlayed = source.Id;
+				CardSets.Client.WildEffectHooks.CardPlayed?.Invoke(c);
+				CardSets.Client.WildEffectHooks.CardPlayedWithCost?.Invoke(c, source, playedCost);
 
 				// record played cards for effect of cards like Obsidian Shard and Lynessa Sunsorrow
 				// or use graveyard instead with 'played' tag(or bool)?
@@ -174,6 +201,10 @@ namespace SabberStoneCore.Actions
 
         private static void FinishCardPlay(Controller c, IPlayable source, bool echo)
         {
+            // GDB_142 无界空宇: a Counterspelled spell was never played (Card changes: cards that tracked cards played).
+            if (source is Spell { IsCountered: true })
+                CardSets.Client.WildEffectHooks.CardPlayVoided?.Invoke(c);
+            CardSets.Client.WildEffectHooks.PlayFinished?.Invoke(c, source);
             PayloadRules.FinishPlay(c, source);
             OutcastRules.EndPrimary(source);
             source[RepeatRules.PlayedCost] = 0;
@@ -296,13 +327,13 @@ namespace SabberStoneCore.Actions
 					game.TaskQueue.StartEvent();
 					hero.ActivateTask(PowerActivation.POWER, target, chooseOne);
 					// check if [LOE_077] Brann Bronzebeard aura is active
-					if (c.ExtraBattlecry)
-					{
-						hero.ActivateTask(PowerActivation.POWER, target);
-					}
+                    bool triple = RepeatRules.BeginTriple(hero);
+                    if (triple || c.ExtraBattlecry) hero.ActivateTask(PowerActivation.POWER, target);
+                    if (triple) hero.ActivateTask(PowerActivation.POWER, target);
 					if (hero.HeroPower.IsPassiveHeroPower)  // Valeera, ad hoc for now; Maybe revisit here for Bosses
 						hero.HeroPower.ActivateTask();
 					game.ProcessTasks();
+                    if (triple) RepeatRules.EndTriple(hero);
 					game.TaskQueue.EndEvent();
 				}
 
@@ -494,10 +525,11 @@ namespace SabberStoneCore.Actions
 				using (game.Resolution.Enter(ResolutionKind.Battlecry))
 				{
 					game.TaskQueue.StartEvent();
+                    bool triple = RepeatRules.BeginTriple(minion);
                     if (minion.Card.Id == "TLC_522")
                     {
                         // Opu's Combo is an additional effect, not the legacy replacement branch.
-                        int repeats = DarkGifts.DoublesBattlecry(minion) || c.ExtraBattlecry ? 2 : 1;
+                        int repeats = triple ? 3 : DarkGifts.DoublesBattlecry(minion) || c.ExtraBattlecry ? 2 : 1;
                         for (int i = 0; i < repeats && game.State != State.COMPLETE; i++)
                         {
                             minion.ActivateTask(PowerActivation.POWER, target);
@@ -510,6 +542,14 @@ namespace SabberStoneCore.Actions
                             minion.ActivateTask(PowerActivation.COMBO, target);
                             if (c.ControllerAuraEffects[GameTag.EXTRA_MINION_BATTLECRIES_BASE] == 1)
                                 minion.ActivateTask(PowerActivation.COMBO, target);
+                        }
+                    }
+                    else if (triple)
+                    {
+                        for (int i = 0; i < 3 && game.State == State.RUNNING; i++)
+                        {
+                            minion.ActivateTask(PowerActivation.POWER, target, chooseOne);
+                            game.ProcessTasks();
                         }
                     }
                     else if (DarkGifts.DoublesBattlecry(minion))
@@ -526,7 +566,11 @@ namespace SabberStoneCore.Actions
                         {
                             game.Facts.ComboActivated(minion);
                             minion.ActivateTask(PowerActivation.COMBO, target);
-                            if (c.ControllerAuraEffects[GameTag.EXTRA_MINION_BATTLECRIES_BASE] == 1)
+                            // SPACE GDB_873 Lucky Comet (GDB_873e): the next Combo minion played with Combo active
+                            // triggers its Combo twice; the hook consumes the actor and reports the extra trigger.
+                            bool extraCombo = c.ControllerAuraEffects[GameTag.EXTRA_MINION_BATTLECRIES_BASE] == 1;
+                            if (CardSets.Client.WildEffectHooks.DoubleCombo?.Invoke(minion) == true) extraCombo = true;
+                            if (extraCombo)
                                 minion.ActivateTask(PowerActivation.COMBO, target);
                         }
                         else
@@ -539,6 +583,7 @@ namespace SabberStoneCore.Actions
                         }
                     }
 
+                    if (triple) RepeatRules.EndTriple(minion);
                     // Standalone Manathirst effects resolve once, after all Battlecry grants.
                     ManathirstRules.Enqueue(minion, target);
 					OverloadBlock(EitherSideRules.Supports(minion.Card) ? minion.Controller : c, minion, game.History);
@@ -553,6 +598,11 @@ namespace SabberStoneCore.Actions
 
         private static void FinishMinionPlay(Controller c, Game game, Minion minion, bool summoned = true)
         {
+                // Whizbang's Workshop Miniaturize/Gigantify: a played (not summoned) minion adds its printed token to hand.
+                if (summoned) CardSets.Client.WildEffectHooks.MinigameMinionPlayed?.Invoke(minion);
+                // SPACE tail: a minion played from hand finished its Battlecry. GDB_448 Murmur destroys Battlecry
+                // minions here; a minion carrying GDB_143e Shaffar's Beacon gains its granted Spellburst here.
+                if (summoned) CardSets.Client.WildEffectHooks.MinionPlayed?.Invoke(minion);
                 // Primary power is over (a suspended registered effect parks it for its own resume).
                 OutcastRules.EndPrimary(minion);
 				game.DeathProcessingAndAuraUpdate();
@@ -649,8 +699,30 @@ namespace SabberStoneCore.Actions
 					game.Log(LogLevel.INFO, BlockType.ACTION, "PlaySpell", !game.Logging ? "" : $"Spell {spell} has been countred.");
 					historyCast.Complete(HistoryCastOutcome.Countered);
                     HandProgressRules.CompleteCast(c, handProgress, HistoryCastKind.Player, HistoryCastOutcome.Countered);
-					RetireResolvedSpell(c, spell);
+                    // AV_113t9 Improved Ice Trap returned the countered spell to its owner's hand instead of retiring it:
+                    // the card stays in hand (and is playable again, so the counter tag is cleared), the counter history
+                    // fact was already recorded when CANT_PLAY was set, and the play is still a voided play for GDB_142.
+                    if (CardSets.Client.WildEffectHooks.CounteredSpellReturnedToHand?.Invoke(spell) == true)
+                    {
+                        spell.IsCountered = false;
+                        CardSets.Client.WildEffectHooks.CardPlayVoided?.Invoke(c);
+                    }
+                    else
+					    RetireResolvedSpell(c, spell);
 				}
+                else if (!ReferenceEquals(historyCast.Card, spell.Card))
+                {
+                    // A cast trigger transformed the paid spell in place. The new definition owns its
+                    // automatic mode, targeting, overload and retirement. Keep the single player play.
+                    game.Facts.SpellBodyStarted(spell);
+                    historyCast.AllowBodyClaim = true;
+                    AutoPlayRules.Play(spell, spell);
+                    historyCast.Complete();
+                    HandProgressRules.CompleteCast(c, handProgress, HistoryCastKind.Player, HistoryCastOutcome.Completed);
+                    RepeatRules.Clear(spell);
+                    OutcastRules.EndPrimary(spell);
+                    game.DeathProcessingAndAuraUpdate();
+                }
 				else
 				{
 					game.Facts.SpellBodyStarted(spell);
@@ -675,13 +747,16 @@ namespace SabberStoneCore.Actions
 					}
 
                     CaptureFriendlyMinionSpellTarget(spell, target);
+                    // TITANS YOG_522 Conductivity: consume the controller's one-use actor for this turn and snapshot
+                    // the adjacent minions of a minion target before the spell body can change the board.
+                    ConductivityRules.Capture(game, spell, target, chooseOne);
                     // Store the spell after Secrets settle its target and before its body can kill Test Subject.
                     if (target is Minion subject && subject.Card.Id == "BOT_558" && subject.Zone == c.BoardZone
                         && !subject.IsSilenced && !subject.IsDormant && !subject.IsDead)
                     {
                         if (game.History)
                             game.PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, subject.Id, "", 0, 0));
-                        AddEnchantmentBlock(game, Cards.FromId("BOT_558e"), subject, subject, spell.Id, entityId: spell.Id);
+                        AddEnchantmentBlock(game, game.MatchCard(Cards.FromId("BOT_558e")), subject, subject, spell.Id, entityId: spell.Id);
                         if (game.History) game.PowerHistory.Add(PowerHistoryBuilder.BlockEnd());
                     }
                     var recipe = (spell.Power?.PowerTask as DecisionSpellTask)?.Recipe;
@@ -716,6 +791,9 @@ namespace SabberStoneCore.Actions
 
         private static void FinishSpellPlay(Controller c, Game game, Spell spell)
         {
+                // TITANS YOG_522 Conductivity: the next spell's extra casts on its snapshotted adjacent minions run
+                // as part of the spell, before its after-cast triggers (the extra copies never enter PlaySpell).
+                ConductivityRules.Conduct(c, game, spell);
 				// trigger After Play Phase
 				game.Log(LogLevel.DEBUG, BlockType.ACTION, "PlaySpell", !game.Logging? "":"trigger After Play Phase");
 				if (game.State != State.COMPLETE)
@@ -790,9 +868,12 @@ namespace SabberStoneCore.Actions
 					if (activation == PowerActivation.COMBO) game.Facts.ComboActivated(weapon);
 					weapon.ActivateTask(activation, target, chooseOne);
 					// An extra Battlecry repeats the base power only; the Combo replacement is never doubled.
-					if (activation == PowerActivation.POWER && c.ExtraBattlecry && weapon.Card[GameTag.BATTLECRY] == 1)
+                    bool triple = activation == PowerActivation.POWER && RepeatRules.BeginTriple(weapon);
+                    if (triple) weapon.ActivateTask(PowerActivation.POWER, target, chooseOne);
+                    if (activation == PowerActivation.POWER && (triple || c.ExtraBattlecry) && weapon.Card[GameTag.BATTLECRY] == 1)
 						weapon.ActivateTask(PowerActivation.POWER, target, chooseOne);
 					game.ProcessTasks();
+                    if (triple) RepeatRules.EndTriple(weapon);
 					game.TaskQueue.EndEvent();
 				}
 

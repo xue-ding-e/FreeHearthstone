@@ -44,7 +44,14 @@ internal static class ConstructedIdentityProof
                 conflicts++;
             }
         }
-        Check(portraits==799 && prints==617 && conflicts==3,"constructed identity counts");
+        Check(portraits==799 && prints==617 && conflicts==0,"constructed identity counts");
+        foreach (var (dbf, id, original) in new[] {
+            (95744, "CORE_ICC_466", "ICC_466"), (95757, "CORE_ICC_910", "ICC_910"), (118027, "CORE_MAW_017", "MAW_017") })
+        {
+            var printing = ConstructedIds.DeckCard(dbf);
+            Check(printing?.Id == id && printing.Implemented && printing.IsSameCardAs(Cards.FromId(original)) &&
+                printing.AssetId != Cards.FromId(original).AssetId, "separate historical rule body " + id);
+        }
         var singles=new[]{"ICC_221","ICC_233","LOOT_214","LOOT_542","TSC_908","SCH_305","BAR_321","TSC_916","JAM_022","WORK_005"};
         var pairs=new[]{"CS2_233","LOOT_033","CORE_CS2_074","CORE_EX1_145","SCH_623","BAR_318","ETC_717","ETC_075","ETC_418","TTN_922"};
         var list=singles.Concat(pairs).Concat(pairs).Order().ToArray();
@@ -54,9 +61,9 @@ internal static class ConstructedIdentityProof
         Check(report.Playable && report.BlockedCopies==0 && report.Count==30 && report.PortraitId=="HERO_03bg","full diagnostic");
         var pending=DeckInspection.Inspect(mode,DeckCodeText.Write(1,121643,
             new[]{(50477,1),(95757,1),(int.MaxValue,1),(97215,2)},null));
-        Check(!pending.Playable && pending.BlockedCopies==3 && pending.Cards.Single(r=>r.Dbf==97215).Problem==null &&
-            pending.Cards.Single(r=>r.Dbf==50477).Problem=="effect_pending" &&
-            pending.Cards.Single(r=>r.Dbf==95757).Problem=="different_printing" &&
+        Check(!pending.Playable && pending.BlockedCopies==1 && pending.Cards.Single(r=>r.Dbf==97215).Problem==null &&
+            pending.Cards.Single(r=>r.Dbf==50477) is { Problem: null, RulesId: "BOT_914" } &&
+            pending.Cards.Single(r=>r.Dbf==95757) is { Problem: null, RulesId: "CORE_ICC_910" } &&
             pending.Cards.Single(r=>r.Dbf==int.MaxValue).Problem=="unknown_deck_code_card","all pending reasons");
         var deck=DeckCodes.Decode(mode,code);
         Check(deck.Cards.Order().SequenceEqual(list) && deck.HeroId=="HERO_03" && deck.PortraitId=="HERO_03bg",
@@ -75,13 +82,15 @@ internal static class ConstructedIdentityProof
             Check(RulesetCatalog.NormalizeSeat(seatA with {PortraitId=value}).PortraitId==null,"cosmetic fallback");
         Refuses(()=>DeckCodes.Decode(mode,Code(Cards.FromId("ICC_828").AssetId)),"invalid_hero");
         Refuses(()=>DeckCodes.Decode(mode,Code(int.MaxValue)),"invalid_hero");
-        Refuses(()=>catalog.ValidateDeck(mode,seatA with {DeckCardIds=[..deck.Cards.Skip(1),"BOT_914"]}),"unsupported_card");
+        Refuses(()=>catalog.ValidateDeck(mode,seatA with {DeckCardIds=[..deck.Cards.Skip(1),"NOT_A_CARD"]}),"unsupported_card");
+        Refuses(()=>catalog.ValidateDeck(mode,seatA with {DeckCardIds=[..deck.Cards.Skip(1),"BOT_914"]}),"deck_must_have_1_cards");
         Refuses(()=>catalog.ValidateDeck(mode,seatA with {DeckCardIds=[..deck.Cards.Skip(1),"HERO_03"]}),"card_not_in_format");
         Check(!RulesetCatalog.CardPool(mode,"HERO_03",new()).Any(c=>c.Id.StartsWith("HERO_") || !c.Implemented),
             "no portraits or unfinished definitions in combat");
         Check(!RulesetCatalog.CardPool(mode,"HERO_03bg",bans).Any(),"portrait cannot bypass class ban");
-        if (Environment.GetEnvironmentVariable("HOU_DECK_FIXTURE") is {Length:>0} fixture)
         {
+            string fixture = Environment.GetEnvironmentVariable("HOU_DECK_FIXTURE") ??
+                Path.Combine(AppContext.BaseDirectory, "latest-wild-decks.json");
             using var input=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(fixture));
             int ok=0;
             foreach(var row in input.RootElement.GetProperty("decks").EnumerateArray())
@@ -89,18 +98,21 @@ internal static class ConstructedIdentityProof
                 var label=row.GetProperty("id").GetString();
                 string sample=row.GetProperty("code").GetString()!;
                 var status=DeckInspection.Inspect(mode,sample);
-                bool expected=label is "pirate-warrior" or "shadow-priest" or "shadow-priest-legend" or "boar-warlock"
-                    or "boar-warlock-legend" or "miracle-rogue" or "miracle-rogue-legend";
-                Check(status.Playable==expected && (status.BlockedCopies==0)==expected,
+                Check(status.Playable && status.BlockedCopies==0,
                     "unexpected deck result "+label+" "+status.Error+" "+status.BlockedCopies);
-                if (!expected) continue;
-                var setup=DeckDraftEditor.Player(DeckCodes.Decode(mode,sample));
+                var original = DeckCodeText.TryDecode(DeckCodes.CodeLine(sample));
+                var decoded = DeckCodes.Decode(mode,sample);
+                var exported = DeckCodeText.TryDecode(DeckCodes.Encode(mode, decoded));
+                Check(original.Hero == exported.Hero && original.Cards.Order().SequenceEqual(exported.Cards.Order()) &&
+                    original.Sideboards.Order().SequenceEqual(exported.Sideboards.Order()),
+                    "round-trip every DBF, quantity and owner " + label);
+                var setup=DeckDraftEditor.Player(decoded);
                 var started=catalog.Create(mode,120,setup with {PlayerId="a"},setup with {PlayerId="b"});
                 Check(started.Phase==MatchPhase.Mulligan,"start "+label);
                 ok++;
             }
-            Check(ok==7,"seven positive cases");
-            Console.WriteLine("PASS 17 feedback entries, seven opening states and ten accurately blocked drafts");
+            Check(ok==17,"all 17 feedback entries reach the opening phase");
+            Console.WriteLine("PASS 17 feedback entries, full decks and opening states");
         }
         Console.WriteLine($"PASS portraits={portraits} prints={prints} conflicts={conflicts} deck=30/30 distinct=20 pending=0 opening={game.Phase}");
     }

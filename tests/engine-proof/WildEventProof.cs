@@ -13,7 +13,9 @@ internal static partial class MonsterHuntHeroesProof
         foreach(int n in Enumerable.Range(103,6))
         {
             string id="BE_EVENT_"+n;
-            Check(WildCatalog.IsPrinting(Cards.FromId(id)) && WildCatalog.IsConstructed(id)==(n!=104 && n!=105),
+            // BE_EVENT_104/105 are admitted by the special-tail batch (holding watcher + complete corrupted pool;
+            // played-an-Old-God condition + Yogg-Saron's Wheel of Fate with DMF_004 and DMF_004t1..t6).
+            Check(WildCatalog.IsPrinting(Cards.FromId(id)) && WildCatalog.IsConstructed(id),
                 "event printing and admission "+id);
         }
         foreach(int choice in new[]{0,1})
@@ -61,6 +63,6 @@ internal static partial class MonsterHuntHeroesProof
             Check(newGod.Cost==newGod.Card.Cost-4 && old.Cost==old.Card.Cost-4,"per-game stacking and future cards");
             Check(p.HandZone.Where(v=>v.Card.Id=="CS2_182").All(v=>v.Cost==v.Card.Cost),"ordinary cards unaffected");
         }
-        Console.WriteLine("PASS 37.2 events, 6 collection, 4 effects, 2 dependencies not admitted");
+        Console.WriteLine("PASS 37.2 events, 6 collection, 6 effects (BE_EVENT_104/105 covered by special-tail)");
     }
 }

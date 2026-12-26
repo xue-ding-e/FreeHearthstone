@@ -13,6 +13,9 @@ internal static class CoreIdentityProof
         ("CORE_EX1_160", "EX1_160a", "EX1_160b"),
         ("CORE_OG_047", "OG_047a", "OG_047b"),
         ("CORE_ONY_018", "ONY_018t", "ONY_018t2"),
+        // Alterac registers the original ONY_018 Boomkin as a private-decision Choose One parent sharing the
+        // CORE_ONY_018 branches (ChooseOneOptions.Overrides); verify it with the same option/privacy assertions.
+        ("ONY_018", "ONY_018t", "ONY_018t2"),
         ("CORE_TSC_650", "TSC_650a", "TSC_650d"),
         ("Core_LOE_115", "LOE_115a", "LOE_115b")
     };

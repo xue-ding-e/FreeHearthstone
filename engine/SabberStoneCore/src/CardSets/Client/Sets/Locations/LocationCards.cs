@@ -28,6 +28,8 @@ namespace SabberStoneCore.CardSets.Client.Sets
             RegisterStandard(DemolitionRenovator.DbfId, "CORE_REV_023", DemolitionRenovator.Configure);
             RegisterStandard(TwistingNether.DbfId, "CORE_EX1_312", TwistingNether.Configure);
             RegisterStandard(EruptingVolcano.DbfId, "CATA_584", EruptingVolcano.Configure);
+            // Perils in Paradise is Wild here: register without recording a Standard corpus entry.
+            register(KnickknackShack.DbfId, "VAC_334", KnickknackShack.Configure);
         }
     }
 }

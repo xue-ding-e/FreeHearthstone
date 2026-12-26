@@ -137,7 +137,7 @@ internal static class BoardLiveProof
                 return new("choice", choice.Id, Picks: [id]);
             }
             Require(options != null, "missing native options");
-            int keyword = move.Kind switch { ClientActionKind.Trade => 1720, ClientActionKind.Prepare => 4354, _ => 0 };
+            int keyword = move.Kind switch { ClientActionKind.Trade => 1720, ClientActionKind.Prepare => 4354, ClientActionKind.Forge => 2785, _ => 0 };
             int index = options.Options.FindIndex(o => move.Kind == ClientActionKind.EndTurn
                 ? (int)o.Type_ == (int)OptionType.END_TURN
                 : o.MainOption?.Id == move.SourceEntityId && o.MainOption.PowerKeyword == keyword);
