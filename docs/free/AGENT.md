@@ -20,7 +20,7 @@
 .\fh.exe call puzzle_list
 ```
 
-预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。版本标识采用 `platform-v0.9.0-preview.18` 格式，常规界面会去掉前缀。本版应有 23 个工具、14 道内置题目。索引包括英雄、效果和非构筑卡。构筑卡的支持情况以包内覆盖核对表、原始 ID 和 DBF 为准，主牌和副牌数量以实际套牌检查为准。
+预期 `info` 的 `product` 为 `FreeHearthstone`，`api` 为 1。已发布的 .18 版本和后续候选版本都以 `system_info` 返回的精确版本为准，常规界面会去掉 platform 前缀。当前开发候选应有 23 个工具、14 道内置题目。索引包括英雄、效果和非构筑卡。构筑卡的支持情况以包内覆盖核对表、原始 ID 和 DBF 为准，主牌和副牌数量以实际套牌检查为准。
 
 ### 传参不受 PowerShell 引号规则影响的方式
 
