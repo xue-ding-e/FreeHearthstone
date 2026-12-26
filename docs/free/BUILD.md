@@ -66,6 +66,20 @@ python -X utf8 tools/verify_free_client.py "$env:FH_STAGE/windows-x64"
 
 该脚本重新构建规则、插件、监护程序、桌面、CLI、Unicode 兼容加载器、卡名索引、主机桥接和本机工具。所有中间文件必须留在隔离环境。应用包只取 `windows-x64` 的明确发行文件，再加玩家说明、Skill、原创题目和许可。在打包节点验证源码、基线、组件版本与 SHA-256。对 ZIP 做成员白名单和二次解压验证。不要分发工作目录、管理后台、玩家凭证或含参考库的中间输出。
 
+## 重现单文件免安装版
+
+`platform-v0.9.0-preview.17` 的原 ZIP 和签名清单保持不变。构建入口的源码见本分支 `installer/FreeHearthstone.Portable`。使用本次 Release 原始的 `FreeHearthstone-Windows-x64.zip`、`BUILD.json` 和 `windows-x64.txt`，将 `FH_RELEASE` 指向存放三者的目录，`FH_STAGE` 指向源码目录以外的新目录。请先核对发布来源和清单摘要。
+
+```powershell
+$receipt = Get-Content "$env:FH_RELEASE/BUILD.json" -Raw | ConvertFrom-Json
+& ./installer/Build-FreePortable.ps1 -Archive "$env:FH_RELEASE/FreeHearthstone-Windows-x64.zip" -Version '0.9.0-preview.17' -ExpectedSha256 $receipt.sha256 -SignedFeed "$env:FH_RELEASE/windows-x64.txt" -Output $env:FH_STAGE
+dotnet run --project installer/SoloStone.ClientSetup.Tests -c Release -- --distribution
+```
+
+脚本单独运行 `FreeHearthstone-Portable.exe --self-test`，校验原签名清单、内嵌 ZIP、程序版本、解压结果以及原启动器的组件自检。实际入口在 `%LOCALAPPDATA%\FreeHearthstone\Portable` 下按 ZIP 摘要隔离缓存，复用前检查内容，异常缓存另存后再恢复。它不创建快捷方式、不修改用户的安装偏好。站点配置、工具和许可来自同一 ZIP。切勿把私有中间产物或开发目录当作附件。
+
+发行时将单文件 EXE 添加到对应版本的 Release。保留已发布的 ZIP、签名清单、`SHA256SUMS.txt` 和 `BUILD.json`。在发行说明开头明确推荐单文件 EXE，附其独立 SHA-256 和对应的入口源码。签名覆盖 ZIP 更新清单，外层 EXE 没有 Windows 代码签名。
+
 ## 验签与镜像
 
 版本清单为仓库主线的 `updates/windows-x64.txt`。五行 ASCII，均以 LF 结束。前三项分别是平台标识 `FreeHearthstone/windows-x64/1`、发布标签、ZIP 字节数。第四行为小写 SHA-256，第五行是对前四行含换行字节的 RSA-3072 SHA-256 PKCS#1 签名，使用 Base64。应用程序内只有验签公钥。发行密钥单独保存，不打包、不上传。

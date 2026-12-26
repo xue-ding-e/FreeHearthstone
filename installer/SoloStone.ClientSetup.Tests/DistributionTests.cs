@@ -16,6 +16,7 @@ static class DistributionTests
     }
     internal static void Run()
     {
+        PortableChecks.Run();
         var home=Directory.CreateTempSubdirectory("free-dist-").FullName;
         try
         {

@@ -4,12 +4,15 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 
 ## 下载与启动
 
-| 下载站 | 适合谁 |
-| --- | --- |
-| [CNB 国内下载](https://cnb.cool/xue-ding-e/freehearthstone/-/releases) | 国内用户建议先选这里 |
-| [GitHub 海外下载](https://github.com/xue-ding-e/FreeHearthstone/releases) | 在海外或使用 GitHub 更方便的玩家 |
+**普通玩家只下载 `FreeHearthstone-Portable.exe`，双击就能打开平台。** Windows x64 预览版 0.9.0-preview.17，两个站点任选一个。
 
-在对应版本的 **Release 附件** 中下载 `FreeHearthstone-Windows-x64.zip`，完整解压，双击 `FreeHearthstone.exe`。请保留同目录的服务器配置与辅助文件。普通玩家不需要安装编程工具。平台会在启动时检查签名版本清单，可在「工具 → 版本与更新」关闭自动检查。它会等你选择站点，再下载和验证新版。程序不会自动替换正在运行的文件。
+**[CNB 国内下载单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.17/FreeHearthstone-Portable.exe)** · **[GitHub 海外下载单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.17/FreeHearthstone-Portable.exe)**
+
+单文件版自带预设站点和完整组件。首次打开会自动准备本机缓存，无需选择安装目录或手动解压。已有旧平台时，请先正常退出。
+
+想自行管理文件、使用命令行或查看示例，可从 [CNB 发行页](https://cnb.cool/xue-ding-e/freehearthstone/-/releases) 或 [GitHub 发行页](https://github.com/xue-ding-e/FreeHearthstone/releases) 选择 `FreeHearthstone-Windows-x64.zip`，完整解压后双击 `FreeHearthstone.exe`。两种包选一个即可。Source code 是开发用源码。
+
+自动检查只查询签名版本清单。可在「工具 → 版本与更新」关闭检查。玩家选择下载后，预览版 .17 的更新器仍获取原有 ZIP。
 
 ### 想玩哪一种
 

@@ -10,7 +10,7 @@ namespace SoloStone.ClientSetup;
 
 // All writes are confined to a new staging folder under the current user's application data.
 // Never put saved games, decks, replays, credentials or configuration into a version directory.
-internal static class BundleInstall
+internal static partial class BundleInstall
 {
     // No paths or exception text go to the caller's shareable diagnostic stream.
     internal enum CacheEvent
@@ -210,6 +210,14 @@ internal static class BundleInstall
             (sandbox && (!names.Contains("app/payload.json") || !names.Contains("app/release.json"))))
             throw new InvalidDataException("安装包不完整。");
 
+        return CacheValidatedFiles(root, alternateRoot, identity, executable, files, size, progress, token, report);
+    }
+
+    // Each package format owns its allowlist. Share locking, verified reuse and atomic repair.
+    private static string CacheValidatedFiles(string root, string? alternateRoot, string identity, string executable,
+        List<(ZipArchiveEntry Entry, string Relative)> files, long size, Action<int> progress, CancellationToken token,
+        Action<CacheEvent, int>? report)
+    {
         using var gate = ChooseCache(ref root, alternateRoot, token, report, alternateRoot != null);
         string destination = Path.Combine(root, identity.Substring(0, 24));
         RequireOrdinaryPath(destination);
