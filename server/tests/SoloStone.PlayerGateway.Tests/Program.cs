@@ -79,6 +79,9 @@ try
         http.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
         http.DefaultRequestHeaders.Add("X-Hou-Client", "127.0.0.1");
         await Get("/hs/health", 200);
+        using (var probe = await Get("/hs/play", 401))
+            Check(probe.Headers.TryGetValues("X-FreeHearthstone-Gateway", out var ids) && ids.SequenceEqual(new[]{"1"}),
+                "public reachability probe is marked but remains unauthenticated");
         using (var form = await Get("/hs/", 200))
         {
             Check(form.Headers.GetValues("Referrer-Policy").Single() == "same-origin" &&

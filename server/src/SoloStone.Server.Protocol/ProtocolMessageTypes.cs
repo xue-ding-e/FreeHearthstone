@@ -11,6 +11,7 @@ public static class ProtocolMessageTypes
     public const string ArenaQueue = "arena_queue";
     public const string LeaveRoster = "leave_roster";
     public const string SendChallenge = "send_challenge";
+    public const string ReviseChallenge = "revise_challenge";
     public const string ChallengeNotice = "challenge_notice";
     public const string AnswerChallenge = "answer_challenge";
     public const string ChallengeEnded = "challenge_ended";

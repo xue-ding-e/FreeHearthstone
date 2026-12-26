@@ -945,6 +945,9 @@ public sealed partial class NativeMatch
     internal void PrepareStart()
     {
         if (Game != null) return;
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        if (Puzzle != null) { PreparePuzzleStart(); return; }
+#endif
 
         if (StartingPlayer.HasValue && StartingPlayer != 1 && StartingPlayer != 2)
             throw new InvalidOperationException("Starting player must be 1 or 2.");
@@ -1230,7 +1233,11 @@ public sealed partial class NativeMatch
         ObserveRewardHistory(Game.PowerHistory.Last);
         SendHistory(Game.PowerHistory.Last);
 
-        if (activeEncounter?.SkipMulligan == true)
+        if (activeEncounter?.SkipMulligan == true
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+            || PuzzleRunning
+#endif
+            )
         {
             rewardPlayStartedAt = RewardClock();
             DriveUntilHumanInput();
@@ -1304,6 +1311,10 @@ public sealed partial class NativeMatch
     private void ProcessHumanOption(PlayerTask task, int index, int pos)
     {
         ApplyHumanOptionAndSendHistory(task, index, pos);
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        PuzzleAfterSolverOption(task);
+        if (PuzzleStopped) return;
+#endif
         DriveUntilHumanInput();
     }
 
@@ -1407,13 +1418,22 @@ public sealed partial class NativeMatch
         }
 
         SendHistory(Game.PowerHistory.Last);
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        PuzzleAfterSolverChoice();
+#endif
 #if ENGINE_SOURCE
         RetireChosenChoiceActors(choices, picks, proxyPicks, retainedPicks);
         privateDeckOffers.Clear();
 #else
         RetireChosenChoiceActors(choices, picks, new HashSet<int>(), retainedPicks);
 #endif
-        if (drive) DriveUntilHumanInput();
+        if (drive)
+        {
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+            if (PuzzleStopped) return;
+#endif
+            DriveUntilHumanInput();
+        }
     }
 
     // ChoiceCardMgr keeps the chosen GENERAL card on screen (HideChosen=false) until a zone change moves it.
@@ -1730,6 +1750,9 @@ public sealed partial class NativeMatch
         HumanConceded = true;
         Process(ConcedeTask.Any(HumanSeat));
         SendHistory(Game.PowerHistory.Last);
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        PuzzleOnConcede();
+#endif
     }
 
     // Test control only (debug instant win): the NPC concedes now on any turn, recorded as its own concession.
@@ -1955,6 +1978,10 @@ public sealed partial class NativeMatch
 
     internal void TickTurnTimer(long now)
     {
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        // A puzzle has no turn clock: the player may think as long as they like and the opponent moves synchronously.
+        if (PuzzleRunning) return;
+#endif
         if (npcStopped && npcProfile != null) { HideNpcRope(); return; }
         if (hotSeat) return; // two people at one client: no turn timer for either seat
         if (Game == null || Game.State == State.COMPLETE) { HideNpcRope(); return; }
@@ -2792,6 +2819,13 @@ public sealed partial class NativeMatch
 
     private void DriveUntilHumanInput()
     {
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        if (PuzzleRunning)
+        {
+            PuzzleEnsureOpening();
+            if (PuzzleStopped) return;
+        }
+#endif
         if (npcPresentation != null && Game.Step == Step.MAIN_ACTION
             && Game.Player1.Choice == null && Game.Player2.Choice == null)
         {
@@ -2808,7 +2842,13 @@ public sealed partial class NativeMatch
             SendHistory(Game.PowerHistory.Last);
         }
 #endif
-        for (int count = 0; count < MaxBotActions; count++)
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        // A puzzle's automatic opponent is bounded by PuzzleRules (192 per solver action), not the NPC loop cap.
+        int loopLimit = PuzzleRunning ? PuzzleRules.MaxAutomaticActions + 1 : MaxBotActions;
+#else
+        const int loopLimit = MaxBotActions;
+#endif
+        for (int count = 0; count < loopLimit; count++)
         {
             // Bot thinking can run ahead of the client; only native readiness starts the human clock.
             if (Game.CurrentPlayer != HumanSeat && !hotSeat) RefreshTurnDeadline(MonotonicMilliseconds);
@@ -2822,6 +2862,20 @@ public sealed partial class NativeMatch
             }
             if (HumanSeat.Choice != null || (Game.CurrentPlayer == HumanSeat && OtherSeat.Choice == null))
             {
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+                if (puzzleReplayActive)
+                {
+                    // Undo replays the kept prefix of solver actions; a mandatory human choice is not part of the
+                    // recorded options (CanUndo is false once one was made), so it cannot be replayed.
+                    if (HumanSeat.Choice != null) throw new InvalidOperationException("puzzle_replay_choice");
+                    if (puzzleReplayIndex < puzzleSetup.ReplayKeys.Count)
+                    {
+                        if (!PuzzleReplaySolverAction()) return;
+                        continue;
+                    }
+                    puzzleReplayActive = false;
+                }
+#endif
                 if (HumanSeat.Choice != null)
                     SendHumanChoice();
                 else
@@ -2881,6 +2935,10 @@ public sealed partial class NativeMatch
             if (rewindChoice != null) SendChosen(rewindChoice, ((ChooseTask)task).Choices);
 #endif
             SendHistory(Game.PowerHistory.Last);
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+            PuzzleAfterOpponentAction();
+            if (PuzzleStopped) return;
+#endif
 #if ENGINE_SOURCE
             if (rewindChoice != null) RetireChosenChoiceActors(rewindChoice, ((ChooseTask)task).Choices,
                 new HashSet<int>(), new HashSet<int>());
@@ -3309,6 +3367,15 @@ public sealed partial class NativeMatch
     private PlayerTask ChooseBotTask(List<PlayerTask> tasks)
     {
         npcDiagnosticDecision = null;
+#if ENGINE_SOURCE && SOLOSTONE_PUZZLES
+        if (PuzzleRunning)
+        {
+            // The deterministic puzzle opponent (PracticePilot ordering) reads only its own legal options.
+            PlayerTask puzzleTask = PuzzleRules.ChooseOpponentTask(Game);
+            if (puzzleTask == null) throw new InvalidOperationException("puzzle_no_opponent_move");
+            return puzzleTask;
+        }
+#endif
 #if ENGINE_SOURCE
         var scripted = DebugScenario?.NextNpcPlay(Game, tasks, DebugScenarioLog);
         if (scripted != null)

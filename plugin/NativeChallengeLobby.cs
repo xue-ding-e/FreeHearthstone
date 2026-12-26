@@ -23,30 +23,128 @@ internal static partial class NativeChallengeLobby
     private static float peekAt;
     private static string lastOffer = "";
     private static bool wasReady;
+    private static float buttonUntil, reopenUntil;
+    internal static bool FriendButtonAvailable => buttonUntil > Time.realtimeSinceStartup &&
+        ClientBridge.CurrentMatch == null && ClientBridge.LinkedMenuIdle();
+    internal static void OpenFromFriendButton()
+    {
+        if (FriendButtonAvailable && Application.isFocused)
+            reopenUntil = Time.realtimeSinceStartup + 3f;
+    }
+
+    private const string DialogId = "freehearthstone.linked.friends";
+    private static Guid shown;
+    private static float dialogUntil;
+    private static bool enterWhenReady;
+    private static string Plain(string text) => (text ?? "").Replace('<', '＜').Replace('>', '＞');
+
+    private static LobbyFrame Fresh(string directory)
+    {
+        var file = new FileInfo(Path.Combine(directory, SeatChannel.LobbyDisplay));
+        return !file.Exists || Math.Abs((DateTime.UtcNow - file.LastWriteTimeUtc).TotalSeconds) > 7
+            ? null : SeatChannel.ReadLobby(directory);
+    }
+
+    // The native popup only confirms a specific view. It never submits a later selection from a
+    // changed list, a replacement invitation or a stale session. F6 remains the keyboard fallback.
+    private static bool Ask(string directory, LobbyFrame view, string title, string body, string action, Action confirmed)
+    {
+        if (shown != Guid.Empty || DialogManager.Get() == null) return false;
+        var nonce = view.Nonce;
+        shown = nonce;
+        dialogUntil = Time.realtimeSinceStartup + 30f;
+        try
+        {
+            var popup = new AlertPopup.PopupInfo
+            {
+                m_id = DialogId, m_headerText = title, m_showAlertIcon = false, m_keyboardEscIsCancel = true,
+                m_text = Plain(body), m_responseDisplay = AlertPopup.ResponseDisplay.CONFIRM_CANCEL,
+                m_confirmText = action, m_cancelText = "取消",
+                m_responseCallback = (response, _) =>
+                {
+                    if (shown != nonce) return;
+                    shown = Guid.Empty;
+                    if (response != AlertPopup.Response.CONFIRM || ClientBridge.CurrentMatch != null) return;
+                    try
+                    {
+                        var current = Fresh(directory);
+                        if (NativeLinkedRejoin.CurrentPrompt(nonce, current?.Nonce ?? Guid.Empty,
+                            current != null && Time.realtimeSinceStartup <= dialogUntil, Application.isFocused))
+                            confirmed();
+                        else hint = "邀请或套牌已变化，请重新确认。";
+                    }
+                    catch (Exception e) when (e is not OutOfMemoryException)
+                    { hint = "本次约战已变化，未提交操作。"; }
+                }
+            };
+            if (DialogManager.Get().ShowUniquePopup(popup)) return true;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        { NativeProfileSelector.Log("LINK_DIALOG unavailable " + e.GetType().Name); }
+        shown = Guid.Empty;
+        return false;
+    }
+
+    private static void ClosePrompt()
+    {
+        if (shown == Guid.Empty) return;
+        shown = Guid.Empty;
+        try { DialogManager.Get()?.DismissAlertOrRemoveFromQueue(DialogId); }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+    }
+
     private static void NotifyAtHome(string directory)
     {
         float now = Time.realtimeSinceStartup;
         if (now < peekAt || !Application.isFocused) return;
         peekAt = now + .75f;
-        if (ClientBridge.CurrentMatch != null || !ClientBridge.HomeIdle()) return;
+        if (!ClientBridge.LinkedMenuIdle()) return;
         try
         {
-            var path = Path.Combine(directory, SeatChannel.LobbyDisplay);
-            if (!File.Exists(path) || Math.Abs((DateTime.UtcNow - File.GetLastWriteTimeUtc(path)).TotalSeconds) > 7)
-            { lastOffer = ""; wasReady = false; return; }
-            var latest = SeatChannel.ReadLobby(directory);
+            var latest = Fresh(directory);
+            if (latest == null || latest.Page == LobbyPage.Legacy)
+            { lastOffer = ""; wasReady = false; buttonUntil = 0; return; }
+            buttonUntil = now + 1.5f;
             bool ready = latest.Page == LobbyPage.BoardReady;
             string request = latest.Incoming ? latest.Invitation : "";
             if (ready && !wasReady) ClientBridge.LinkedLobbyNotice(true);
-            else if (request.Length > 0 && request != lastOffer) ClientBridge.LinkedLobbyNotice(false);
+            else if (request.Length > 0 && request != lastOffer &&
+                !Ask(directory, latest, latest.Matched ? "匹配成功" : "收到约战", request + "\n" + latest.Mode + "  ·  选好套牌后再确认开局。",
+                    "选择套牌", () => reopenUntil = Time.realtimeSinceStartup + 3f))
+                ClientBridge.LinkedLobbyNotice(false);
             lastOffer = request;
             wasReady = ready;
         }
         catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException) { }
     }
 
+    // True while the companion reports a linked match whose board is expected ready or being
+    // re-synchronised. Used to answer a failed F10/F11 with "syncing" instead of "no match".
+    internal static bool BoardExpected(string directory)
+    {
+        return LobbyPageOf(directory) is LobbyPage.BoardReady or LobbyPage.BoardOpen or LobbyPage.Preparing or LobbyPage.Interrupted;
+    }
+
+    // A resumed match that already finished has no live board; F6 shows the settled state and R
+    // returns to the friend lobby. Tells a failed F10/F11 apart from "no match here".
+    internal static bool MatchFinished(string directory) => LobbyPageOf(directory) == LobbyPage.Finished;
+
+    private static LobbyPage? LobbyPageOf(string directory)
+    {
+        try
+        {
+            var path = Path.Combine(directory, SeatChannel.LobbyDisplay);
+            if (!File.Exists(path) || Math.Abs((DateTime.UtcNow - File.GetLastWriteTimeUtc(path)).TotalSeconds) > 7) return null;
+            return SeatChannel.ReadLobby(directory).Page;
+        }
+        catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException) { return null; }
+    }
+
     internal static void Hide()
     {
+        ClosePrompt();
+        enterWhenReady = false;
+        reopenUntil = 0;
         ClearBoardPanel();
         open = false;
         frame = null;
@@ -75,11 +173,18 @@ internal static partial class NativeChallengeLobby
 
     internal static bool Tick(string directory)
     {
-        bool resume = TryResumeFriends();
-        if (resume || Input.GetKeyDown(KeyCode.F6))
+        if (shown != Guid.Empty)
         {
+            if (Time.realtimeSinceStartup > dialogUntil || ClientBridge.CurrentMatch != null) ClosePrompt();
+            return true;
+        }
+        bool resume = TryResumeFriends();
+        bool native = reopenUntil > Time.realtimeSinceStartup && ClientBridge.LinkedMenuIdle();
+        if (resume || native || Input.GetKeyDown(KeyCode.F6))
+        {
+            reopenUntil = 0;
             if (open) { if (!resume) Hide(); return true; }
-            if (ClientBridge.CurrentMatch != null || !ClientBridge.HomeIdle()) return false;
+            if (!ClientBridge.LinkedMenuIdle()) return false;
             open = true;
             deck = player = 0;
             nextRead = 0;
@@ -87,7 +192,7 @@ internal static partial class NativeChallengeLobby
             local = LocalLadder.Profile.CustomDecks.Where(d => d.Cards?.Count > 0).ToArray();
         }
         if (!open) { NotifyAtHome(directory); return false; }
-        if (Input.GetKeyDown(KeyCode.F9) || Input.GetKeyDown(KeyCode.F7) || !ClientBridge.HomeIdle()
+        if (Input.GetKeyDown(KeyCode.F9) || Input.GetKeyDown(KeyCode.F7) || !ClientBridge.LinkedMenuIdle()
             || ClientBridge.CurrentMatch != null)
         {
             Hide();
@@ -108,6 +213,14 @@ internal static partial class NativeChallengeLobby
                     return true;
                 }
                 var next = SeatChannel.ReadLobby(directory);
+                if (next.Page == LobbyPage.BoardReady && enterWhenReady)
+                {
+                    enterBoard = true;
+                    enterWhenReady = false;
+                }
+                if (next.Page == LobbyPage.Finished || next.Page == LobbyPage.Friends &&
+                    next.Ready && next.Invitation.Length == 0 && next.Nonce != sent)
+                    enterWhenReady = false;
                 if (frame == null || frame.Nonce != next.Nonce)
                 {
                     UpdateBoardPanel(next);
@@ -172,6 +285,8 @@ internal static partial class NativeChallengeLobby
     private static void Send(string directory, LobbyIntent intent, int index = -1, string code = "")
     {
         SeatChannel.SendLobby(directory, frame, intent, index, code);
+        if (intent is LobbyIntent.Invite or LobbyIntent.Accept) enterWhenReady = true;
+        else if (intent == LobbyIntent.Decline) enterWhenReady = false;
         sent = frame.Nonce;
         sentAt = Time.realtimeSinceStartup;
         hint = "已提交，等待确认…";
@@ -179,7 +294,7 @@ internal static partial class NativeChallengeLobby
 
     internal static void Draw()
     {
-        if (!open) return;
+        if (!open || shown != Guid.Empty) return;
         if (frame != null && frame.Page != LobbyPage.Legacy)
         {
             DrawBoardPanel();
@@ -210,7 +325,7 @@ internal static partial class NativeChallengeLobby
                 GUI.Label(new Rect(left + unit, y, width - unit * 2, unit * 1.48f), text.Replace('<', '＜').Replace('>', '＞'), style);
                 y += unit * 1.48f;
             }
-            Line("好友约战     F6 关闭     F9 对局     F7 畅玩设置", focus);
+            Line("好友约战     F6 关闭     F9 对局     F7 畅玩设置     F11 继续上一局", focus);
             if (frame != null)
             {
                 Line(frame.Self, Color.white);

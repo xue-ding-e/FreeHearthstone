@@ -11,7 +11,7 @@ internal sealed partial class SeatForm
     private string linkNotice = "";
     // Kept only for this linked player. Receiving an invite reloads the deck list even when
     // the mode hasn't changed. Recheck the chosen collection deck against the incoming rules.
-    private (string Mode, PresetDto Deck)? transientDeck;
+    private (string Mode, PresetDto Deck, Guid SelectedBy)? transientDeck;
 
     private static string DeckProblem(MatchMode mode, string code, string error)
     {
@@ -37,7 +37,7 @@ internal sealed partial class SeatForm
         catch (MatchException) { return ErrorText(error); }
     }
 
-    private void SelectCollectionDeck(ModeChoice format, PresetDto candidate)
+    private void SelectCollectionDeck(ModeChoice format, PresetDto candidate, Guid selectedBy = default)
     {
         var participant = DeckDraftEditor.Player(candidate);
         editorCatalog.ValidateDeck(format.Value, participant);
@@ -49,7 +49,7 @@ internal sealed partial class SeatForm
         if (previous != null) deck.Items.Remove(previous);
         deck.Items.Insert(0, item);
         deck.SelectedItem = item;
-        transientDeck = (format.Id, candidate);
+        transientDeck = (format.Id, candidate, selectedBy);
         linkNotice = "已选";
     }
 
@@ -58,13 +58,14 @@ internal sealed partial class SeatForm
         if (saved == null) return;
         LobbyPage page = ended ? LobbyPage.Finished :
             boardProblem.Length != 0 || !connected ? LobbyPage.Interrupted :
-            companion.Board.OpeningConsumed ? LobbyPage.BoardOpen :
             openingPublished ? LobbyPage.BoardReady : LobbyPage.Preparing;
         string hint = ended ? "本局已结算 · 按 R 返回约战" :
             boardProblem.Length != 0 ? boardProblem :
             !connected ? "连接中断，正在恢复" :
-            companion.Board.OpeningConsumed ? "已进入过棋盘，本局不能重复进入" :
-            openingPublished ? "棋盘已就绪 · 按 F10 进入" : "等待核对棋盘，请勿换牌";
+            // The board is re-servable from the opening of this match: leaving it (or a failed
+            // first F10) never consumes the only chance to enter; F10 re-enters the live board.
+            openingPublished ? (companion.Board.OpeningConsumed ? "棋盘已就绪 · 可按 F10 重新进入" : "棋盘已就绪 · 按 F10 进入") :
+            "等待核对棋盘，请勿换牌";
         string label = ended ? "可点击下方按钮继续约战，游戏将保持运行" :
             "请在游戏里操作 · 不用 F9 文字面板";
         if (ended && terminalSnapshot is { PlayerView: { } me } result)
@@ -89,8 +90,12 @@ internal sealed partial class SeatForm
         }
         if (arenaQueued && InvitedBoard)
         {
-            companion.PollLobby(new LobbyFrame(Guid.NewGuid(),"正在匹配同模式对手", Mode?.Name ?? "快速匹配",
-                "匹配后双方确认开局 · 在桌面平台取消匹配", [], "", false, false, false, LobbyPage.Preparing), "queue");
+            bool cancellable = connected && pending == null && invitation == null && Mode != null && loaded == Mode.Id;
+            var cancel = companion.PollLobby(new LobbyFrame(Guid.NewGuid(), "正在匹配同模式对手", Mode?.Name ?? "快速匹配",
+                "匹配后双方确认开局 · 关闭此窗口不会退出队列", [], "", false, cancellable, false, LobbyPage.Queued),
+                "queue|" + Mode?.Id);
+            if (cancellable && cancel?.Intent == LobbyIntent.LeaveQueue)
+                await Submit(ProtocolMessageTypes.ArenaQueue, new QueueRequestDto(Mode!.Id, false));
             return;
         }
         if (!HasSocial || !connected || saved != null || self == null || Mode == null)
@@ -109,17 +114,24 @@ internal sealed partial class SeatForm
         string prompt = invitation == null ? "" : InvitationLabel + "  " + Rival!.Name + "  ·  " + Rival.Id;
         if (invitation?.Rules.Tuning is { } tuning) prompt = "【" + tuning.Title + "】" + prompt;
         if (invitation==null && SelectedProfile!=null) title=SelectedProfile.Title+" · "+title;
-        bool ready = pending == null && !composing && Mode.Id == loaded && (selected != null || Drafting || invitation != null)
+        bool ready = pending == null && !composing && Mode.Id == loaded &&
+            (selected != null || Drafting || invitation != null || InvitedBoard && CanEdit())
             && RoomId == null && !practice.Checked;
-        bool useDeck = !Drafting && (invitation == null || Receiving) && CanEdit();
+        // In-game deck switching is also allowed while the sender waits for an answer; the
+        // revision keeps the pending offer and the in-game selection in sync.
+        bool useDeck = !Drafting && DeckAdjustable && CanEdit();
         byte formats = 0;
         if (InvitedBoard && invitation == null)
             for (int i = 0; i < GameFormats.Count; i++)
                 if (mode.Items.Cast<ModeChoice>().Any(m => m.Id == GameFormats.Id(i))) formats |= (byte)(1 << i);
         bool personal = selected?.Id == "linked" && transientDeck?.Mode == Mode.Id;
+        bool canQueue = InvitedBoard && gateway?.Direct == false && invitation == null && SelectedProfile == null &&
+            !Drafting && SupportedMode(Mode.Id);
         var view = new LobbyFrame(Guid.NewGuid(), self.Name + "  ·  " + self.Id, Mode.Name,
             linkNotice.Length == 0 ? title : linkNotice + "   /   " + title, labels, prompt, Receiving, ready, useDeck,
-            InvitedBoard ? LobbyPage.Friends : LobbyPage.Legacy, formats, InvitedBoard && personal);
+            InvitedBoard ? LobbyPage.Friends : LobbyPage.Legacy, formats, InvitedBoard && personal,
+            InvitedBoard && personal ? transientDeck?.SelectedBy ?? Guid.Empty : Guid.Empty,
+            canQueue, InvitedBoard && invitation?.Assigned == true);
         var context = string.Join("|", self.Id, Mode.Id, invitation?.Id, selected?.Id, policy.Text);
         var cmd = companion.PollLobby(view, context);
         if (cmd == null) return;
@@ -135,6 +147,10 @@ internal sealed partial class SeatForm
             }
             switch (cmd.Intent)
             {
+                case LobbyIntent.JoinQueue:
+                    if (canQueue && ArenaPicked && personal && transientDeck?.SelectedBy != Guid.Empty)
+                        await Submit(ProtocolMessageTypes.ArenaQueue, new QueueRequestDto(Mode.Id, true));
+                    break;
                 case LobbyIntent.ChangeFormat:
                     if (!InvitedBoard || !GameFormats.CanChange(view, cmd.Index) || invitation != null ||
                         saved != null || pending != null || composing) return;
@@ -165,7 +181,8 @@ internal sealed partial class SeatForm
                 case LobbyIntent.UseDeck:
                     var candidate = DeckCodes.Decode(Mode.Value, cmd.Code);
                     // A transient selection is not a write to either the user's deck library or the game save.
-                    SelectCollectionDeck(Mode, candidate);
+                    SelectCollectionDeck(Mode, candidate, cmd.Nonce);
+                    await AfterDeckChanged();
                     BoardLog.Current?.Record(BoardEvent.DeckApplied);
                     Note("游戏内套牌已通过当前房规检查，仅用于本次选择。");
                     break;

@@ -8,6 +8,12 @@ public sealed partial class LocalProfile
     {
         NpcLegendNumber = NpcWorldRuntime.LegendNumber;
         NpcLegendTopRating = matchIndex => NpcWorldRuntime.Legend?.FieldRating(1, matchIndex) ?? NpcPopulationRules.LegendCap;
+        NpcRatingAtPlace = (place, index) =>
+        {
+            var field = NpcWorldRuntime.Legend;
+            if (field == null || place < 1 || place > field.Field(index).Count) return null;
+            return field.FieldRating(place, index);
+        };
         NpcChallengers = milestoneId => NpcWorldRuntime.World == null ? null : NpcWorldRuntime.ChallengersFor(milestoneId);
         NpcDisplayName = npcId => NpcWorldRuntime.World?.Find(npcId)?.DisplayName;
     }

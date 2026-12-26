@@ -138,6 +138,16 @@ try
     Refuse(() => SeatChannel.ReadBoard(bridge));
     File.AppendAllText(Path.Combine(bridge, SeatChannel.Display), "x");
     Refuse(() => SeatChannel.ReadView(bridge));
+    // Rejoin channel: a failed/left board asks once for a re-served stream; the request is a
+    // single random id, consumed on read, and a corrupt/missing request is never mistaken for one.
+    Guid reattach = Guid.NewGuid();
+    SeatChannel.RequestBoardReattach(bridge, reattach);
+    Check(SeatChannel.TakeBoardReattach(bridge, out Guid taken) && taken == reattach, "reattach request round trip");
+    Check(!SeatChannel.TakeBoardReattach(bridge, out _), "reattach request consumed once");
+    Check(!SeatChannel.TakeBoardReattach(bridge, out _), "missing reattach request");
+    Refuse(() => SeatChannel.RequestBoardReattach(bridge, Guid.Empty));
+    File.WriteAllText(Path.Combine(bridge, SeatChannel.BoardReattach), "corrupt");
+    Check(!SeatChannel.TakeBoardReattach(bridge, out _), "corrupt reattach request refused");
 }
 finally { Directory.Delete(bridge, true); }
 Console.WriteLine("REMOTE_BACKEND_LOGIC_TESTS PASS");

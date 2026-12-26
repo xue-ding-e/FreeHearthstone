@@ -16,6 +16,7 @@ public sealed class MatchClient : IAsyncDisposable
     public DraftStateDto? Draft { get; private set; }
     public bool PeerOnline { get; private set; } = true;
     public bool Disconnected { get; private set; }
+    public bool BoardAttached => subscription != null;
     public event Action<ProtocolEnvelope>? Message;
     private long eventSequence;
     private long batchVersion = -1;
@@ -66,8 +67,10 @@ public sealed class MatchClient : IAsyncDisposable
 
     public async Task AttachBoardAsync(byte[] trustedPublicKey, CancellationToken token)
     {
-        if (Ready == null || Room?.BoardAvailable != true || State?.Phase != "mulligan" ||
-            !State.LegalActions.Any(o => o.Kind == ClientActionKind.Mulligan) || subscription != null)
+        // mulligan, turn play and choice prompts all accept a signed projection. The server replays the
+        // accepted history into the first frame, so a viewer can resume the live board after reconnecting.
+        if (Ready == null || Room?.BoardAvailable != true || State == null ||
+            State.Phase is "waiting_for_players" or "finished" || subscription != null)
             throw new InvalidOperationException("board_requires_opening");
         subscription = new BoardSubscription(Ready, trustedPublicKey);
         try
@@ -110,10 +113,20 @@ public sealed class MatchClient : IAsyncDisposable
                     break;
                 case ProtocolMessageTypes.ArenaSummary when Ready == null:
                     var arena = message.Read<ArenaSummaryDto>();
-                    if (arena.Available is not { Length: <= 24 } || arena.Ranks is not { Length: <= 303 } ||
-                        arena.History is not { Length: <= 60 } || arena.Ranks.Any(r => r == null || r.Name is not { Length: >= 1 and <= 32 } ||
-                            r.Rank < 1 || r.Wins < 0 || r.Losses < 0 || r.Ties < 0 || r.Stars < 0) ||
-                        arena.History.Any(h => h == null || h.Rival is not { Length: >= 1 and <= 32 } || h.Outcome is < -1 or > 1))
+                    if (arena.Available is not { Length: <= 24 } || arena.Available.Any(a => a is not { Length: >= 1 and <= 7 })
+                        || arena.Ranks is not { Length: <= 303 } || arena.History is not { Length: <= 60 }
+                        || arena.Participants < 0
+                        || arena.Unranked is { Length: > 16 } || arena.Placements is { Length: > 8 }
+                        || arena.Ranks.Any(r => r == null || !RankedMode(r.Mode) || r.Name is not { Length: >= 1 and <= 32 }
+                            || r.Tag is not { Length: <= 16 } || r.Rank < 1 || r.Wins < 0 || r.Losses < 0 || r.Ties < 0
+                            || r.Streak < 0 || r.Rating is <= -1_000_000_000 or >= 1_000_000_000
+                            || r.RatingDeviation is < 0 or > 350)
+                        || arena.History.Any(h => h == null || !KnownMode(h.Mode) || h.Rival is not { Length: >= 1 and <= 32 }
+                            || h.Outcome is < -1 or > 1)
+                        || (arena.Unranked is { } unranked && unranked.Any(u => u == null || !UnrankedMode(u.Mode)
+                            || u.Wins < 0 || u.Losses < 0 || u.Ties < 0 || u.Streak < 0))
+                        || (arena.Placements is { } placements && placements.Any(p => p == null || !RankedMode(p.Mode)
+                            || p.Required is < 1 or > 100 || p.Games < 0 || p.Games >= p.Required)))
                         throw new InvalidDataException("invalid_arena_summary");
                     break;
                 case ProtocolMessageTypes.IdentityNonce when Ready == null:
@@ -202,6 +215,11 @@ public sealed class MatchClient : IAsyncDisposable
         batchVersion = -1;
         State = snapshot with { DisplayUntilUtcMs = snapshot.EstimateDeadline(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) };
     }
+
+    // Ladder modes. Ranked rows only carry standard_ranked / wild_ranked; Unranked only non-ranked modes.
+    private static bool KnownMode(string? mode) => mode is "standard_casual" or "standard_ranked" or "wild_ranked" or "classic_casual";
+    private static bool RankedMode(string? mode) => mode is "standard_ranked" or "wild_ranked";
+    private static bool UnrankedMode(string? mode) => mode is "standard_casual" or "classic_casual";
 
     public ValueTask DisposeAsync()
     {

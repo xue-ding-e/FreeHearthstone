@@ -8,6 +8,7 @@ namespace SoloStone.MatchLab;
 internal sealed class SeatLink : IDisposable
 {
     private readonly string directory;
+    internal string Location => directory;
     internal BoardLink Board { get; }
     private readonly FileStream lease;
     private SeatFrame? frame;

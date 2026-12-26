@@ -6,6 +6,7 @@ using System.Text;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using SoloStone.MatchLink;
 
 namespace SoloStone.ClientSetup;
 
@@ -14,6 +15,53 @@ internal sealed partial class BoardSetupForm
     private Process? workshop;
     private StreamWriter? workshopInput;
     private bool workshopBusy;
+    private bool startingPuzzle;
+
+    private async Task OpenGamePuzzle(byte[] document)
+    {
+        if (document.Length is 0 or > PuzzleTransfer.MaxBytes) throw new InvalidDataException();
+        if (profiles.Selected.Mode != "offline" || linkedPlayer != null || !ClientSetup.AlreadyPrepared)
+        {
+            ArenaSend("puzzle-error","请先准备游戏并选择离线模式，再从工坊开始挑战。联机时也可在游戏主页按 F12 打开题库。");
+            return;
+        }
+        if (boundGame == null)
+        {
+            startingPuzzle = true;
+            try { await Run(false); }
+            finally { startingPuzzle = false; }
+        }
+        var game = boundGame;
+        if (game == null || game.Ended.IsCancellationRequested)
+        { ArenaSend("puzzle-error","尚未进入游戏。请完成启动后重试。"); return; }
+        string reports = Path.Combine(ClientSetup.Mods, "reports");
+        var ended = game.Ended;
+        var nonce = PuzzleTransfer.Send(reports, game.Run, document, DateTime.UtcNow);
+        try
+        {
+            ActivateWindow(game.MainWindow);
+            var elapsed = Stopwatch.StartNew();
+            while (!IsDisposed && !ended.IsCancellationRequested && elapsed.Elapsed < TimeSpan.FromSeconds(60))
+            {
+                var result = PuzzleTransfer.Status(reports, game.Run, nonce);
+                if (result == PuzzleTransfer.Result.Opened)
+                {
+                    ArenaSend("info","题目已在游戏里选中，点击「开始挑战」进入棋盘。");
+                    ActivateWindow(game.MainWindow);
+                    return;
+                }
+                if (result != PuzzleTransfer.Result.Waiting)
+                {
+                    ArenaSend("puzzle-error", result == PuzzleTransfer.Result.Busy
+                        ? "游戏中已有对局，请结束后再打开谜题。" : "游戏未能验证题目。请核对卡牌、规则和组件版本。");
+                    return;
+                }
+                await Task.Delay(250, windowLifetime.Token);
+            }
+            if (!IsDisposed) ArenaSend("puzzle-error","游戏未确认接收。请在游戏主页重试，并确认已更新谜题组件。");
+        }
+        finally { PuzzleTransfer.Finish(reports, game.Run, nonce); }
+    }
 
     private void CloseWorkshop()
     {
@@ -74,6 +122,10 @@ internal sealed partial class BoardSetupForm
             switch(reply.Substring(0,index))
             {
                 case "view":ArenaSend("puzzle-view",data);break;
+                case "game":
+                    if (args.Length != 3 || args[1] != "game") throw new InvalidDataException();
+                    await OpenGamePuzzle(Convert.FromBase64String(data));
+                    break;
                 case "copy":
                     if(args[1]!="copy" || !data.StartsWith("FHP1.",StringComparison.Ordinal)) throw new InvalidDataException();
                     Clipboard.SetText(data);

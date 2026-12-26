@@ -226,6 +226,9 @@ public static class PlayerGateway
 
         app.MapGet("/hs/play", async (HttpContext c) =>
         {
+            // Public service identifier only. A probe still has no access to an account,
+            // a WebSocket or a seat. Do not expose deployment names or build parameters.
+            c.Response.Headers["X-FreeHearthstone-Gateway"] = "1";
             if (!Accepts(c.Request.Headers[WebSocketMatchTransport.TicketHeader].ToString())) { c.Response.StatusCode = 401; return; }
             if (!c.WebSockets.IsWebSocketRequest || c.Request.Headers.Origin.Count > 0 ||
                 !c.WebSockets.WebSocketRequestedProtocols.Contains(WebSocketMatchTransport.Subprotocol))

@@ -23,6 +23,7 @@ BoardCornerListsTests.Run();
 BoardSceneTests.Run();
 NativeVisualOwnershipTests.Run();
 ClientLinkBoundary.ClientLinkTests.Run();
+LinkedRejoinTests.Run();
 LaunchMarkerTests.Run();
 PluginSourcePins.Run(root);
 Console.WriteLine("PASS native-bindings-logic");

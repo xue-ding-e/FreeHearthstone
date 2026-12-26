@@ -89,34 +89,79 @@ public sealed class MatchJournal : IMatchLog
     }
 
     // Each finished match has exactly one final row. Fold it once, including after a restart.
+    // Ranked games (standard_ranked / wild_ranked only) use the same persistent Glicko-2 ladder as
+    // ArenaIndex: chronological by authoritative settlement time then match id, per-game online
+    // update for both seats, draws count for both. Training profiles with CountsForRank == false,
+    // incomplete or damaged files, and duplicate match ids (first one wins) are excluded. There is
+    // no star ledger, no monthly reset and no rating floor: RankLine.Rating is the live Glicko-2 MMR.
     public IReadOnlyList<RankLine> Standings()
     {
-        var results = new Dictionary<(MatchMode, string), RankLine>();
-        foreach (var file in Directory.EnumerateFiles(directory, "*.jsonl").Order(StringComparer.Ordinal))
+        var tallies = new Dictionary<(MatchMode Mode, string PlayerId), Tally>();
+        var seen = new HashSet<Guid>();
+        // Keep just the result, never retain a player's original deck or private proof key for sorting.
+        var results = new List<RatingResult>();
+        foreach (var file in new DirectoryInfo(directory).EnumerateFiles("*.jsonl"))
         {
-            using var input = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
-            var header = JsonSerializer.Deserialize<MatchHeader>(input.ReadLine()!, ProtocolJson.Options)!;
-            if (header.RoomRules?.Tuning?.CountsForRank==false ||
-                header.Mode is not (MatchMode.StandardRanked or MatchMode.WildRanked)) continue;
-            string? last = null;
-            while (input.ReadLine() is string line) last = line;
-            if (last == null) continue;
-            var final = JsonSerializer.Deserialize<ReplayRecord>(last, ProtocolJson.Options)!;
-            if (final.EndReason == null) continue;
-            for (int seat = 1; seat <= 2; seat++)
+            try
             {
-                string id = (seat == 1 ? header.First : header.Second).PlayerId;
-                var key = (header.Mode, id);
-                var rank = results.GetValueOrDefault(key) ?? new RankLine(header.Mode, id, 0, 0, 0);
-                results[key] = final.WinnerSeat == null ? rank with { Ties = rank.Ties + 1 }
-                    : final.WinnerSeat == seat ? rank with { Wins = rank.Wins + 1 } : rank with { Losses = rank.Losses + 1 };
+                if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file.Name), "N", out var fileId) ||
+                    (file.Attributes & FileAttributes.ReparsePoint) != 0 || file.Length is <= 0 or > 67108864) continue;
+                using var input = new StreamReader(new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                var header = JsonSerializer.Deserialize<MatchHeader>(input.ReadLine() ?? "", ProtocolJson.Options);
+                if (header == null || header.MatchId != fileId || header.RoomRules?.Tuning?.CountsForRank == false ||
+                    header.Mode is not (MatchMode.StandardRanked or MatchMode.WildRanked) ||
+                    !ValidSeat(header.First) || !ValidSeat(header.Second) ||
+                    header.First.PlayerId == header.Second.PlayerId) continue;
+                string? last = null;
+                while (input.ReadLine() is string line) last = line;
+                if (last == null) continue;
+                var final = JsonSerializer.Deserialize<ReplayRecord>(last, ProtocolJson.Options);
+                if (final == null || final.EndReason is not ("disconnect" or "concede" or "game_over" or "timeout") ||
+                    final.WinnerSeat is not (null or 1 or 2) || final.Seq < 1 || !seen.Add(header.MatchId)) continue;
+                if (MatchRating.CompletionTime(header, final, file.LastWriteTimeUtc) is not { } finished) continue;
+                results.Add(new(finished, fileId, header.Mode, header.First.PlayerId, header.Second.PlayerId, final.WinnerSeat));
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+            { Console.Error.WriteLine("Skipped an unreadable standings record."); }
         }
-        return results.Values.OrderByDescending(r => r.Stars).ThenBy(r => r.PlayerId, StringComparer.Ordinal).ToArray();
+        foreach (var result in results.OrderBy(r => r.When).ThenBy(r => r.Match.ToString("N"), StringComparer.Ordinal))
+        {
+            var keyA = (result.Mode, result.First);
+            var keyB = (result.Mode, result.Second);
+            var a = tallies.GetValueOrDefault(keyA) ?? new Tally(Glicko2Rating.Initial, 0, 0, 0);
+            var b = tallies.GetValueOrDefault(keyB) ?? new Tally(Glicko2Rating.Initial, 0, 0, 0);
+            var nextA = Glicko2.Update(a.Rating, b.Rating, Score(result.Winner, 1));
+            var nextB = Glicko2.Update(b.Rating, a.Rating, Score(result.Winner, 2));
+            tallies[keyA] = new(nextA, a.Wins + (result.Winner == 1 ? 1 : 0), a.Losses + (result.Winner == 2 ? 1 : 0),
+                a.Ties + (result.Winner == null ? 1 : 0));
+            tallies[keyB] = new(nextB, b.Wins + (result.Winner == 2 ? 1 : 0), b.Losses + (result.Winner == 1 ? 1 : 0),
+                b.Ties + (result.Winner == null ? 1 : 0));
+        }
+        return tallies.Select(pair => new RankLine(pair.Key.Mode, pair.Key.PlayerId,
+                pair.Value.Wins, pair.Value.Losses, pair.Value.Ties,
+                pair.Value.Rating.Rating, pair.Value.Rating.RatingDeviation, pair.Value.Wins + pair.Value.Losses + pair.Value.Ties))
+            .OrderByDescending(r => r.Rating).ThenBy(r => r.RatingDeviation).ThenByDescending(r => r.Wins)
+            .ThenBy(r => r.Losses).ThenBy(r => r.PlayerId, StringComparer.Ordinal).ToArray();
     }
+
+    private sealed record RatingResult(DateTimeOffset When, Guid Match, MatchMode Mode, string First, string Second, int? Winner);
+    private sealed record Tally(Glicko2Rating Rating, int Wins, int Losses, int Ties);
+
+    private static double Score(int? winner, int seat) => winner == null ? 0.5 : winner == seat ? 1.0 : 0.0;
+
+    // Operator standings cover every finished ranked room accepted by MatchRoom (including raw
+    // operator/scheduled player ids such as "alpha"/"beta"); the player-facing ArenaIndex ladder
+    // still admits only verified device identities. MatchRoom validates ids with GameSession.ValidId.
+    private static bool ValidSeat(PlayerSeatSetup? seat) => seat != null && GameSession.ValidId(seat.PlayerId) &&
+        seat.DisplayName is { Length: >= 1 and <= 32 } && !seat.DisplayName.Any(char.IsControl) &&
+        seat.HeroId is { Length: >= 1 and <= 64 } && !seat.HeroId.Any(char.IsControl);
 }
 
-public sealed record RankLine(MatchMode Mode, string PlayerId, int Wins, int Losses, int Ties)
+// Operator/platform ladder row. Rating is the persistent Glicko-2 MMR (precise, not display-rounded);
+// Wins/Losses/Ties are all-time ranked counts. There are no stars, tiers or floors. Provisional is
+// true until the player has completed PlacementGames (10) all-time ranked games in that mode.
+public sealed record RankLine(MatchMode Mode, string PlayerId, int Wins, int Losses, int Ties,
+    double Rating, double RatingDeviation, int Games)
 {
-    public int Stars => Math.Max(0, Wins - Losses);
+    public bool Provisional => Games < Glicko2Rating.PlacementGames;
 }

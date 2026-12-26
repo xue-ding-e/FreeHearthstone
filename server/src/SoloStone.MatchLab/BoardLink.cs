@@ -12,20 +12,25 @@ internal sealed class BoardLink(string directory)
     private bool returned;
     private bool? lockedPoison;
     private (long Version,long Due)? clock;
+    private DateTime nextReattach;
     internal bool OpeningConsumed => delivered != null;
+
+    // The game writes a one-shot request when it could not enter the board or left it and wants
+    // to re-enter. Consume it; the form answers by restarting the signed stream from the opening.
+    internal bool TakeReattach(Action? report = null)
+    {
+        if (!SeatChannel.TakeBoardReattach(directory, out _)) return false;
+        report?.Invoke();
+        if (DateTime.UtcNow < nextReattach) return false;
+        nextReattach = DateTime.UtcNow.AddSeconds(1.5);
+        return true;
+    }
 
     internal void DetachBoard()
     {
-        queued.Clear();
-        delivered = latest = null;
-        result = null;
-        returned = false;
         lockedPoison = null;
         clock = null;
-        consumed = 0;
-        foreach (string name in new[] { SeatChannel.BoardFile, SeatChannel.BoardReceipt, SeatChannel.BoardAction,
-            SeatChannel.ResultFile, SeatChannel.ReturnFile, SeatChannel.ContinueFile, SeatChannel.ClockFile })
-            File.Delete(Path.Combine(directory, name));
+        ResetStream();
     }
 
     // The last state can precede the last signed visual frame. Keep the original result
@@ -50,6 +55,24 @@ internal sealed class BoardLink(string directory)
         catch (Exception error) when (error is InvalidDataException or EndOfStreamException) { return false; }
         finally { File.Delete(path); }
         return returned;
+    }
+
+    // Re-attaching a viewer starts a new signed stream (new challenge, sequence 1) for the same
+    // match. A finished result stays private to the old verdict; clear it so it cannot be
+    // republished against a different board stamp.
+    internal void ResetStream()
+    {
+        queued.Clear();
+        latest = delivered = null;
+        lockedPoison = null;
+        clock = null;
+        result = null;
+        returned = false;
+        consumed = 0;
+        foreach (string name in new[] { SeatChannel.BoardFile, SeatChannel.BoardReceipt, SeatChannel.BoardAction,
+            SeatChannel.ResultFile, SeatChannel.ReturnFile, SeatChannel.ContinueFile, SeatChannel.ClockFile,
+            SeatChannel.BoardReattach })
+            File.Delete(Path.Combine(directory, name));
     }
 
     internal bool AskContinue()

@@ -1,17 +1,54 @@
 #if ENGINE_SOURCE
 using System;
 using System.IO;
+using HarmonyLib;
 using SoloStone.MatchLink;
 using UnityEngine;
 
 internal static partial class ClientBridge
 {
     private static bool linkedContinuePressed, linkedHomeOnly;
+    // Set when a linked result is acknowledged and cleared once Home is idle again: keeps the
+    // native end screen's continue routing suppressed through the whole return transition.
+    internal static bool linkedRouteOwned;
+    private static float linkedEndDisarmAt;
+    private static EndGameScreen linkedEndScreen;
+    internal static bool LinkedEndOwned => LinkedBoardActive || linkedRouteOwned;
+
     internal static void LinkedBannerSeen()
     {
         if (!LinkedBoardActive || linkedResult == null) return;
         linkedResult.Banner(Time.realtimeSinceStartup);
+        DisarmLinkedEndScreen();
         log?.LogInfo("LINK_RESULT banner");
+    }
+
+    // The linked result overlay owns the native end screen: hide its "click to continue" hitbox
+    // and text so no native GT_VS_AI continue can leave the match for Solo Adventures/Practice.
+    internal static void LinkedEndScreenShown(EndGameScreen screen)
+    {
+        if (screen != null) linkedEndScreen = screen;
+        DisarmLinkedEndScreen();
+        LinkedBannerSeen();
+    }
+
+    internal static void DisarmLinkedEndScreen()
+    {
+        try
+        {
+            float now = Time.realtimeSinceStartup;
+            if (now < linkedEndDisarmAt) return;
+            linkedEndDisarmAt = now + .2f;
+            var screen = EndGameScreen.Get();
+            if (screen == null) screen = linkedEndScreen;
+            if (screen == null) return;
+            linkedEndScreen = screen;
+            if (screen.m_hitbox != null && screen.m_hitbox.gameObject.activeSelf)
+                screen.m_hitbox.gameObject.SetActive(false);
+            if (AccessTools.Field(typeof(EndGameScreen), "m_continueText")?.GetValue(screen) is Component text &&
+                text != null && text.gameObject.activeSelf) text.gameObject.SetActive(false);
+        }
+        catch (Exception e) { log?.LogWarning("LINK_END disarm " + e.GetType().Name); }
     }
 
     private static void ContinueLinkedResult()
@@ -27,6 +64,8 @@ internal static partial class ClientBridge
             { log?.LogWarning("LINK_RESULT return retry " + e.GetType().Name); }
         }
         log?.LogInfo(friends ? "LINK_RESULT continue" : "LINK_RESULT home");
+        // Own the native end screen before the board is released: the route latch keeps the
+        // native continue suppressed until Home is actually idle.
         NativeChallengeLobby.ResumeAfterMatch(friends);
         LeaveLinkedBoard(friends ? "正在返回好友约战…" : "本局已结束。按 F6 可再次约战。");
     }
@@ -95,6 +134,7 @@ internal static partial class NativeChallengeLobby
         routingHome = true;
         routeStarted = Time.realtimeSinceStartup;
         checkRoute = routeStarted + 2.5f;
+        ClientBridge.linkedRouteOwned = true;
     }
 
     private static bool TryResumeFriends()
@@ -105,16 +145,27 @@ internal static partial class NativeChallengeLobby
         if (ClientBridge.HomeIdle())
         {
             routingHome = false;
+            ClientBridge.linkedRouteOwned = false;
             NativeProfileSelector.Log("LINK_RESULT hub-ready");
             return resumeFriends;
         }
-        if (now - routeStarted > 30f) { routingHome = false; return false; }
-        // Only repair a completed board still sitting in GAMEPLAY. Never navigate out of
-        // another menu, a different game or an already pending transition.
-        if (now >= checkRoute && scene.GetMode() == SceneMgr.Mode.GAMEPLAY && !scene.IsTransitionNowOrPending())
+        if (!NativeLinkedRejoin.RouteActive(now, routeStarted))
         {
-            checkRoute = now + 4f;
-            NativeUIProbe.LeaveStuckScene(SceneMgr.Mode.GAMEPLAY, SceneMgr.Mode.HUB);
+            routingHome = false;
+            ClientBridge.linkedRouteOwned = false;
+            NativeProfileSelector.Log("LINK_RESULT route-timeout");
+            return false;
+        }
+        // Repair the finished board, and any stray native end-game route: a staged linked match
+        // is GT_VS_AI, so the client's own continue sends it to Solo Adventures/Practice, where
+        // the linked build has no exit. Only repair GAMEPLAY/ADVENTURE/GAME_MODE, never another
+        // menu, a different game, or an already pending transition.
+        string mode = scene.GetMode().ToString();
+        if (now >= checkRoute && NativeLinkedRejoin.RepairTarget(mode) && !scene.IsTransitionNowOrPending())
+        {
+            checkRoute = now + 2.5f;
+            string failed = NativeUIProbe.LeaveStuckScene(scene.GetMode(), SceneMgr.Mode.HUB);
+            if (failed != null) NativeProfileSelector.Log("LINK_RESULT route-retry mode=" + mode + " why=" + failed);
         }
         return false;
     }

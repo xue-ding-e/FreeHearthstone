@@ -222,7 +222,7 @@ internal sealed class BoardPrep
         if (error is PathTooLongException || win == 206)
             return (216, "路径太长。请核对目录层级，使用较短的本机路径。");
         if (win is 39 or 112)
-            return (215, "磁盘空间不足。请检查系统盘剩余空间后重试。");
+            return (215, "磁盘空间不足。请检查副本所在磁盘（默认系统盘）的剩余空间，或在准备窗口更改副本位置后重试。");
         if (error is UnauthorizedAccessException or System.Security.SecurityException || win == 5)
         {
             if (cache) return (210, "用户程序缓存访问被拒绝。请复制诊断，不需要删除锁或修改游戏文件。");
@@ -245,7 +245,7 @@ internal sealed class BoardPrep
         if (cache) return (214, "缓存准备失败。请复制诊断并核对完整安装包。");
         if (stage is BoardEvent.StartingGame or BoardEvent.StartingPlayer)
             return (230, "启动程序失败。请复制诊断，记录游戏或登录窗口是否已出现。");
-        return (220, "副本准备未完成。请检查系统盘空间、游戏版本和战网退出状态，再导出排障包。");
+        return (220, "副本准备未完成。请检查副本所在磁盘空间、游戏版本和战网退出状态，再导出排障包。");
     }
 }
 #endif

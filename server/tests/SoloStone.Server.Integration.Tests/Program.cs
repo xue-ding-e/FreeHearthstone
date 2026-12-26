@@ -15,6 +15,8 @@ if (args is ["--seat", ..])
 }
 
 if (args is ["--arena-policy"]) { await ArenaPolicyChecks.Run(); return; }
+if (args is ["--matchmaking"]) { await MatchmakingChecks.Run(); return; }
+if (args is ["--rejoin"]) { await RejoinChecks.Run(); return; }
 if (args is ["--kingsbane-only"]) { await KingsbaneNetworkChecks.Run(); return; }
 if (args.Length == 0) await KingsbaneNetworkChecks.Run();
 await PuzzleChecks.Run();
@@ -23,6 +25,8 @@ await DirectChecks.Run();
 if (args is ["--direct"]) return;
 await ChallengeChecks.Run();
 if (args is ["--challenges"]) return;
+await RejoinChecks.Run();
+await MatchmakingChecks.Run();
 
 bool matrix = args is ["--matrix", _];
 var count = args.Length == 0 ? 4 : args is ["--games" or "--matrix", var amount]

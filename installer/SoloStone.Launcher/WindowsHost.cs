@@ -177,6 +177,8 @@ namespace SoloStone
             finally { if (sandbox == null) WindowsSandbox.Recover(record.Root); }
         }
         static int RunGame(InstallRecord record,string bundle,UpdateEngine engine,bool acceptWarning,Action<string> progress,string sandbox,bool unlocked) {
+            var retained = Environment.GetEnvironmentVariable(WindowsLoader.ContinueVariable);
+            Environment.SetEnvironmentVariable(WindowsLoader.ContinueVariable, null);
             if (unlocked && sandbox != SandboxIdentity.Mods) throw new InvalidOperationException("Direct play needs an isolated installation.");
             string saves=sandbox==null?SaveRoot:Path.Combine(record.Root,PublicNames.SavesFolder);
             if (unlocked) saves=Path.Combine(saves,"unlocked");
@@ -195,7 +197,17 @@ namespace SoloStone
                 if(verdict.Kind==VerdictKind.Warning) progress(verdict.Message);
                 Hashes.Verify(record.Client,record.Files);
                 ClientIdentity.Verify(record.Client,record.IdentityFiles); // A copy without its own company name would write the key retail uses.
-                ConfigRepair.RepairAndVerify(record,bundle,progress);
+                if (retained == null) ConfigRepair.RepairAndVerify(record,bundle,progress);
+                else
+                {
+                    var installed = record.Payload;
+                    if (!unlocked || sandbox != SandboxIdentity.Mods || installed == null ||
+                        retained != record.ReleaseVersion || !WindowsLoader.Reviewed(retained, installed.SourceRevision,
+                            installed.PluginSha256, installed.EngineSha256, installed.Files))
+                        throw new InvalidOperationException("Cannot verify the installed offline components. Use the component update.");
+                    // Never mix the new bundle into this copy, even to repair a missing config.
+                    installed.Verify(record.Client);
+                }
                 if(!isolated) {
                     var programs=Executables(record);
                     if(!new HashSet<string>(FirewallPlan.Programs(record),StringComparer.OrdinalIgnoreCase).SetEquals(programs))

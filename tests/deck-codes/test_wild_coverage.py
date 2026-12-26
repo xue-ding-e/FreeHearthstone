@@ -9,9 +9,32 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 from constructed_ids import verify_rule_inputs  # noqa: E402
 from wild_coverage import classic_plays, compare_release, printing_profiles  # noqa: E402
+from verify_native_printings import verify_shards  # noqa: E402
 
 
 class ReleaseChecks(unittest.TestCase):
+    def test_native_shards_require_exact_ids_and_fail_closed(self):
+        ids = ["a", "b", "c", "d", "e"]
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            for i in range(2):
+                for kind in ("pass", "fail", "skip"):
+                    data = "\n".join(ids[i::2]) if kind == "pass" else ""
+                    (folder / f"plays.{i}-of-2.{kind}.txt").write_text(data, encoding="ascii")
+            for kind, wrong in (("pass", "a\nc\nc"), ("pass", "a\nc"), ("pass", "a\ne\nc"),
+                                ("skip", "skipped"), ("fail", "failed")):
+                with self.subTest(kind=kind, wrong=wrong):
+                    path = folder / f"plays.0-of-2.{kind}.txt"
+                    original = path.read_bytes()
+                    path.write_text(wrong, encoding="ascii")
+                    with self.assertRaises(ValueError):
+                        verify_shards(folder, ids, 2)
+                    path.write_bytes(original)
+            verified = verify_shards(folder, ids, 2)
+            self.assertEqual(verified.read_text(encoding="ascii").splitlines(), ids)
+            with self.assertRaises(FileExistsError):
+                verify_shards(folder, ids, 2)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

@@ -90,6 +90,84 @@ internal static class UiCheck
         Console.WriteLine("PASS result handoff, win/loss/tie, concede, disconnect, native and fallback, next game");
     }
 
+    private static void CheckResumeStore(string root)
+    {
+        var dir = Path.Combine(root, "resume-store");
+        Directory.CreateDirectory(dir);
+        string key = Guid.NewGuid().ToString();
+        string token = new string('a', 64);
+        var ticket = new LinkedResumeTicket("first.example:17890", key, token, "standard_casual", 2);
+        if (!ticket.Valid || !ticket.Matches("first.example:17890") || ticket.Matches("second.example:17890") ||
+            !LinkedResumeStore.Save(dir, ticket))
+            throw new Exception("resume ticket validation");
+        if (LinkedResumeStore.Load(dir) != ticket) throw new Exception("resume ticket round trip");
+        if (ticket.ToString().Contains(token) || !(ticket with { MatchId = Guid.Parse(key).ToString("N") }).Valid)
+            throw new Exception("ticket log redaction / compact match id");
+        if (LinkedResumeStore.Save(dir, ticket with { MatchId = "not-a-guid" }) ||
+            LinkedResumeStore.Save(dir, ticket with { Token = "short" }) ||
+            LinkedResumeStore.Save(dir, ticket with { Endpoint = "" }) ||
+            LinkedResumeStore.Save(dir, ticket with { Endpoint = "host\ntoken" }) ||
+            LinkedResumeStore.Save(dir, ticket with { MatchId = Guid.Empty.ToString() }) ||
+            LinkedResumeStore.Save(dir, ticket with { Mode = "unrecognised" }) ||
+            LinkedResumeStore.Save(dir, ticket with { LastReceipt = -2 }) ||
+            LinkedResumeStore.Save(dir, ticket with { Token = new string('a', 63) + "-" }))
+            throw new Exception("invalid resume ticket accepted");
+        File.WriteAllText(LinkedResumeStore.PathFor(dir), "tampered");
+        if (LinkedResumeStore.Load(dir) != null) throw new Exception("tampered resume ticket loaded");
+        LinkedResumeStore.Save(dir, ticket);
+        LinkedResumeStore.Clear(dir);
+        if (LinkedResumeStore.Load(dir) != null || File.Exists(LinkedResumeStore.PathFor(dir)))
+            throw new Exception("resume ticket not cleared");
+        if (LinkedResumeStore.Load(Path.Combine(dir, "missing")) != null) throw new Exception("missing folder loaded a ticket");
+        // A restarted helper retries a persisted ticket three times and a live saved seat five
+        // times before clearing the seat and falling back to the lobby.
+        if (LinkedRejoinPolicy.GiveUp(false, 2) || !LinkedRejoinPolicy.GiveUp(false, 3) ||
+            LinkedRejoinPolicy.GiveUp(true, 4) || !LinkedRejoinPolicy.GiveUp(true, 5))
+            throw new Exception("resume retry policy");
+        Console.WriteLine("PASS linked resume ticket store, validation and retry policy");
+    }
+
+    private static void CheckBoardReattach(string root)
+    {
+        var path = Path.Combine(root, "reattach");
+        using var link = new SeatLink(path);
+        var channel = link.Board;
+        var binding = Guid.NewGuid();
+        var match = Guid.NewGuid();
+        var first = new BoardFrameDto(binding.ToString("N"), match.ToString(), 1, 1, 0, false, [new(19, [4])]);
+        channel.Enqueue(first, "standard_casual");
+        var frame = SeatChannel.ReadBoard(path);
+        if (frame.Stamp.Sequence != 1 || frame.Stamp.Version != 0) throw new Exception("opening frame");
+        SeatChannel.Acknowledge(path, frame.Stamp);
+        channel.PollBoard(null, false);
+        channel.Enqueue(first with { Sequence = 2, Version = 1, Packets = [] }, "standard_casual");
+        frame = SeatChannel.ReadBoard(path);
+        if (frame.Stamp.Sequence != 2 || frame.Stamp.Version != 1) throw new Exception("live stream continuation");
+        // A failed/left board asks for the same match to be re-served; the request is one-shot and
+        // repeated requests inside the throttle interval are consumed but not acted on.
+        int reports = 0;
+        SeatChannel.RequestBoardReattach(path, Guid.NewGuid());
+        if (!channel.TakeReattach(() => reports++) || reports != 1) throw new Exception("reattach request not taken");
+        SeatChannel.RequestBoardReattach(path, Guid.NewGuid());
+        if (channel.TakeReattach(() => reports++)) throw new Exception("reattach throttle ignored");
+        if (File.Exists(Path.Combine(path, SeatChannel.BoardReattach))) throw new Exception("reattach request not consumed");
+        Thread.Sleep(1600);
+        SeatChannel.RequestBoardReattach(path, Guid.NewGuid());
+        if (!channel.TakeReattach(() => reports++)) throw new Exception("reattach not allowed after the interval");
+        // Re-serving the match: ResetStream retires the old stream; a new binding at sequence 1 at
+        // the current version is a fresh replay of the same match, not a gap.
+        channel.ResetStream();
+        if (File.Exists(Path.Combine(path, SeatChannel.BoardFile)) || File.Exists(Path.Combine(path, SeatChannel.ResultFile)))
+            throw new Exception("old stream survived reset");
+        var replay = new BoardFrameDto(Guid.NewGuid().ToString("N"), match.ToString(), 1, 1, 5, false, [new(19, [9, 9])]);
+        channel.Enqueue(replay, "standard_casual");
+        var resumed = SeatChannel.ReadBoard(path);
+        if (resumed.Stamp.Sequence != 1 || resumed.Stamp.Version != 5 ||
+            resumed.Stamp.Binding != Guid.ParseExact(replay.Challenge, "N"))
+            throw new Exception("replayed stream did not restart at the current state");
+        Console.WriteLine("PASS board reattach request, throttle, stream reset and replayed opening");
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -127,7 +205,10 @@ internal static class UiCheck
         var server = Task.Run(() => host.RunAsync(stop.Token));
         try
         {
+            SeatShortcutChecks.Run();
             CheckBoardQueue(root.FullName);
+            CheckResumeStore(root.FullName);
+            CheckBoardReattach(root.FullName);
             if (args is ["--board-only"]) return 0;
             // Automation uses disposable identities and a separate settings directory.
             using var a = new SeatForm(ep, false, true, device: new FriendIdentity(false, ECDsa.Create(ECCurve.NamedCurves.nistP256)));

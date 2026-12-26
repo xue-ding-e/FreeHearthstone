@@ -72,6 +72,9 @@ internal sealed partial class SeatForm
     private void PublishArena()
     {
         if (!ArenaActive || IsDisposed || Disposing) return;
+        // A revision that ended without its resent notice (older host, race with accept, expiry)
+        // restores the deck the server still holds before the desktop state is rebuilt.
+        ReconcileInviteDeck();
         var state = terminalSnapshot ?? client?.State;
         var view = state?.PlayerView;
         string stage = ended ? "finished" : saved != null ? link?.Board.OpeningConsumed == true ? "playing" :
@@ -93,7 +96,12 @@ internal sealed partial class SeatForm
             seconds = state?.DisplayUntilUtcMs is long until ? Math.Max(0,(until-DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+999)/1000) : -1,
             available = pending == null && connected && self != null && saved == null && !composing && !lobbyBusy,
             roster, decks = list, selected = ArenaPicked, queued = arenaQueued, assigned = invitation?.Assigned == true,
-            other_ready = invitation?.OtherReady == true, invite = invitation?.Id ?? "", incoming = Receiving, opponent = view?.Opponent.DisplayName ?? Rival?.Name ?? "",
+            self_ready = invitation?.SelfReady == true, other_ready = invitation?.OtherReady == true,
+            invite = invitation?.Id ?? "", invite_expires = invitation?.Expires.ToUnixTimeMilliseconds() ?? 0,
+            // The deck picker stays usable for the waiting sender of a direct invite and for a
+            // recipient choosing a deck; confirmed quick-match seats lock the submitted deck.
+            deck_adjustable = saved == null && Mode?.Id == loaded && DeckAdjustable,
+            incoming = Receiving, opponent = view?.Opponent.DisplayName ?? Rival?.Name ?? "",
             revision=state?.Version ?? -1, turn = state?.Turn ?? 0, outcome = !ended || view == null ? 0 : state!.WinnerSeat is not int winner ? 0 : winner == view.Seat ? 1 : -1,
             reason = state?.EndReason ?? "", result_action = returnTicket, problem = boardProblem, retry = !connected && session == null, denied = gateway?.Rejected == true
         }, ProtocolJson.Options);
@@ -210,7 +218,7 @@ internal sealed partial class SeatForm
                 }
                 if (arenaQueued) { Feedback("请先取消快速匹配。"); continue; }
                 if (request is ["personal",var title,var code] && title.Length <= 48 && !title.Any(char.IsControl) &&
-                    (invitation == null || Receiving) && Mode.Id == loaded && !Drafting)
+                    DeckAdjustable && Mode.Id == loaded && !Drafting)
                 {
                     try
                     {
@@ -219,6 +227,9 @@ internal sealed partial class SeatForm
                         picked = (deck.SelectedItem as DeckItem)?.Deck;
                         BoardLog.Current?.Record(BoardEvent.DeckApplied);
                         Feedback("已通过当前模式的本地校验，可在对战页核对并邀请好友。");
+                        // A waiting inviter's personal deck replaces the pending challenge's deck
+                        // through the same validated revision path as the preset deck list.
+                        await AfterDeckChanged();
                     }
                     catch (SoloStone.Server.Core.MatchException ex)
                     {
@@ -249,12 +260,15 @@ internal sealed partial class SeatForm
                     await FetchDecks();
                 }
                 else if (request is ["deck", var format, var index] && format == Mode.Id && format == loaded &&
-                    (invitation == null || Receiving) && int.TryParse(index,out int at) && at >= 0 && at < deck.Items.Count)
+                    DeckAdjustable && int.TryParse(index,out int at) && at >= 0 && at < deck.Items.Count)
                 {
                     deck.SelectedIndex = at;
                     picked = (deck.Items[at] as DeckItem)?.Deck;
                     if (picked?.Id != "linked") transientDeck = null;
                     BoardLog.Current?.Record(BoardEvent.DeckApplied);
+                    // While waiting for the friend's answer the replacement is sent as a revision;
+                    // this is the desktop's "switch deck while the invite is pending" path.
+                    await AfterDeckChanged();
                 }
                 else if (request is ["invite", var person, var chosen, var idx, var profileId] &&
                     profileId==(SelectedProfile?.Id??"default") && PlayerIdentity.IsId(person) &&

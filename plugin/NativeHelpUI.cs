@@ -23,7 +23,7 @@ internal static class NativeHelpUI
     private static ManualLogSource log;
     // Launch lane (OfflineProbe sets it); -1 until known, which keeps the browser closed.
     internal static int Lane = -1;
-    private static UIBButton homeButton, statsButton, creditsButton;
+    private static UIBButton homeButton, statsButton, creditsButton, puzzleButton;
     private static Camera camera;
     private static bool disabled;
     private static string homeAppliedLabel, creditsAppliedLabel;
@@ -32,6 +32,8 @@ internal static class NativeHelpUI
     internal static UIBButton HomeButton => homeButton != null && homeButton.gameObject.activeInHierarchy ? homeButton : null;
     internal static UIBButton StatsButton => statsButton != null && statsButton.gameObject.activeInHierarchy ? statsButton : null;
     internal static UIBButton CreditsButton => creditsButton != null && creditsButton.gameObject.activeInHierarchy ? creditsButton : null;
+    internal static UIBButton PuzzleButton => puzzleButton != null && puzzleButton.gameObject.activeInHierarchy ? puzzleButton : null;
+    internal const string PuzzleButtonObject = "SoloStonePuzzleButton";
 
     internal static void Initialize(Harmony harmony, ManualLogSource logger)
     {
@@ -236,9 +238,11 @@ internal static class NativeHelpUI
                 try { if (homeButton != null) UnityEngine.Object.Destroy(homeButton.gameObject); } catch { }
                 try { if (statsButton != null) UnityEngine.Object.Destroy(statsButton.gameObject); } catch { }
                 try { if (creditsButton != null) UnityEngine.Object.Destroy(creditsButton.gameObject); } catch { }
+                try { if (puzzleButton != null) UnityEngine.Object.Destroy(puzzleButton.gameObject); } catch { }
                 homeButton = null;
                 statsButton = null;
                 creditsButton = null;
+                puzzleButton = null;
                 homeAppliedLabel = null;
                 creditsAppliedLabel = null;
                 log?.LogError("NATIVE_HELP home button disabled after failure: " + error);
@@ -256,7 +260,7 @@ internal static class NativeHelpUI
             && !SceneMgr.Get().IsTransitioning() && UniversalInputManager.Get()?.IsDialogActive() != true
             && DialogManager.Get()?.ShowingDialog() != true
             && !(shop != null && shop.IsOpen()) && !NativeRewardUI.BlocksHome && !NativeAchievements.Active
-            && !NativeProfileSelector.BlocksHome && !NativeStatsScreen.IsOpen && !creditsFlow.Pending;
+            && !NativeProfileSelector.BlocksHome && !NativeStatsScreen.IsOpen && !creditsFlow.Pending && !NativePuzzleMode.LibraryOpen;
     }
 
     private static void TickHelp(bool atHome)
@@ -267,6 +271,7 @@ internal static class NativeHelpUI
             if (homeButton != null && homeButton.gameObject.activeSelf) homeButton.gameObject.SetActive(false);
             if (statsButton != null && statsButton.gameObject.activeSelf) statsButton.gameObject.SetActive(false);
             if (creditsButton != null && creditsButton.gameObject.activeSelf) creditsButton.gameObject.SetActive(false);
+            if (puzzleButton != null && puzzleButton.gameObject.activeSelf) puzzleButton.gameObject.SetActive(false);
             return;
         }
         string homeLabel = LocalUiText.Get("help.button", NativeHelpText.ButtonLabel);
@@ -282,9 +287,18 @@ internal static class NativeHelpUI
         else if (creditsAppliedLabel != creditsLabel) { creditsButton.SetText(creditsLabel); creditsAppliedLabel = creditsLabel; }
         if (!creditsButton.gameObject.activeSelf) creditsButton.gameObject.SetActive(true);
         Place(bar, gear, creditsButton, creditsLabel, 2);
+        if (NativePuzzleMode.Enabled)
+        {
+            string puzzleLabel = LocalUiText.Get("puzzle.button", "Puzzles");
+            if (puzzleButton == null) puzzleButton = Create(bar, gear, PuzzleButtonObject, puzzleLabel, OpenPuzzles);
+            if (!puzzleButton.gameObject.activeSelf) puzzleButton.gameObject.SetActive(true);
+            Place(bar, gear, puzzleButton, puzzleLabel, 3);
+        }
+        else if (puzzleButton != null && puzzleButton.gameObject.activeSelf) puzzleButton.gameObject.SetActive(false);
     }
 
     private static bool OpenStats() { NativeStatsScreen.Open(); return NativeStatsScreen.IsOpen; }
+    private static bool OpenPuzzles() { NativePuzzleMode.OpenLibrary(); return NativePuzzleMode.LibraryOpen; }
 
     private static UIBButton Create(BnetBar bar, BnetBarMenuButton gear, string name, string label, Func<bool> release)
     {

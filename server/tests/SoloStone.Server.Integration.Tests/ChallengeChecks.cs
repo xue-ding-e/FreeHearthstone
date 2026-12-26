@@ -147,9 +147,16 @@ internal static class ChallengeChecks
             Check(a.State!.WinnerSeat == 2 && b.State!.WinnerSeat == 2, "private match settled on both sides");
             await c.SendAsync(ArenaSummary, new ArenaQueryDto(), ct);
             var list = (await Expect(c, ArenaSummary, ct)).Read<ArenaSummaryDto>();
-            Check(list.Ranks.Length == 2 && list.Ranks[0].Wins == 1 && list.Ranks[1].Losses == 1 &&
-                list.Participants == 2 && list.History.Length == 0 && list.Ranks.All(r => !r.Self),
-                "public standings ordered, third player has no private history");
+            Check(list.Ranks.Length == 0 && list.Unranked is { Length: 0 } && list.Placements is { Length: 0 } &&
+                list.Participants == 2 && list.History.Length == 0,
+                "casual game is unranked: no ladder row, no placement, third player has no private history");
+            async Task<ArenaSummaryDto> SummaryOf(MatchClient player, string season = "all")
+            {
+                await player.SendAsync(ArenaSummary, new ArenaQueryDto(season), ct);
+                return (await Expect(player, ArenaSummary, ct)).Read<ArenaSummaryDto>();
+            }
+            // a and b played a room on these connections, so their own views are read after reconnecting
+            // below; standard_casual must only ever surface as personal Unranked stats (see restart loop).
             await c.SendAsync(ArenaSummary, new ArenaQueryDto("invalid"), ct);
             await Refused(c, "invalid_season", ct);
             Console.WriteLine("PASS player standings require identity, rank both seats, separate private history, validate season");
@@ -171,29 +178,35 @@ internal static class ChallengeChecks
                         {
                             await player.SendAsync(ArenaSummary,new ArenaQueryDto(season),ct);
                             var summary = (await Expect(player,ArenaSummary,ct)).Read<ArenaSummaryDto>();
-                            var mine = summary.Ranks.Single(r => r.Self);
+                            var mine = summary.Unranked!.Single();
                             Check(summary.History is [{ Reason: "concede" }] && summary.History[0].Outcome == item.Item2 &&
-                                summary.Season == season && mine.Wins + mine.Losses == 1 && mine.Stars == 0 &&
-                                mine.Mode == "standard_casual" && summary.Participants == 2, "personal stats, monthly and all-time");
+                                summary.Season == season && summary.Ranks.Length == 0 &&
+                                summary.Placements is { Length: 0 } && summary.Participants == 2, "personal stats, monthly and all-time");
+                            Check(mine.Mode == "standard_casual" && mine.Wins == (item.Item2 > 0 ? 1 : 0) &&
+                                mine.Losses == (item.Item2 < 0 ? 1 : 0) && mine.Ties == 0 &&
+                                mine.Streak == (item.Item2 > 0 ? 1 : 0), "unranked record after restart");
                             var json = JsonSerializer.Serialize(summary,ProtocolJson.Options);
                             Check(!json.Contains("deck_card_ids") && !json.Contains("private_proof_key") && !json.Contains(aId) &&
-                                !json.Contains("opening_proofs") && !json.Contains(bId),"no private replay fields or complete identifiers");
+                                !json.Contains("opening_proofs") && !json.Contains(bId) && !json.Contains("stars") &&
+                                !json.Contains("rating"), "no private replay fields, stars, MMR or complete identifiers for a casual game");
                         }
                     }
                 }
                 finally { shutdown.Cancel(); await pump; }
             }
             Console.WriteLine("PASS restart, malformed log isolation, monthly rankings, both perspectives, no private fields");
-            async Task<MatchClient> JoinArena(string name)
+            async Task<MatchClient> JoinArena(string name, ECDsa key)
             {
                 var player = await MatchClient.ConnectAsync(endpoint,host.Rulesets,ct,PlayerIdentity.AssignmentClient);
-                using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
                 await Login(player,key,name);
                 return player;
             }
-            await using var x = await JoinArena("同服甲");
-            await using var y = await JoinArena("同服乙");
-            await using var z = await JoinArena("同服丙");
+            using var keyX = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var keyY = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            using var keyZ = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            await using var x = await JoinArena("同服甲", keyX);
+            await using var y = await JoinArena("同服乙", keyY);
+            await using var z = await JoinArena("同服丙", keyZ);
             async Task Queue(MatchClient player,string mode, bool join,string expected)
             {
                 await player.SendAsync(ArenaQueue,new QueueRequestDto(mode,join),ct);
@@ -233,10 +246,60 @@ internal static class ChallengeChecks
             Check(x.Ready!.MatchId==z.Ready!.MatchId,"only one queue room");
             await x.SendAsync(ProtocolMessageTypes.Action,new ClientActionDto { Kind=ClientActionKind.Concede },ct);
             foreach (var peer in new[] {x,z}){await Expect(peer,EventBatch,ct);await Expect(peer,StateSnapshot,ct);}
-            await y.SendAsync(ArenaSummary,new ArenaQueryDto(),ct);
-            var ranks=(await Expect(y,ArenaSummary,ct)).Read<ArenaSummaryDto>().Ranks.Where(r=>r.Mode==ladder).OrderBy(r=>r.Rank).ToArray();
-            Check(ranks.Length==2 && ranks[0].Stars==1 && ranks[1].Stars==0,"ranked queue updates both stars");
-            Console.WriteLine("PASS quick pairing, mode isolation, cancel, challenge exclusion, decline, both ready, ranked settlement");
+            var xId = accepted.From.Id;
+            var zId = accepted.To.Id;
+            // Persistent ladder state after a real ranked settlement: the loser drops below 1500, the
+            // winner rises above it, both remain provisional (1 of 10) and no stars exist.
+            var ladderIndex = new ArenaIndex(journal.FullName);
+            var xRating = ladderIndex.MatchRating(ladder, xId);
+            var zRating = ladderIndex.MatchRating(ladder, zId);
+            Check(xRating.Games == 1 && zRating.Games == 1 && xRating.Provisional && zRating.Provisional,
+                "one ranked game leaves both players provisional");
+            Check(xRating.Rating < 1500 && zRating.Rating > 1500 && zRating.Rating > xRating.Rating,
+                $"ranked settlement: winner above 1500, loser below, winner above loser ({zRating.Rating} vs {xRating.Rating})");
+            Check(Math.Abs((zRating.Rating - 1500) - (1500 - xRating.Rating)) < 1e-6 &&
+                Math.Abs(zRating.RatingDeviation - xRating.RatingDeviation) < 1e-6,
+                "equal-rating ranked settlement is symmetric in MMR and RD");
+            Check(xRating.RatingDeviation is >= 50 and <= 350 && zRating.RatingDeviation is >= 50 and <= 350,
+                "ranked settlement keeps RD in operational bounds");
+            Check(ladderIndex.MatchRating(ladder, "hou-" + new string('0', 32)).Rating == 1500 &&
+                ladderIndex.MatchRating(ladder, "hou-" + new string('0', 32)).Games == 0, "unknown player starts unrated");
+            var standings = new MatchJournal(journal.FullName).Standings();
+            var xRow = standings.Single(r => r.PlayerId == xId);
+            var zRow = standings.Single(r => r.PlayerId == zId);
+            Check(standings.Count == 2 && Math.Abs(xRow.Rating - xRating.Rating) < 1e-9 &&
+                Math.Abs(zRow.Rating - zRating.Rating) < 1e-9 && xRow.Games == 1 && xRow.Provisional &&
+                zRow.Wins == 1 && xRow.Losses == 1 && zRow.Rating > xRow.Rating,
+                "operator standings MMR matches the persistent ladder MMR (no stars)");
+            // Reconnect as the same identities to read the post-match player views; a connection that
+            // played a match cannot query the lobby until it reconnects (existing contract).
+            await x.DisposeAsync();
+            await z.DisposeAsync();
+            for (int i = 0; i < 200 && host.OnlineCount != 4; i++) await Task.Delay(20, ct);
+            Check(host.OnlineCount == 4, "old ranked connections released");
+            await using var x2 = await JoinArena("同服甲", keyX);
+            await using var z2 = await JoinArena("同服丙", keyZ);
+            var yView = await SummaryOf(y);
+            Check(yView.Ranks.Length == 0 && yView.Unranked is { Length: 0 } && yView.Placements is { Length: 0 } &&
+                yView.History.Length == 0 && yView.Participants == 4,
+                "provisional players are absent from the ladder; third party sees no private stats");
+            var xView = await SummaryOf(x2);
+            var zView = await SummaryOf(z2);
+            Check(xView.Ranks.Length == 0 && zView.Ranks.Length == 0, "players with fewer than 10 ranked games are not placed");
+            Check(xView.Placements is [{ Mode: "standard_ranked", Games: 1, Required: 10 }] &&
+                zView.Placements is [{ Mode: "standard_ranked", Games: 1, Required: 10 }],
+                "placement progress appears only for ranked modes with 0 < games < 10");
+            Check(xView.Unranked is { Length: 0 } && zView.Unranked is { Length: 0 } && xView.Participants == 4 &&
+                zView.Participants == 4 && xView.Season == "all", "ranked games do not create unranked rows");
+            Check(xView.History is [{ Mode: "standard_ranked", Outcome: -1, Reason: "concede" }] &&
+                zView.History is [{ Mode: "standard_ranked", Outcome: 1, Reason: "concede" }] &&
+                xView.History[0].Rival == "同服丙" && zView.History[0].Rival == "同服甲",
+                "ranked history is per player and records the queue mode");
+            var rankedJson = JsonSerializer.Serialize(xView, ProtocolJson.Options);
+            Check(!rankedJson.Contains("stars") && !rankedJson.Contains("deck_card_ids") && !rankedJson.Contains("private_proof_key") &&
+                !rankedJson.Contains(aId) && !rankedJson.Contains(bId) && !rankedJson.Contains(xId) && !rankedJson.Contains(zId),
+                "ranked summary has no stars, private fields or complete player identifiers");
+            Console.WriteLine("PASS quick pairing, mode isolation, cancel, challenge exclusion, decline, both ready, Glicko-2 ranked settlement and placements");
             Console.WriteLine("PASS stable player numbers, verified identities, direct challenges, privacy, cancel, decline, disconnect and settlement");
         }
         finally { cancel.Cancel(); await run; journal.Delete(true); }

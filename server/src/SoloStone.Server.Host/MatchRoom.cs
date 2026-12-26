@@ -186,6 +186,9 @@ internal sealed partial class MatchRoom
             int index = Array.FindIndex(seats, seat => seat != null && seat.Token == attempt.ResumeToken);
             if (closed || index < 0 || seats[index]!.Peer != null || seats[index]!.Deadline is not DateTimeOffset until || until <= now)
                 throw new MatchException("resume_refused");
+            // A finished room is kept resumable until its result retention expires (at least the
+            // reconnect window), so a game that died on the result screen reopens the confirmed outcome.
+            if (game?.Phase == MatchPhase.Finished && now >= expires) throw new MatchException("resume_refused");
             var missing = game?.PublicReceiptsAfter(attempt.LastReceipt);
             Bind(peer, index + 1, request);
             Publish(peer, request, game == null ? null : game.BuildSnapshot(index + 1) with { RestoredProofs = missing });
@@ -281,9 +284,15 @@ internal sealed partial class MatchRoom
         game = next;
     }
 
+    // Inactive room cleanup is independent of the turn clock and seat deadlines. A
+    // live room must not disappear while a cold client is still inside its 240 s grace.
+    internal static TimeSpan Retention(bool finished, int reconnectSeconds) => finished
+        ? TimeSpan.FromSeconds(Math.Max(120, 2L * reconnectSeconds))
+        : TimeSpan.FromMinutes(60);
+
     private void Broadcast(Peer? actor, string? request, ActionResult result)
     {
-        expires = DateTimeOffset.UtcNow.AddMinutes(game!.Phase == MatchPhase.Finished ? 2 : 60);
+        expires = DateTimeOffset.UtcNow + Retention(game!.Phase == MatchPhase.Finished, reconnect);
         // Time can also advance a match when both peers are temporarily disconnected.
         if (info.Rules.Tuning?.Clock is { } limits && seats.All(s=>s?.Peer==null))
             clocks.Observe(game.BuildSnapshot(1),limits,clocks.Now);
@@ -306,8 +315,12 @@ internal sealed partial class MatchRoom
             if (!ReferenceEquals(seat.Peer, peer)) return;
             seat.Peer = null;
             visual[peer.Seat - 1] = null;
-            if (closed || game?.Phase == MatchPhase.Finished) return;
+            if (closed) return;
             seat.Deadline = DateTimeOffset.UtcNow.AddSeconds(reconnect);
+            // A finished room keeps each seat resumable for the same window as a live one, so a
+            // game that crashed on the result screen can reopen the confirmed outcome instead of
+            // watching the room vanish the moment the last connection drops (Expire below).
+            if (game?.Phase == MatchPhase.Finished) return;
             seats[2 - peer.Seat]?.Peer?.Send(ProtocolMessageTypes.PeerStatus, new PeerStatusDto(false, reconnect), version: Version);
         }
     }
@@ -328,7 +341,7 @@ internal sealed partial class MatchRoom
             if (closed) return true;
             if (SettleDeadline(clocks.Now)) return closed;
             if (game?.Phase == MatchPhase.Finished)
-                return now >= expires || seats.All(p => p?.Peer == null);
+                return now >= expires;
             if (now >= expires) { Close("room_expired"); return true; }
             if (info.Practice && seats[0]!.Peer != null && now >= nextPractice && game != null)
             {

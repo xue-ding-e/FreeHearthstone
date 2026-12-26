@@ -4,6 +4,53 @@ using System.Reflection.PortableExecutable;
 using System.Text;
 using SoloStone.ClientSetup;
 
+if (args is ["--inspect-update-feed"])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    var published = await SignedUpdates.Latest(timeout.Token);
+    Console.WriteLine($"Verified publisher channel {published.Display}, newer than preview.16={published.NewerThan("platform-v0.9.0-preview.16")}");
+    return;
+}
+if (args is ["--verify-update-pair", var previousSource, var currentSource, var destination])
+{
+    if (Directory.Exists(destination) || File.Exists(destination)) throw new InvalidDataException("Choose a new test folder");
+    Directory.CreateDirectory(destination);
+    var sources = new[] { previousSource, currentSource };
+    var offers = sources.Select(dir => SignedUpdates.Verify(File.ReadAllBytes(Path.Combine(dir, "windows-x64.txt")))).ToArray();
+    Check(offers[1].NewerThan(offers[0].Tag), "expected an ordered release pair");
+    for (int i = 0; i < sources.Length; i++)
+    {
+        var offer = offers[i];
+        string path = UpdateInstall.ArchivePath(destination, offer.Display);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var input = File.OpenRead(Path.Combine(sources[i], SignedUpdates.AssetName));
+        await offer.Receive(input, path, new Progress<int>(), default);
+        foreach (string mode in new[] { UpdateInstall.Portable, UpdateInstall.Installed })
+        {
+            var extracted = UpdateInstall.Stage(destination, offer, mode, path);
+            Check(UpdateInstall.VerifiedForStart(destination, mode, offer.Display, offer)?.Executable == extracted.Executable,
+                "the staged release must pass a fresh validation before launch");
+            Console.WriteLine($"PASS signed {mode} {offer.Display} streamed, verified, staged and reverified");
+        }
+    }
+    foreach (string mode in new[] { UpdateInstall.Portable, UpdateInstall.Installed })
+    {
+        var rollback = UpdateInstall.PreviousVersion(mode, destination, offers[1].Display);
+        Check(rollback == offers[0].Display && UpdateInstall.VerifiedForStart(destination, mode, rollback)?.Tag == offers[0].Tag,
+            "rollback must verify the old signature offline in either mode");
+        Console.WriteLine($"PASS {mode} rollback receipt, ZIP and extracted tree verified offline");
+    }
+    return;
+}
+if (args is ["--inspect-components", var installedRoot, var bundleExe])
+{
+    var copy = InstalledCopyInfo.Read(installedRoot) ?? throw new InvalidDataException("Missing copy record");
+    var next = InstalledCopyInfo.Bundled(bundleExe) ?? throw new InvalidDataException("Missing runtime manifest");
+    bool verified = copy.Intact(installedRoot);
+    Console.WriteLine($"reviewed={verified} files={copy.Files.Count} changes={copy.Changes(next, false)}");
+    Environment.ExitCode = verified ? 0 : 1;
+    return;
+}
 if (args is ["--lifetime-fixture"])
 {
     Console.WriteLine("READY");
@@ -34,6 +81,7 @@ static void Check(bool value, string problem)
 }
 
 DistributionTests.Run();
+BoardPathChecks.Run();
 if (args is ["--backup"]) { BackupChecks.Run(); return; }
 if (args is ["--distribution"]) { BackupChecks.Run(); return; }
 BackupChecks.Run();
@@ -171,6 +219,7 @@ try
     }
     Console.WriteLine("PASS private endpoint selection, safe role arguments and personal input detection");
     await DownloadChecks.Run(temp.FullName);
+    await UpdateChecks.Run(temp.FullName);
     if (args is ["--bootstrap", var bootstrapExe, var launcherFile, var tag, var origin])
     {
         using var reader = new StreamReader(Resource(bootstrapExe, "SoloStone.Download.txt"));

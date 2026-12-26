@@ -21,8 +21,36 @@ internal static partial class ClientBridge
     private static BoardResultFlow linkedResult;
     private static float linkedResultPoll;
     private static long linkedDeadline;
+    private static float linkedReattachAt = -10f;
 
     internal static bool LinkedBoardActive => linkedBoard != null;
+    private static float retryBoardUntil, nextBoardRetry;
+    private static Guid retryMatch;
+    private static int retrySeat;
+
+    // An idle native picker or a read-only collection is as safe as the Hub for a
+    // challenge. Never navigate away from a deck edit, reward, pending transition or match.
+    internal static bool LinkedMenuIdle()
+    {
+        if (match != null || LocalLadder.Profile == null || !SceneMgr.IsInitialized()) return false;
+        var scene = SceneMgr.Get();
+        if (scene.GetMode() == SceneMgr.Mode.HUB) return HomeIdle();
+        var input = UniversalInputManager.Get();
+        bool editing = scene.GetMode() == SceneMgr.Mode.COLLECTIONMANAGER &&
+            (CollectionManager.Get() == null || CollectionManager.Get().GetEditedDeck() != null);
+        return NativeLinkedRejoin.SafeMenu(scene.GetMode().ToString(), editing,
+            input == null || input.IsDialogActive() || scene.IsTransitionNowOrPending() ||
+            NativeRewardUI.BlocksHome || NativeAchievements.Active || NativeProfileSelector.BlocksHome ||
+            LocalLadder.Profile.PendingRewardPresentation != null || LocalLadder.Profile.PackRevealPending);
+    }
+
+    private static void AwaitMatchingOpening(Guid id, int seat)
+    {
+        retryMatch = id;
+        retrySeat = seat;
+        nextBoardRetry = Time.realtimeSinceStartup + .25f;
+        retryBoardUntil = nextBoardRetry + 30f;
+    }
 
     private static void LinkedNotice(string text)
     {
@@ -50,30 +78,89 @@ internal static partial class ClientBridge
         GUI.Box(new Rect((Screen.width - width) / 2, 8, width, 36), linkedNote);
     }
 
+    // Ask the companion to re-publish the current match from its opening on a fresh signed stream.
+    // Used when F10 could not enter, after leaving the board, or when F11 resumes the previous match.
+    internal static void RequestBoardReattach(string directory)
+    {
+        if (string.IsNullOrEmpty(directory)) return;
+        float now = Time.realtimeSinceStartup;
+        if (!NativeLinkedRejoin.ShouldRequestReattach(now, linkedReattachAt)) return;
+        linkedReattachAt = now;
+        try
+        {
+            SeatChannel.RequestBoardReattach(directory, Guid.NewGuid());
+            log?.LogInfo("LINK_BOARD reattach-request");
+        }
+        catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException)
+        { log?.LogWarning("LINK_BOARD reattach-request failed: " + e.GetType().Name); }
+    }
+
+    private static BoardDisplay ReadFreshOpening(string directory)
+    {
+        var first = SeatChannel.ReadBoard(directory);
+        bool history = false, choices = false;
+        foreach (var packet in first.Packets)
+        {
+            if (packet.Kind == 19) history = true;
+            else if (packet.Kind == 17) choices = true;
+        }
+        if (!NativeLinkedRejoin.AcceptableOpening(first.Stamp.Sequence, first.Finished, first.Stamp.Version, history, choices))
+            throw new InvalidDataException("invalid_opening");
+        // A mid-match rebuild replays the opening history into the first frame; it is never empty.
+        if (first.Stamp.Version > 0 && first.Packets.Length == 0) throw new InvalidDataException("empty_resume");
+        return first;
+    }
+
     // Called only by NativeLinkedSeat after checking for the opted-in Mods installation.
-    internal static bool PollLinkedBoard(string directory)
+    // F10 enters or leaves the board. F11 resumes/re-syncs the previous match: it enters directly
+    // when a fresh stream is already waiting, otherwise it asks the companion to re-publish it.
+    internal static bool PollLinkedBoard(string directory, bool rejoinKey = false)
     {
         if (!Application.isFocused) return LinkedBoardActive;
         bool enterFromLobby = NativeChallengeLobby.TakeEnterBoard();
-        if (!enterFromLobby && !Input.GetKeyDown(KeyCode.F10)) return LinkedBoardActive;
+        bool request = enterFromLobby || rejoinKey || Input.GetKeyDown(KeyCode.F10);
+        float now = Time.realtimeSinceStartup;
+        bool retry = !request && !LinkedBoardActive && retryBoardUntil > 0 && now < retryBoardUntil;
+        if (retry && Input.GetKeyDown(KeyCode.Escape)) { retryBoardUntil = 0; return false; }
+        if (retry && (now < nextBoardRetry || !LinkedMenuIdle())) return false;
+        if (!request && !retry) return LinkedBoardActive;
+        if (retry) nextBoardRetry = now + .5f;
+        else retryBoardUntil = 0;
         if (LinkedBoardActive)
         {
             if (enterFromLobby) return true;
+            // At a terminal result both keys continue (the overlay's current behaviour).
             if (linkedResult?.Terminal == true) { ContinueLinkedResult(); return true; }
-            LeaveLinkedBoard("已退出棋盘显示。对局仍由玩家窗口管理。");
+            if (rejoinKey)
+            {
+                RequestBoardReattach(directory);
+                LinkedNotice("正在重新同步当前对局，就绪后自动回到棋盘。");
+                return true;
+            }
+            LeaveLinkedBoard("已退出棋盘显示。对局仍在进行，按 F10 可重新进入。");
             return true;
         }
-        if (!HomeIdle() || match != null) return false;
+        if (!LinkedMenuIdle())
+        {
+            LinkedNotice("请先完成编辑、弹窗或当前对局，再按 F11 继续。");
+            return LinkedBoardActive;
+        }
+        if (retry && !File.Exists(Path.Combine(directory, SeatChannel.BoardFile))) return false;
         try
         {
-            var first = SeatChannel.ReadBoard(directory);
-            if (first.Stamp.Sequence != 1 || first.Stamp.Version != 0 || first.Finished ||
-                !first.Packets.Any(p => p.Kind == 19) || !first.Packets.Any(p => p.Kind == 17))
-                throw new InvalidDataException("invalid_opening");
+            var first = ReadFreshOpening(directory);
+            if (retry && retryMatch != Guid.Empty && (first.Stamp.Match != retryMatch || first.Stamp.Seat != retrySeat))
+            {
+                retryBoardUntil = 0;
+                LinkedNotice("原对局已变更，请重新确认后进入。");
+                return false;
+            }
             EnsureCanStart();
+            retryBoardUntil = 0;
             linkedDirectory = directory;
             linkedBoard = first;
             linkedResult = new BoardResultFlow();
+            linkedRouteOwned = false;
             CheckLinkedSeat();
             matchId = first.Stamp.Match.ToString("N");
             match = new NativeMatch(Send) { MatchId = matchId, IsWild = first.Format == 1 };
@@ -83,14 +170,35 @@ internal static partial class ClientBridge
             Choices = (id, picks) => SubmitLinked("choice", id, 0, 0, -1, 0, picks);
             Concede = () => SubmitLinked("concede", 0, 0, 0, -1, 0, null);
             QueueStagedMatch(false);
-            LinkedNotice("好友对战 · F8 牌序 · 对局中请勿重复按 F10");
+            log?.LogInfo("LINK_BOARD enter version=" + first.Stamp.Version + " packets=" + first.Packets.Length);
+            LinkedNotice(first.Stamp.Version == 0
+                ? "好友对战 · F8 牌序 · 对局中请勿重复按 F10"
+                : "已恢复进行中的对局 · F8 牌序 · F11 重新同步 · 请勿重复按 F10");
         }
         catch (Exception error)
         {
             log?.LogWarning("Platform board not opened: " + error.GetType().Name);
             if (LinkedBoardActive && match != null) ReleaseMatch(match);
             ClearLinkedBoard();
-            LinkedNotice("还不能进入棋盘。请在游戏主页按 F6 查看本局状态。");
+            // A board that is expected (the companion already verified an opening, or we are
+            // resuming with F11) is re-served from the opening on a fresh signed stream instead of
+            // consuming the only entry; a missing/stale file is never mistaken for "no match".
+            // The request is harmless when no match exists: the companion ignores it.
+            if (NativeChallengeLobby.MatchFinished(directory))
+            {
+                retryBoardUntil = 0;
+                LinkedNotice("上一局已结算。按 F6 查看结果，按 R 返回约战。");
+            }
+            else if (rejoinKey || NativeChallengeLobby.BoardExpected(directory))
+            {
+                if (!retry)
+                {
+                    AwaitMatchingOpening(Guid.Empty, 0);
+                    RequestBoardReattach(directory);
+                    LinkedNotice("正在同步当前对局，就绪后自动进入。按 Esc 取消。");
+                }
+            }
+            else LinkedNotice("还不能进入棋盘。请在游戏主页按 F6 查看本局状态。");
         }
         return true;
     }
@@ -134,6 +242,10 @@ internal static partial class ClientBridge
         }
         if (linkedResult.Terminal)
         {
+            // The native end screen is ours while a linked result is on it: keep its continue
+            // hitbox/text disarmed so a click-through, double click or delayed release cannot run
+            // the native GT_VS_AI continue (Solo Adventures/Practice) after this board is left.
+            DisarmLinkedEndScreen();
             if (linkedResult.Show(now) && linkedResult.Result != null && now >= linkedResultPoll)
             {
                 linkedResultPoll = now + .20f;
@@ -151,10 +263,17 @@ internal static partial class ClientBridge
             // packets a chance to play. No additional linked actions or heartbeats are required.
             if (linkedBoard.Finished || left || linkedResult.Show(now) || gameplayDisconnected) return;
         }
-        else if (left) { ReleaseMatch(match); return; }
+        else if (left)
+        {
+            // The player escaped the native game scene while the match is still live: keep the
+            // companion in the match and make the next F10 rebuild the board from its opening.
+            log?.LogInfo("LINK_BOARD left");
+            LeaveLinkedBoard("已离开棋盘。请按 F10 重新进入当前对局。");
+            return;
+        }
         if (gameplayDisconnected || !requested && Time.realtimeSinceStartup - stageTime > 90f)
         {
-            LeaveLinkedBoard("棋盘已关闭，请在玩家窗口继续。");
+            LeaveLinkedBoard("棋盘已关闭。按 F10 可重新进入，或在玩家窗口继续。");
             return;
         }
         try
@@ -170,10 +289,21 @@ internal static partial class ClientBridge
             var next = SeatChannel.ReadBoard(linkedDirectory);
             var previous = linkedBoard.Stamp;
             if (next.Stamp == previous) return; // Awaiting the companion's receipt read.
-            if (next.Stamp.Binding != previous.Binding || next.Stamp.Match != previous.Match ||
-                next.Stamp.Seat != previous.Seat || next.Stamp.Sequence != previous.Sequence + 1 ||
-                next.Stamp.Version < previous.Version || next.Format != linkedBoard.Format ||
-                next.LastingPoison != linkedBoard.LastingPoison)
+            bool sameBinding = next.Stamp.Binding == previous.Binding, sameMatch = next.Stamp.Match == previous.Match,
+                sameSeat = next.Stamp.Seat == previous.Seat, sameFormat = next.Format == linkedBoard.Format,
+                samePoison = next.LastingPoison == linkedBoard.LastingPoison;
+            if (NativeLinkedRejoin.StreamRestart(next.Stamp.Sequence, !sameBinding, sameMatch && sameSeat,
+                next.Stamp.Version >= previous.Version && sameFormat && samePoison))
+            {
+                // The companion re-served this same match from its opening after a reconnect or an
+                // explicit re-attach. Rebuild from that exact room after the native scene settles.
+                log?.LogInfo("LINK_BOARD restart version=" + next.Stamp.Version);
+                LeaveLinkedBoard("连接已恢复，正在重建棋盘。", requestReattach: false);
+                AwaitMatchingOpening(previous.Match, previous.Seat);
+                return;
+            }
+            if (!NativeLinkedRejoin.Continuity(sameBinding, sameMatch, sameSeat, previous.Sequence, next.Stamp.Sequence,
+                    next.Stamp.Version >= previous.Version && sameFormat && samePoison))
                 throw new InvalidDataException("board_gap");
             DeliverLinkedBoard(next);
         }
@@ -181,7 +311,7 @@ internal static partial class ClientBridge
         {
             log?.LogWarning("Platform board stopped: " + error.GetType().Name);
             if (linkedResult?.Terminal == true) return;
-            LeaveLinkedBoard("棋盘传输已中断，请回到玩家窗口继续。");
+            LeaveLinkedBoard("棋盘传输已中断，正在重新同步… 请稍候按 F10 重新进入。");
         }
     }
 
@@ -211,22 +341,30 @@ internal static partial class ClientBridge
         catch (Exception error)
         {
             log?.LogWarning("Platform input stopped: " + error.GetType().Name);
-            LinkedNotice("棋盘操作未送达。请按 F10 退出并在玩家窗口继续。");
+            LinkedNotice("棋盘操作未送达。按 F11 重新同步后按 F10 进入，或在玩家窗口继续。");
         }
     }
 
-    private static void LeaveLinkedBoard(string notice)
+    private static void LeaveLinkedBoard(string notice, bool requestReattach = true)
     {
         if (!LinkedBoardActive) return;
+        var directory = linkedDirectory;
+        // A live (non-terminal) board that leaves display keeps its companion seat and asks for a
+        // fresh signed stream so F10 can rebuild it from the opening. A terminal result does not:
+        // the companion ends the match and returns to the lobby.
+        bool live = linkedResult?.Terminal != true;
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
         ReleaseMatch(match);
         LinkedNotice(notice);
         try
         {
-            if (scene?.GetMode() == SceneMgr.Mode.GAMEPLAY && !scene.IsTransitionNowOrPending())
+            // Return to the HUB from wherever the board left us. A linked match must never be
+            // stranded in the finished GAMEPLAY scene or in the native practice/adventure route.
+            if (scene != null && scene.GetMode() != SceneMgr.Mode.HUB && !scene.IsTransitionNowOrPending())
                 NativeUIProbe.Navigate(SceneMgr.Mode.HUB);
         }
         catch (Exception error) { log?.LogWarning("Platform exit: " + error.GetType().Name); }
+        if (live && requestReattach) RequestBoardReattach(directory);
     }
 
     private static void ClearLinkedBoard()
@@ -241,6 +379,8 @@ internal static partial class ClientBridge
         linkedSent = 0;
         linkedProof = -1;
         linkedPoll = linkedHealthCheck = 0;
+        linkedEndScreen = null;
+        linkedEndDisarmAt = 0;
     }
 }
 #endif

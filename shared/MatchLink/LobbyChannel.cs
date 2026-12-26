@@ -9,9 +9,10 @@ namespace SoloStone.MatchLink;
 // No address, key, identity proof, invite token or arbitrary command crosses this boundary.
 public sealed record LobbyFrame(Guid Nonce, string Self, string Mode, string Deck, string[] Targets,
     string Invitation, bool Incoming, bool Ready, bool CanUseDeck,
-    LobbyPage Page = LobbyPage.Legacy, byte Formats = 0, bool DeckSelected = false);
-public enum LobbyPage : byte { Legacy, Friends, Preparing, BoardReady, BoardOpen, Finished, Interrupted }
-public enum LobbyIntent : byte { Refresh, Invite, Accept, Decline, UseDeck, ChangeFormat }
+    LobbyPage Page = LobbyPage.Legacy, byte Formats = 0, bool DeckSelected = false,
+    Guid SelectedBy = default, bool CanQueue = false, bool Matched = false);
+public enum LobbyPage : byte { Legacy, Friends, Preparing, BoardReady, BoardOpen, Finished, Interrupted, Queued }
+public enum LobbyIntent : byte { Refresh, Invite, Accept, Decline, UseDeck, ChangeFormat, JoinQueue, LeaveQueue }
 public sealed record LobbyInput(Guid Nonce, LobbyIntent Intent, int Index, string Code);
 
 // Only these game-facing modes are selectable. The desktop library's other modes and its
@@ -25,7 +26,7 @@ public static class GameFormats
     };
     public static string Name(int index) => index switch
     {
-        0 => "标准普通", 1 => "标准天梯", 2 => "狂野天梯", _ => ""
+        0 => "普通匹配", 1 => "标准天梯", 2 => "狂野天梯", _ => ""
     };
     public static bool CanChange(LobbyFrame frame, int index) => frame.Page == LobbyPage.Friends &&
         frame.Ready && frame.Invitation.Length == 0 && index >= 0 && index < Count &&
@@ -60,6 +61,14 @@ public static partial class SeatChannel
                 w.Write((byte)v.Page);
                 w.Write(v.Formats);
                 w.Write(v.DeckSelected);
+                // The nonce identifies the local UseDeck request that actually won. It
+                // contains no card data. A desktop selection invalidates this receipt.
+                if (v.SelectedBy != Guid.Empty || v.CanQueue || v.Matched)
+                {
+                    w.Write(v.SelectedBy.ToByteArray());
+                    w.Write(v.CanQueue);
+                    w.Write(v.Matched);
+                }
             }
         });
     }
@@ -68,10 +77,14 @@ public static partial class SeatChannel
     {
         if (v.Nonce == Guid.Empty || v.Targets.Length > 512 || v.Targets.Any(t => string.IsNullOrWhiteSpace(t) ||
             t.Length > 100 || t.Any(char.IsControl)) || v.Incoming && v.Invitation.Length == 0 ||
-            (byte)v.Page > (byte)LobbyPage.Interrupted || v.Formats > 7 ||
+            (byte)v.Page > (byte)LobbyPage.Queued || v.Formats > 7 ||
+            v.SelectedBy != Guid.Empty && !v.DeckSelected ||
+            v.CanQueue && (v.Page != LobbyPage.Friends || v.Invitation.Length != 0) ||
+            v.Matched && (v.Page != LobbyPage.Friends || v.Invitation.Length == 0) ||
             v.Page != LobbyPage.Friends && (v.Formats != 0 || v.DeckSelected) ||
             v.Page != LobbyPage.Legacy && v.Page != LobbyPage.Friends &&
-                (v.CanUseDeck || v.Targets.Length != 0 || v.Invitation.Length != 0 || v.Ready && v.Page != LobbyPage.Finished))
+                (v.CanUseDeck || v.Targets.Length != 0 || v.Invitation.Length != 0 ||
+                    v.Ready && v.Page != LobbyPage.Finished && v.Page != LobbyPage.Queued))
             throw new InvalidDataException("invalid_lobby");
         return v;
     }
@@ -83,7 +96,10 @@ public static partial class SeatChannel
         if (r.BaseStream.Position == r.BaseStream.Length) return Check(frame);
         var page = (LobbyPage)r.ReadByte();
         if (page == LobbyPage.Legacy) throw new InvalidDataException("invalid_lobby_extension");
-        return Check(frame with { Page = page, Formats = r.ReadByte(), DeckSelected = r.ReadBoolean() });
+        frame = frame with { Page = page, Formats = r.ReadByte(), DeckSelected = r.ReadBoolean() };
+        if (r.BaseStream.Position == r.BaseStream.Length) return Check(frame);
+        if (r.BaseStream.Length - r.BaseStream.Position != 18) throw new InvalidDataException("invalid_lobby_receipt");
+        return Check(frame with { SelectedBy = new Guid(r.ReadBytes(16)), CanQueue = r.ReadBoolean(), Matched = r.ReadBoolean() });
     });
 
     public static bool AcceptsLobby(LobbyFrame view, LobbyInput action)
@@ -92,11 +108,14 @@ public static partial class SeatChannel
             action.Intent != LobbyIntent.UseDeck && action.Code.Length != 0 ||
             action.Intent != LobbyIntent.Invite && action.Intent != LobbyIntent.ChangeFormat && action.Index != -1) return false;
         if (view.Page == LobbyPage.Finished) return action.Intent == LobbyIntent.Refresh;
+        if (view.Page == LobbyPage.Queued) return action.Intent == LobbyIntent.LeaveQueue;
         if (view.Page != LobbyPage.Legacy && view.Page != LobbyPage.Friends) return false;
         if (view.Page == LobbyPage.Friends && !view.DeckSelected &&
             (action.Intent == LobbyIntent.Invite || action.Intent == LobbyIntent.Accept)) return false;
         switch (action.Intent)
         {
+            case LobbyIntent.JoinQueue: return view.Page == LobbyPage.Friends && view.CanQueue &&
+                view.DeckSelected && view.SelectedBy != Guid.Empty && view.Invitation.Length == 0;
             case LobbyIntent.ChangeFormat: return GameFormats.CanChange(view, action.Index);
             case LobbyIntent.Refresh: return view.Invitation.Length == 0;
             case LobbyIntent.Invite: return view.Invitation.Length == 0 && action.Index >= 0 && action.Index < view.Targets.Length;

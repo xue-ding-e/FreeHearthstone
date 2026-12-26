@@ -14,7 +14,9 @@ internal static class CraftingChecks
     internal static void Run()
     {
         foreach (var price in new[] { ("CATA_452", 40, 20), ("EDR_001", 100, 50),
-            ("CATA_493", 400, 200), ("CATA_458", 1600, 800), ("GVG_001", 40, 20), ("GVG_110", 1600, 800) })
+            ("CATA_493", 400, 200), ("CATA_458", 1600, 800), ("GVG_001", 40, 20), ("GVG_110", 1600, 800),
+            // Collectible Wild printings are craftable independently of booster waves and playable effects.
+            ("EX1_007", 40, 20), ("BOT_914", 1600, 800), ("SCH_120", 400, 200) })
             Check(LocalCrafting.TryGetPrice(price.Item1, out int buy, out int sell)
                 && buy == price.Item2 && sell == price.Item3, "normal rarity prices: " + price.Item1 + " (" + LocalCrafting.GetIneligibility(price.Item1) + ")");
         // Owner 2026-10-30: Fabled primaries and sideboard owners are ordinary craftable legendaries; companions are not.
@@ -136,7 +138,10 @@ internal static class CraftingChecks
         foreach (var rarity in new[] { ("CATA_452", LocalTokenRarity.Common), ("EDR_001", LocalTokenRarity.Rare),
             ("CATA_493", LocalTokenRarity.Epic), ("CATA_458", LocalTokenRarity.Legendary) })
             Check(LocalCrafting.TryGetTokenRarity(rarity.Item1, out var found) && found == rarity.Item2, "token rarity: " + rarity.Item1);
-        Check(!LocalCrafting.TryGetTokenRarity("CORE_EX1_012", out _) && !LocalCrafting.TryGetTokenRarity("GAME_005", out _)
+        Check(LocalCrafting.TryGetTokenRarity("SCH_120", out var wildToken) && wildToken == LocalTokenRarity.Epic,
+            "craft tokens cover Wild printings");
+        Check(!LocalCrafting.TryGetTokenRarity("CORE_EX1_012", out _) && !LocalCrafting.TryGetTokenRarity("CS2_boar", out _)
+            && !LocalCrafting.TryGetTokenRarity("GAME_005", out _)
             && !LocalCrafting.TryGetTokenRarity(null, out _), "uncraftable cards take no token");
         var legendaryToken = new LocalCardTokens { Legendary = 1 };
         plan = LocalCrafting.PlanBatch(Tokened(0, "CATA_458", 0, legendaryToken), "CATA_458", CraftDirection.Craft, 1, 0);

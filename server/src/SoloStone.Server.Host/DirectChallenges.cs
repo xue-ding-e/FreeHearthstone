@@ -22,7 +22,7 @@ internal sealed partial class MatchRegistry
 
     private bool Social(Peer peer, ProtocolEnvelope msg)
     {
-        if (msg.Type is not (IdentityNonce or IdentifyPlayer or PlayerRoster or LeaveRoster or SendChallenge or AnswerChallenge or ArenaQueue))
+        if (msg.Type is not (IdentityNonce or IdentifyPlayer or PlayerRoster or LeaveRoster or SendChallenge or ReviseChallenge or AnswerChallenge or ArenaQueue))
             return false;
         if (options.PracticeOnly) throw new MatchException("practice_only");
         lock (admission)
@@ -58,6 +58,7 @@ internal sealed partial class MatchRegistry
             if (msg.Type == ArenaQueue) QueueAction(peer, msg.Read<QueueRequestDto>(), msg.RequestId!, now);
             else if (msg.Type == PlayerRoster) Roster(peer, msg.Read<RosterQueryDto>().Id, msg.RequestId!);
             else if (msg.Type == SendChallenge) InvitePlayer(peer, msg.Read<ChallengeDto>(), msg.RequestId!, now);
+            else if (msg.Type == ReviseChallenge) Revise(peer, msg.Read<ChallengeRevisionDto>(), msg.RequestId!, now);
             else Answer(peer, msg.Read<ChallengeAnswerDto>(), msg.RequestId!, now);
             return true;
         }
@@ -151,6 +152,33 @@ internal sealed partial class MatchRegistry
         }
         rooms[room.Id] = room;
         Finish(offer, "started", room.Id);
+    }
+
+    // A direct invitation's sender may change the deck while waiting for the friend's answer. The
+    // mode and rules were fixed by the original notice, and only the sender may revise. Everything
+    // runs under the admission lock that also serializes accept/decline/expiry, so a revision either
+    // lands before the recipient's accept (the match starts with it) or loses to the already-ended
+    // offer. A rejected deck leaves the previously accepted pending deck untouched.
+    private void Revise(Peer peer, ChallengeRevisionDto revision, string key, DateTimeOffset now)
+    {
+        if (!offers.TryGetValue(peer, out var offer) || revision.Id != offer.Notice.Id)
+            throw new MatchException("challenge_not_found");
+        if (peer != offer.Sender) throw new MatchException("challenge_not_sender");
+        if (offer.Notice.Assigned || offer.Notice.Rules.NeedsDraft() || offer.Room == null)
+            throw new MatchException("challenge_locked");
+        if (offer.Guest != null) throw new MatchException("challenge_locked");
+        if (now >= offer.Notice.Expires) { End(offer, "expired", peer, key); return; }
+        if (!competition.Allows(offer.Notice.Rules)) { End(offer, "policy_changed", peer, key); return; }
+        if (!Accepting) throw new MatchException("admissions_paused");
+        if (rooms.Count >= 256) throw new MatchException("server_full");
+        var card = peer.Identity!;
+        var setup = new CreateMatchRequestDto(offer.Notice.Mode, card.Id, card.Name, revision.HeroId ?? "",
+            revision.Cards ?? [], offer.Notice.RulesetId, offer.Notice.Rules, revision.Sideboards) { PortraitId = revision.PortraitId };
+        // Build and validate first: a bad hero, deck or sideboard throws and keeps the old room.
+        offer.Room = new MatchRoom(setup, catalog, Platform, options.ReconnectSeconds, log, projection);
+        // Both sides receive the identical notice again (same id). The sender's copy carries this
+        // request id; without a new wire field older clients simply refresh the same invitation.
+        Notify(offer, peer, key);
     }
 
     private void End(Offer offer, string reason, Peer? actor = null, string? request = null)

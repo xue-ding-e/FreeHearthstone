@@ -52,5 +52,6 @@ internal static class DirectChecks
         using var bind=new System.Net.Sockets.TcpListener(endpoint);
         bind.Start();bind.Stop();
         Console.WriteLine("PASS direct TLS two seats, pin, capability, duplicate denial, guest reconnect, released port");
+        await InviteRevisionChecks.Run();
     }
 }

@@ -46,6 +46,7 @@ python3 --version
 mono --version |head -1
 echo "CI: isolated community and compatibility tests"
 python3 tests/run.py --ci --suite installer-python --suite client-setup --suite community-puzzles --suite player-downloads \
+   --suite puzzle-native --suite play-settings-save --suite collection-settings \
    --suite server-core --suite server-protocol --suite server-rules --suite server-integration --suite fx-harmony \
    --artifacts /tmp/qa -j 2
 echo 'CI: historical card pool'

@@ -261,6 +261,26 @@ public sealed class LocalClassXp
     public int Xp;
 }
 
+// Start at Legend #1 seed. One record marks one enabling of the seed for one ranked format: at the format's
+// MatchCount-th ranked match the replayed ladder starts again from CheatLegendOne(Rating). CashInsBefore is the number
+// of that format's season cash-ins already recorded when the seed was taken, so a seed and a cash-in at the same match
+// boundary replay in the order they actually happened. Milestones records the Wild/Classic floor and Legend rewards this
+// seed paid (Standard's creation-style receipts live in MilestoneCatchUp). Optional element, no version bump.
+public sealed class LocalLegendSeed
+{
+    public string Format;
+    public double Rating;
+    // Explicit offline placement applies at this boundary only. The next settled game
+    // computes the new position normally. Old saves remain valid with no number.
+    public int Number;
+    public bool ShouldSerializeNumber() => Number > 0;
+    public int MatchCount;
+    public int CashInsBefore;
+    public string Utc;
+    public List<string> Milestones = new List<string>();
+    public bool ShouldSerializeMilestones() => Milestones != null && Milestones.Count != 0;
+}
+
 public sealed class LocalProfileData
 {
     // Optional in every older save. Kept here so a failed write cannot change only one half of the settings.
@@ -409,6 +429,10 @@ public sealed class LocalProfileData
     public bool ShouldSerializeWildSeasonResetMatch() => WildSeasonResetMatch != 0;
     public List<LocalSeasonCashIn> SeasonCashIns = new List<LocalSeasonCashIn>();
     public bool ShouldSerializeSeasonCashIns() => SeasonCashIns != null && SeasonCashIns.Count != 0;
+    // Start-at-Legend-#1 seed boundaries per ranked format (Standard/Wild/Classic), oldest first. Optional, absent on
+    // every ordinary save; a save whose creation options or live Play settings seeded Legend #1 carries them instead.
+    public List<LocalLegendSeed> LegendSeeds = new List<LocalLegendSeed>();
+    public bool ShouldSerializeLegendSeeds() => LegendSeeds != null && LegendSeeds.Count != 0;
     // Last play mode picked in the native format picker: "Casual", or absent for Standard ranked.
     public string PlayMode;
     public LocalAchievementState Achievements = new LocalAchievementState();
@@ -1024,10 +1048,14 @@ public sealed partial class LocalProfile : IDisposable
                 bool expansionAdded = AdoptExpansionCounter(loaded);
                 if (fromVersion < RunLayoutVersion) MigrateRunLayout(loaded);
                 ValidateV14(loaded, profileOptions.AllCosmetics, profileOptions.LegendRating, originalOptions.AllDecks);
+                // A save created by the old single-ladder Legend #1 cheat has no seed records yet: record its Standard
+                // seed and give the other supported ladders the same start when they have no progress of their own.
+                bool legendSeedsBackfilled = !snapshot && BackfillLegendSeeds(loaded, profileOptions);
                 if (upgrade && !snapshot) {
                     EnsureBackup(File.ReadAllBytes(this.path), fromVersion);
                     Commit(loaded);
                     LogDeckRepairs(classicMigration);
+                    legendSeedsBackfilled = false;
                 }
                 if (this.backups) LocalProfileBackups.Automatic(this.path, "startup", loaded.Version);
                 var successor = GrindTiers.Successor(loaded.GrindTier);
@@ -1036,7 +1064,7 @@ public sealed partial class LocalProfile : IDisposable
                 var repaired = RepairDeckPremiums(loaded, profileOptions.AllCosmetics);
                 var reprintGrants = GrantClassicReprints(loaded);
                 bool granted = huntSkinsBackfilled | brawlSkinsBackfilled | AdoptAchievementHeroSkins(loaded) | GrantCoreUnlocks(loaded) | reprintGrants.Count > 0 | GrantClassRewards(loaded, null) | LocalCardMastery.Grant(loaded, null);
-                if ((granted || expansionAdded || classicLegendBackRestored || paceChanged || repaired.Count > 0) && !snapshot) { Commit(loaded); LogDeckRepairs(repaired); LogDeckRepairs(reprintGrants); }
+                if ((granted || expansionAdded || classicLegendBackRestored || paceChanged || repaired.Count > 0 || legendSeedsBackfilled) && !snapshot) { Commit(loaded); LogDeckRepairs(repaired); LogDeckRepairs(reprintGrants); }
                 else data = loaded;
             }
             // Re-evaluate old lossless imports in memory. Never relabel a draft whose
@@ -2053,12 +2081,15 @@ public sealed partial class LocalProfile : IDisposable
     internal static List<string> RepairDeckPremiums(LocalProfileData profile, bool allCosmetics = false)
     {
         var owned = DeckOwnedCount(profile, allCosmetics);
+        // Virtual cosmetics may keep an explicitly chosen finish, but enabling them must
+        // not permanently convert unowned normal slots in an existing draft.
+        var replacements = allCosmetics ? DeckOwnedCount(profile) : null;
         var logs = new List<string>();
         var decks = profile.CustomDecks.AsEnumerable();
         if (profile.CustomDeck != null && !profile.CustomDecks.Contains(profile.CustomDeck)) decks = decks.Append(profile.CustomDeck);
         foreach (var deck in decks) {
             if (deck.Format == ClassicFormat && LocalDecks.ClassicStarters.Count == 0) continue;
-            var changes = LocalCrafting.AssignOwnedPremiums(deck, owned);
+            var changes = LocalCrafting.AssignOwnedPremiums(deck, owned, repairStock: replacements);
             if (changes.Count > 0) logs.Add("DECK_PREMIUM_REPAIR id=" + deck.Id + " name=" + deck.Name + " cards=" + string.Join(",", changes));
         }
         return logs;
@@ -2529,6 +2560,7 @@ public sealed partial class LocalProfile : IDisposable
         StandardSeasonResetMatch = data.StandardSeasonResetMatch, ClassicSeasonResetMatch = data.ClassicSeasonResetMatch,
         WildSeasonResetMatch = data.WildSeasonResetMatch,
         SeasonCashIns = data.SeasonCashIns.Select(SeasonCopy).ToList(),
+        LegendSeeds = (data.LegendSeeds ?? new List<LocalLegendSeed>()).Select(Copy).ToList(),
         LadderCalibration = data.LadderCalibration == null ? null : new LocalLadderCalibration {
             Version = data.LadderCalibration.Version, MatchCount = data.LadderCalibration.MatchCount
         },

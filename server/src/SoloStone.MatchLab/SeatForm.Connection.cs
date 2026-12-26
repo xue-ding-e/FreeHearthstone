@@ -53,6 +53,8 @@ internal sealed partial class SeatForm : Form
             {
                 connected = false;
                 pending = null;
+                resumingTicket = false;
+                resumePendingId = null;
                 ResetFriends();
                 RefreshButtons();
                 status.Text = retryCount == 0 ? "正在连接…" : $"正在重连 · 第 {retryCount} 次";
@@ -76,9 +78,20 @@ internal sealed partial class SeatForm : Form
                     BoardLog.Current?.Record(BoardEvent.Connected);
                     if (saved != null)
                     {
-                        pending = connection.NextId();
+                        pending = resumePendingId = connection.NextId();
                         await connection.SendAsync(ResumeMatch, new ResumeMatchRequestDto(saved.ResumeToken, proofs.LastRevision), ct, pending,
                             matchId: saved.MatchId);
+                    }
+                    else if (LoadResumeTicket() is { } ticket)
+                    {
+                        // The game or this helper was restarted while the room still holds the seat.
+                        // Rebind it with the ticket kept on this machine; an expired/refused room
+                        // falls back to the ordinary lobby after a few attempts.
+                        resumingTicket = true;
+                        pending = resumePendingId = connection.NextId();
+                        BoardLog.Current?.Record(BoardEvent.ResumeOffered);
+                        await connection.SendAsync(ResumeMatch, new ResumeMatchRequestDto(ticket.Token, ticket.LastReceipt), ct, pending,
+                            matchId: ticket.MatchId);
                     }
                     else
                     {
@@ -107,8 +120,14 @@ internal sealed partial class SeatForm : Form
                         else await HandleMessage(connection, message);
                         if (message.Type == StateSnapshot && InvitedBoard)
                             await AttachInvitedBoard(connection, ct);
-                        if (message.Type == StateSnapshot || message.Type == DraftState) retryCount = 0;
-                        if (message.Type == Error && saved != null && connection.Ready == null)
+                        if (message.Type == StateSnapshot || message.Type == DraftState)
+                        {
+                            retryCount = 0;
+                            resumeAttempts = 0;
+                        }
+                        // A standalone platform window keeps its existing retry/notice behaviour;
+                        // only a linked session falls back from a lost seat to the ordinary lobby.
+                        if (!InvitedBoard && message.Type == Error && saved != null && connection.Ready == null)
                             throw new IOException("resume_refused");
                     }
                 }
@@ -116,10 +135,56 @@ internal sealed partial class SeatForm : Form
                 {
                     if (ct.IsCancellationRequested) return;
                     BoardLog.Current?.Record(connected ? BoardEvent.Disconnected : BoardEvent.ConnectFailed, error: ex);
+                    // A transport outage says nothing about the room's lifetime. Only an explicit
+                    // refusal from the authenticated server can invalidate a saved seat.
+                    bool resumeAttempted = InvitedBoard && resumeFailed;
+                    bool hadSavedSeat = saved != null;
                     connected = false;
                     if (boardRequested && !ended) EndBoard();
                     client = null;
+                    resumeFailed = false;
+                    resumingTicket = false;
+                    resumePendingId = null;
                     RefreshButtons();
+                    if (resumeAttempted)
+                    {
+                        // The previous socket may still be releasing the seat when a reattach or a
+                        // cold restart connects; retry a bounded number of times before deciding the
+                        // room no longer holds it. A corrupt frame is never retried.
+                        resumeAttempts = ex is InvalidDataException or JsonException ? 99 : resumeAttempts + 1;
+                        BoardLog.Current?.Record(BoardEvent.ResumeRejected, error: ex);
+                        if (LinkedRejoinPolicy.GiveUp(hadSavedSeat, resumeAttempts))
+                        {
+                            ClearResumeTicket();
+                            resumeAttempts = 0;
+                            if (hadSavedSeat)
+                            {
+                                boardRequested = false;
+                                attachedPeer = null;
+                                openingPublished = false;
+                                boardProblem = "";
+                                try { link?.Board.ResetStream(); }
+                                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                                saved = null;
+                                ended = false;
+                                hasBoard = false;
+                                terminalSnapshot = null;
+                                invite.Clear();
+                                status.Text = "正在返回约战";
+                                Note("上一局已结束或房间已关闭，已回到好友约战。");
+                            }
+                            else
+                            {
+                                status.Text = "正在进入大厅";
+                                Note("上一局已结束或房间已关闭，可直接重新约战。");
+                            }
+                            retryCount = -1;
+                            await Task.Delay(120, ct);
+                            continue;
+                        }
+                        await Task.Delay(Math.Min(3000, (retryCount + 1) * 700), ct);
+                        continue;
+                    }
                     if (ended || retryCount >= 5 || ex is InvalidDataException or JsonException)
                     {
                         status.Text = ended ? "对局结束" : "已断开";
@@ -167,7 +232,19 @@ internal sealed partial class SeatForm : Form
 
     private async Task HandleMessage(MatchClient connection, ProtocolEnvelope message)
     {
-        if (pending != null && pending == message.RequestId && message.Type is StateSnapshot or DraftState or Error)
+        bool answeredPending = pending != null && pending == message.RequestId;
+        if (answeredPending && resumePendingId == message.RequestId && message.Type == Error)
+        {
+            // ResumeMatch was refused: the seat is no longer held (expired, replaced or closed).
+            // Let Run decide whether to retry the previous socket or fall back to the lobby.
+            var refusal = message.Read<ErrorDto>();
+            pending = resumePendingId = null;
+            resumeFailed = InvitedBoard && refusal.Code is "resume_refused" or "match_not_found" or "room_expired" or "room_cancelled";
+            Note(ErrorText(refusal.Code) + "  (" + refusal.Code + ")");
+            if (InvitedBoard) throw new IOException("resume_" + refusal.Code);
+            return;
+        }
+        if (answeredPending && message.Type is StateSnapshot or DraftState or Error)
             pending = null;
         switch (message.Type)
         {
@@ -208,13 +285,19 @@ internal sealed partial class SeatForm : Form
                 break;
             case MatchReady:
                 arenaQueued = false;
-                bool resumed = saved != null;
-                bool created = saved == null && invitation == null;
+                bool fromTicket = saved == null && resumingTicket;
+                bool resumed = saved != null || fromTicket;
+                bool created = saved == null && invitation == null && !fromTicket;
                 invitation = null;
                 saved = connection.Ready!;
                 invite.Text = saved.MatchId;
+                resumingTicket = false;
+                resumePendingId = null;
+                resumeFailed = false;
+                resumeAttempts = 0;
+                PersistResume(saved);
                 if (!joining && created && !practice.Checked) Invite?.Invoke(saved.MatchId, saved.Mode);
-                BoardLog.Current?.Record(resumed ? BoardEvent.Recovered : BoardEvent.MatchReady);
+                BoardLog.Current?.Record(fromTicket ? BoardEvent.ResumeRecovered : resumed ? BoardEvent.Recovered : BoardEvent.MatchReady);
                 if (resumed) Note("已恢复连接，以下为主机确认的最新状态。");
                 break;
             case RoomInfo:
@@ -296,6 +379,8 @@ internal sealed partial class SeatForm : Form
         "challenge_self" => "不能向自己的玩家编号发起挑战。",
         "player_busy" or "challenge_pending" => "玩家正有约战或正在对局。",
         "challenge_cooldown" => "请等待三秒再邀请。",
+        "challenge_not_sender" => "只有发起约战的一方可以更换套牌。",
+        "challenge_locked" => "对方已确认或当前模式不支持更换套牌。",
         "challenge_not_found" or "challenge_not_recipient" => "没有可供此账号接受的约战。",
         "board_requires_opening" => "棋盘只能在本座位确认换牌前接入",
         "board_not_attached" or "board_unavailable" => "此对战区没有启用原生棋盘，可在桌面窗口继续",

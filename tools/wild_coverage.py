@@ -152,7 +152,7 @@ def compare_release(records, known, candidate, out):
     return len(changes)
 
 
-def audit(index, source, out, profiles=None, classic=None, catalog="black-empire"):
+def audit(index, source, out, profiles=None, classic=None, catalog="black-empire", native=None):
     data = source.read_bytes()
     verify(hashlib.sha256(data).hexdigest() == PIN, "Use the pinned public 258741 zhCN cards.json")
     records = json.loads(data)
@@ -199,6 +199,10 @@ def audit(index, source, out, profiles=None, classic=None, catalog="black-empire
     if profiles:
         count = printing_profiles(profiles, catalog, official, ids, expected)
         extra.append(f"| 核对职业、费用、身材、稀有度、种族、护甲、派系、过载和准入的印刷 | {count:,} |")
+    if native:
+        played = native.read_text(encoding="ascii").splitlines()
+        verify(len(played) == len(expected) and set(played) == expected, "native play report does not cover this catalog")
+        extra.append(f"| 逐张完成原生出牌、选择及读档检查的印刷 | {len(played):,} |")
     if classic:
         count = classic_plays(classic, official)
         extra.append(f"| 本机经典卡表逐张出牌通过 | {count:,} |")
@@ -274,9 +278,10 @@ if __name__ == "__main__":
     parser.add_argument("--catalog", choices=["black-empire", "violet-hold"], default="black-empire")
     parser.add_argument("--profiles", type=Path, help="engine printing-profiles TSV from --card-coverage-report")
     parser.add_argument("--classic-coverage", type=Path, help="ClassicCards --coverage TSV, read only")
+    parser.add_argument("--native-plays", type=Path, help="native-play-ids.txt from verify_native_printings.py")
     parser.add_argument("--compare", type=Path, help="also inspect a newer zhCN cards.json without changing the 258741 pin")
     args = parser.parse_args()
-    records, known = audit(args.index, args.source, args.output, args.profiles, args.classic_coverage, args.catalog)
+    records, known = audit(args.index, args.source, args.output, args.profiles, args.classic_coverage, args.catalog, args.native_plays)
     if args.compare:
         verify(args.compare.stat().st_size <= 96 * 1024 * 1024, "candidate exceeds 96 MiB")
         count = compare_release(records, known, json.loads(args.compare.read_bytes()), args.output)

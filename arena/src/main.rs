@@ -8,39 +8,20 @@ mod model;
 mod preview;
 mod puzzles;
 mod rank;
+mod scroll;
 mod settings;
+mod shortcuts;
 mod social;
 #[cfg(all(test, feature = "qa"))]
 mod tests;
+#[cfg(all(test, feature = "qa"))]
+mod tests_platform;
 mod ui;
+// `tests.rs` (shared with the QA suite) relies on these names coming from `use super::*`.
+#[allow(unused_imports)]
 use model::{Modal, Page, State};
+#[allow(unused_imports)]
 use rune::{App, AppSpec, Chrome, CloseResponse, Key, KeyEvent, QuitResponse, Titlebar, Tx};
-fn key(s: &mut State, event: &KeyEvent, _tx: &mut Tx) -> bool {
-    if event.key == Key::Escape {
-        if s.modal == Modal::Update {
-            model::send("confirm\tno");
-        }
-        if s.modal == Modal::Backup {
-            s.backup.close();
-        }
-        if s.modal == Modal::Login {
-            s.ticket.clear_and_hide();
-        }
-        s.modal = Modal::None;
-        s.season_menu = false;
-        s.last_info.clear();
-        return true;
-    }
-    if event.key == Key::Enter && s.modal == Modal::Login {
-        s.login();
-        return true;
-    }
-    if event.key == Key::Enter && s.modal == Modal::None && s.page == Page::Friends {
-        model::send("refresh");
-        return true;
-    }
-    false
-}
 fn closing(s: &mut State, tx: &mut Tx) -> bool {
     if s.busy || s.live {
         tx.minimize();
@@ -58,7 +39,7 @@ fn main() {
         ),
         setup: Some(model::setup),
         poll: Some(model::poll),
-        on_key: Some(key),
+        on_key: Some(shortcuts::key),
         #[cfg(feature = "qa")]
         scenes: preview::SCENES,
         ..AppSpec::new(

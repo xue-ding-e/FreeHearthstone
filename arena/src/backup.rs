@@ -391,6 +391,7 @@ pub fn modal(mut body: El, s: &State) -> El {
                 .child(muted("正在读取本机数据…")),
         );
     }
+    let items = crate::scroll::attach(items);
     body = body.child(items);
     if b.preview {
         body = body.child(muted(format!(

@@ -29,6 +29,18 @@ public sealed record ChallengeAnswerDto(string Id, bool Accept, string? HeroId =
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? PortraitId { get; init; }
 }
+// Sender-only deck change for a pending direct invitation. The mode, ruleset and rules negotiated by
+// `send_challenge` stay fixed; the sender may replace only their own legal deck until the recipient
+// accepts. The server validates the replacement exactly like a new invitation, then resends the
+// unchanged `challenge_notice` (same id, no deck fields) to both peers so every client keeps working
+// with the original notice format.
+public sealed record ChallengeRevisionDto(string Id, string HeroId, IReadOnlyList<string> Cards,
+    IReadOnlyDictionary<string, string[]>? Sideboards = null)
+{
+    // Optional presentation hint. Rules and matchmaking always consume the base HeroId.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PortraitId { get; init; }
+}
 public sealed record ChallengeEndDto(string Id, string Reason);
 
 // Portable P-256 identity. A new random challenge belongs only to its connection. Never transmit a private key.

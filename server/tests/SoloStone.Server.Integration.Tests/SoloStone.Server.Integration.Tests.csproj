@@ -7,6 +7,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../samples/SoloStone.Player/ExternalSeat.cs" Link="ExternalSeat.cs" />
+    <Compile Include="../../src/SoloStone.MatchLab/SeatResume.cs" Link="SeatResume.cs" />
+    <Compile Include="../../src/SoloStone.LocalPlay/PeerRoomLifetime.cs" Link="PeerRoomLifetime.cs" />
     <Compile Include="../../../tests/shared/KingsbaneFixture.cs" Link="KingsbaneFixture.cs" />
     <Compile Include="../../../plugin/DeckCodeText.cs" Link="DeckCodeText.cs" />
     <ProjectReference Include="..\..\src\SoloStone.Server.Host\SoloStone.Server.Host.csproj" />

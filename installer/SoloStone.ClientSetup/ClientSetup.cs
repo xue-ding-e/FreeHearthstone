@@ -4,7 +4,6 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Threading;
@@ -109,6 +108,8 @@ internal static class ClientSetup
     internal static string InstalledGameVersion() => ReadRelease(Path.Combine(Mods, "install.json")).GameVersion;
     internal static string InstalledProgramVersion() => ReadRelease(Path.Combine(Mods, "install.json")).Installed;
     internal static string SourceOf(string root) => ReadRelease(Path.Combine(root, "install.json")).Source;
+    // Version of the components shipped in a cached sandbox bundle (its app/release.json).
+    internal static string BundledProgramVersion(string exe) => ReadRelease(Path.Combine(Path.GetDirectoryName(exe)!, "release.json")).Version;
 
     internal static string DetectGame()
     {
@@ -180,7 +181,7 @@ internal static class ClientSetup
         ReadRelease(Path.Combine(Path.GetDirectoryName(exe)!, "release.json")).Version;
 
     private static string LaunchArgs(bool unlocked) => (unlocked && Sandbox ? Args + " --unlocked" : Args) + ProfileArg;
-    internal static Process StartTracked(string exe, bool unlocked)
+    internal static Process StartTracked(string exe, bool unlocked, string? retainedVersion = null)
     {
         string args = LaunchArgs(unlocked);
 #if QUICK_PLAY
@@ -193,6 +194,11 @@ internal static class ClientSetup
             UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe)!,
             CreateNoWindow = true
         };
+#if QUICK_PLAY
+        start.EnvironmentVariables.Remove(WindowsLoader.ContinueVariable);
+        if (retainedVersion != null && UseBoardAscii && unlocked)
+            start.EnvironmentVariables[WindowsLoader.ContinueVariable] = retainedVersion;
+#endif
         return Process.Start(start) ?? throw new InvalidOperationException("游戏引导程序未能启动。");
     }
     internal static void Start(string exe, bool unlocked = false) => StartTracked(exe, unlocked).Dispose();
@@ -200,36 +206,8 @@ internal static class ClientSetup
     internal static void Shortcuts(string exe, bool unlocked = false) =>
         Shortcuts(exe, unlocked && Sandbox ? "炉石传说 · 离线畅玩（全解锁）" : Title, LaunchArgs(unlocked), Root);
 
-    internal static void Shortcuts(string exe, string title, string arguments, string owner)
-    {
-        var shellType = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("无法创建快捷方式。");
-        dynamic shell = Activator.CreateInstance(shellType)!;
-        try
-        {
-            foreach (var special in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.Programs })
-            {
-                string parent = Environment.GetFolderPath(special);
-                if (string.IsNullOrEmpty(parent)) continue;
-                Directory.CreateDirectory(parent);
-                string name = Path.Combine(parent, title + ".lnk");
-                dynamic link = shell.CreateShortcut(name);
-                try
-                {
-                    if (File.Exists(name) && !((string)link.TargetPath).StartsWith(owner + Path.DirectorySeparatorChar,
-                        StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("同名快捷方式属于其他程序，已保留。");
-                    link.TargetPath = exe;
-                    link.Arguments = arguments;
-                    link.WorkingDirectory = Path.GetDirectoryName(exe);
-                    link.IconLocation = exe + ",0";
-                    link.Description = title;
-                    link.Save();
-                }
-                finally { Marshal.FinalReleaseComObject(link); }
-            }
-        }
-        finally { Marshal.FinalReleaseComObject(shell); }
-    }
+    internal static void Shortcuts(string exe, string title, string arguments, string owner) =>
+        InstallerLinks.Create(exe, title, arguments, owner);
 }
 
 internal sealed class InstallForm : Form

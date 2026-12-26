@@ -21,7 +21,18 @@ public sealed partial class LocalProfile
         var ladder = format == StandardFormat ? Ladder : FormatLadder(data, format);
         if (!ladder.LegendReached) return null;
         var history = RankedMatches(data, format);
-        return history.LastOrDefault()?.Ladder?.LegendNumberAfter ?? LegendNumberAt(ladder.Rating, history.Count);
+        return AtSeed(data, format, history.Count, ladder.Rating)
+            ?? history.LastOrDefault()?.Ladder?.LegendNumberAfter ?? LegendNumberAt(ladder.Rating, history.Count);
+    }
+
+    // A live placement made after the previous receipt replaces its position, not its
+    // history. After another game or a season cash-in the receipt chain takes over.
+    private static int? AtSeed(LocalProfileData profile, string format, int count, double rating)
+    {
+        var seed = LegendSeedFor(profile, format);
+        if (seed == null || seed.MatchCount != count || seed.Rating != rating ||
+            seed.CashInsBefore != profile.SeasonCashIns.Count(c => c != null && c.Format == format)) return null;
+        return seed.Number > 0 ? seed.Number : LegendNumberAt(rating, count);
     }
     public LadderPosition WildLadder => FormatLadder(data, WildFormat);
     public IReadOnlyList<LocalMatchRecord> WildRankedHistory => RankedMatches(data, WildFormat).Select(Copy).ToArray();
@@ -50,6 +61,10 @@ public sealed partial class LocalProfile
                 StreakWins = state.StreakWins, PlacementGames = state.PlacementGames, Rating = state.HiddenRating.Value,
                 LegendReached = state.LegendReached
             });
+        // A seeded Standard creation is still the V10 rule-version-0 reservation until its first settled match; readers
+        // that go through FormatLadder (rank names, cash-in preview, catch-up) see the seeded Legend #1 position too.
+        if (format == StandardFormat && !profile.Matches.Any(match => match.Mode == null)
+            && LegendSeedFor(profile, StandardFormat) is LocalLegendSeed seed) return CheatLegendOne(seed.Rating);
         return LegacySeed(RankedMatches(profile, format));
     }
 
@@ -207,8 +222,20 @@ public sealed partial class LocalProfile
         catch (Exception) { return 1900d; }
     }
 
-    private LadderPosition EffectiveLadder(LocalProfileData profile) => profileOptions.StartLegendOne
-        && profile.LadderRuleVersion == 0 && !profile.Matches.Any(match => match.Mode == null) ? CheatLegendOne(profileOptions.LegendRating) : LadderOf(profile);
+    // The rule-version-0 V10 reservation of a Legend #1 creation reads the persisted Standard seed, so its first
+    // settlement starts from the seeded hidden rating even after the Play settings toggle is turned off. Saves from
+    // before seeds were persisted fall back to the creation options sidecar for as long as the reservation lasts.
+    private LadderPosition EffectiveLadder(LocalProfileData profile) => profile.LadderRuleVersion == 0
+        && !profile.Matches.Any(match => match.Mode == null)
+        ? LegendSeedFor(profile, StandardFormat) is LocalLegendSeed seed ? CheatLegendOne(seed.Rating)
+            : profileOptions.StartLegendOne && profileOptions.LegendRating > 0 ? CheatLegendOne(profileOptions.LegendRating) : LadderOf(profile)
+        : LadderOf(profile);
+
+    internal static LocalLegendSeed LegendSeedFor(LocalProfileData profile, string format) =>
+        (profile.LegendSeeds ?? new List<LocalLegendSeed>()).LastOrDefault(seed => seed != null && seed.Format == format);
+
+    internal static List<LocalLegendSeed> LegendSeedsFor(LocalProfileData profile, string format) =>
+        (profile.LegendSeeds ?? new List<LocalLegendSeed>()).Where(seed => seed != null && seed.Format == format).ToList();
 
     // The reservation's position, derived from history alone so the first ladder receipt can be checked against it:
     // star index = the legacy fold; best = the fold at V10 migration (matches without receipts), then its running
@@ -272,7 +299,8 @@ public sealed partial class LocalProfile
             var history = RankedMatches(next, format);
             if (before.LegendReached)
             {
-                legendBefore = history.LastOrDefault()?.Ladder?.LegendNumberAfter;
+                legendBefore = AtSeed(next, format, history.Count, before.Rating)
+                    ?? history.LastOrDefault()?.Ladder?.LegendNumberAfter;
                 if (result != "Abandoned") legendBefore = legendBefore ?? LegendNumberAt(before.Rating, history.Count);
             }
             legendAfter = result == "Abandoned" ? legendBefore
@@ -327,6 +355,7 @@ public sealed partial class LocalProfile
     private static void ValidateLadder(LocalProfileData profile, double legendRating = 0)
     {
         try {
+            ValidateLegendSeeds(profile);
             ValidateCasual(profile);
             ValidateSeasonCashIns(profile);
             ValidateLadderCore(profile, legendRating, StandardFormat);
@@ -334,6 +363,22 @@ public sealed partial class LocalProfile
             ValidateLadderCore(profile, 0, WildFormat);
         }
         catch (ArgumentException error) { throw new InvalidOperationException("Invalid ladder state: " + error.Message); }
+    }
+
+    // Shape only: each seed names a ranked format, a finite positive hidden rating, a ranked-match boundary and how many
+    // of that format's season cash-ins came before it; the per-format replay checks order and bounds.
+    private static void ValidateLegendSeeds(LocalProfileData profile)
+    {
+        if (profile.LegendSeeds == null || profile.LegendSeeds.Count > MaximumRecords)
+            throw new InvalidOperationException("Invalid Legend seed.");
+        foreach (var seed in profile.LegendSeeds)
+            if (seed == null || seed.Format != StandardFormat && seed.Format != ClassicFormat && seed.Format != WildFormat
+                || double.IsNaN(seed.Rating) || double.IsInfinity(seed.Rating) || seed.Rating <= 0
+                || seed.Number < 0 || seed.MatchCount < 0 || seed.CashInsBefore < 0 || seed.Milestones == null
+                || seed.Milestones.Any(id => id == null || id.Length == 0 || id.Length > 32 || id.Any(char.IsControl))
+                || string.IsNullOrEmpty(seed.Utc) || !DateTime.TryParse(seed.Utc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc)
+                || utc.Kind != DateTimeKind.Utc)
+                throw new InvalidOperationException("Invalid Legend seed.");
     }
 
     private static void ValidateLadderCore(LocalProfileData profile, double legendRating, string format)
@@ -355,10 +400,30 @@ public sealed partial class LocalProfile
         // Every receipt carries its reset point, so a second cash-in keeps the first season's boundary valid; saves
         // from before the receipts existed fall back to the single per-format reset marker (0 = never reset).
         var seasonResets = SeasonResets(profile, format);
+        var cashInsForFormat = profile.SeasonCashIns.Where(receipt => receipt != null && receipt.Format == format).ToList();
+        var seeds = LegendSeedsFor(profile, format);
         var state = classic ? profile.ClassicLadderState : wild ? profile.WildLadderState : profile.LadderState;
         int legacy = sideFormat ? 0 : LegacyPrefix(profile);
         if (sideFormat && version == 0 && state != null) throw new InvalidOperationException("Unexpected " + format + " ladder state.");
-        var expected = legendRating > 0 && legacy == 0 ? CheatLegendOne(legendRating) : LegacySeed(matches.Take(legacy));
+        // A save created before seeds were persisted keeps its Standard creation seed from the options sidecar, which
+        // is how ValidateV14 passed its legendRating in. Real seeds always win once they exist.
+        if (seeds.Count == 0 && !sideFormat && legendRating > 0 && legacy == 0)
+            seeds.Add(new LocalLegendSeed { Format = StandardFormat, Rating = legendRating, MatchCount = 0, CashInsBefore = 0, Utc = "1970-01-01T00:00:00.0000000Z" });
+        for (int s = 0; s < seeds.Count; s++)
+        {
+            var seed = seeds[s];
+            if (seed.MatchCount < legacy || seed.MatchCount > matches.Count || seed.CashInsBefore < 0 || seed.CashInsBefore > cashInsForFormat.Count
+                || seed.CashInsBefore > seasonResets.Count(reset => reset <= seed.MatchCount)
+                || seed.CashInsBefore < seasonResets.Count(reset => reset < seed.MatchCount)
+                || s > 0 && (seed.MatchCount < seeds[s - 1].MatchCount
+                    || seed.MatchCount == seeds[s - 1].MatchCount && seed.CashInsBefore < seeds[s - 1].CashInsBefore))
+                throw new InvalidOperationException("Invalid Legend seed.");
+        }
+        // The V10 reservation exists only for a fresh Standard ladder before its first settled match: at most one seed,
+        // at match 0 and before any cash-in.
+        if (version == 0 && (seeds.Count > 1 || seeds.Any(seed => sideFormat || seed.MatchCount != 0 || seed.CashInsBefore != 0)))
+            throw new InvalidOperationException("Invalid Legend seed.");
+        var expected = LegacySeed(matches.Take(legacy));
         if (marker != null && (marker.Version != 1 || marker.MatchCount < legacy || marker.MatchCount > matches.Count
             || legacy == 0 || expected.PlacementGames != LadderRules.PlacementLength))
             throw new InvalidOperationException("Invalid ladder calibration.");
@@ -380,7 +445,7 @@ public sealed partial class LocalProfile
             || seasonResets.Count != 0 && seasonResets[0] < Math.Max(legacy, marker?.MatchCount ?? 0))
             throw new InvalidOperationException("Invalid ladder season reset.");
         var position = FormatLadder(profile, format);
-        if (matches.Count == 0 && marker == null && Same(position, LadderRules.Fresh())) return;
+        if (matches.Count == 0 && marker == null && seasonResets.Count == 0 && seeds.Count == 0 && Same(position, LadderRules.Fresh())) return;
         double? placementRating = null;
         bool arrivedByWin = false;
         int seasonStart = 0;
@@ -391,11 +456,29 @@ public sealed partial class LocalProfile
                 expected.PlacementGames = 0;
                 placementRating = null;
             }
-            // Each season reset restarts the climb from the same fresh position the calibration marker seeds. The
-            // replayed display rank at the boundary must be the rank the receipt paid: the reset point cannot claim
-            // a chest the ledger never climbed to (including Bronze 10 3/3 on a win arrival).
-            if (seasonResets.Contains(i)) {
-                var cashIn = profile.SeasonCashIns.Single(receipt => receipt != null && receipt.Format == format && receipt.ResetMatchCount == i);
+            // Start-at-Legend-#1 seeds and season cash-ins at this match boundary replay in the order they happened: a
+            // seed's CashInsBefore counts the format's cash-ins already recorded when it was taken, so it sorts before
+            // cash-in number CashInsBefore and after cash-in number CashInsBefore - 1. A seed restarts the ladder from
+            // CheatLegendOne(Rating); a cash-in restarts it from Fresh (the calibration-style reset below).
+            var events = new List<(double Key, int Kind, int Index)>();
+            for (int s = 0; s < seeds.Count; s++)
+                if (seeds[s].MatchCount == i) events.Add((seeds[s].CashInsBefore, 0, s));
+            for (int c = 0; c < cashInsForFormat.Count; c++)
+                if (cashInsForFormat[c].ResetMatchCount == i) events.Add((c + 0.5, 1, c));
+            events.Sort((left, right) => left.Key != right.Key ? left.Key.CompareTo(right.Key)
+                : left.Kind != right.Kind ? left.Kind.CompareTo(right.Kind) : left.Index.CompareTo(right.Index));
+            foreach (var boundary in events)
+            {
+                if (boundary.Kind == 0) {
+                    expected = CheatLegendOne(seeds[boundary.Index].Rating);
+                    placementRating = null;
+                    arrivedByWin = false;
+                    continue;
+                }
+                // Each season reset restarts the climb from the same fresh position the calibration marker seeds. The
+                // replayed display rank at the boundary must be the rank the receipt paid: the reset point cannot claim
+                // a chest the ledger never climbed to (including Bronze 10 3/3 on a win arrival).
+                var cashIn = cashInsForFormat[boundary.Index];
                 int displayStars = DisplayStarIndex(expected.StarIndex, arrivedByWin);
                 if (displayStars < 3 || displayStars != cashIn.Stars || LadderRules.RankName(displayStars) != cashIn.RankLabel)
                     throw new InvalidOperationException("Season cash-in rank disagrees with the replayed ladder.");
@@ -435,7 +518,7 @@ public sealed partial class LocalProfile
             expected = ReceiptPosition(r, before: false);
             if (r.StarsGained != 0) arrivedByWin = r.StarsGained > 0;
         }
-        if ((legacy == matches.Count && marker == null) || !Same(position, expected))
+        if ((legacy == matches.Count && marker == null && seasonResets.Count == 0 && seeds.Count == 0) || !Same(position, expected))
             throw new InvalidOperationException("Ladder state does not match the last receipt/calibration.");
     }
 
@@ -507,6 +590,10 @@ public sealed partial class LocalProfile
     });
 
     // Field copy: History copies every receipt, and an XmlSerializer round trip per match is slow on Mono.
+    private static LocalLegendSeed Copy(LocalLegendSeed seed) => seed == null ? null : new LocalLegendSeed {
+        Format = seed.Format, Rating = seed.Rating, Number = seed.Number, MatchCount = seed.MatchCount, CashInsBefore = seed.CashInsBefore,
+        Utc = seed.Utc, Milestones = seed.Milestones?.ToList()
+    };
     private static LocalLadderReceipt Copy(LocalLadderReceipt r) => r == null ? null : new LocalLadderReceipt {
         StarsBefore = r.StarsBefore, StarsAfter = r.StarsAfter, MultiplierBefore = r.MultiplierBefore, MultiplierAfter = r.MultiplierAfter,
         StreakBefore = r.StreakBefore, StreakAfter = r.StreakAfter, RatingBefore = r.RatingBefore, RatingAfter = r.RatingAfter,

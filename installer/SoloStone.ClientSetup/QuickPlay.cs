@@ -91,26 +91,33 @@ internal sealed class QuickPlay : Form
     internal static int Run(string[] args)
     {
         if (PublicArena && args.Length==1 && args[0] is "--mcp" or "--jsonl") return Tools(args[0]);
-        bool test = args.Length == 1 && args[0] == "--self-test";
+        // A release handoff starts the extracted executable once, waits for the old launcher to
+        // exit (so the desktop mutex is free) and then runs exactly like a normal launch.
+        string[] launch = args;
+        bool handoff = UpdateInstall.HandoffArguments(args, out int handoffPid, out string handoffPlan);
+        if (handoff) launch = Array.Empty<string>();
+        bool test = launch.Length == 1 && launch[0] == "--self-test";
         try
         {
+            if (handoff && !AwaitHandoff(handoffPid, handoffPlan)) return 1;
+            if (PublicArena && args.Length == 0 && StartPreferred()) return 0;
             if (BoardTest && !test) BoardLog.Begin(false);
             using var source = Resource(QuickProfile.EndpointResource);
             var endpoint = QuickProfile.Read(source);
             if (test) return Test(endpoint);
-            if (args.Length > 1 || args.Length == 1 && args[0] != "--connect" && args[0] != "--create" &&
-                args[0] != "--pair" && args[0] != "--practice" && args[0] != "--unlocked" && args[0] != "--linked" && args[0] != "--companion" && args[0] != "--solo") return 64;
+            if (launch.Length > 1 || launch.Length == 1 && launch[0] != "--connect" && launch[0] != "--create" &&
+                launch[0] != "--pair" && launch[0] != "--practice" && launch[0] != "--unlocked" && launch[0] != "--linked" && launch[0] != "--companion" && launch[0] != "--solo") return 64;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (BoardTest)
             {
                 using var boardForm = new BoardSetupForm(TestSite??"", endpoint, BoardLog.Current!);
-                if (args.Length == 0 && boardForm.StartArena()) return 0;
+                if (launch.Length == 0 && boardForm.StartArena()) return 0;
                 Application.Run(boardForm);
                 return 0;
             }
             using var form = new QuickPlay(endpoint);
-            if (args.Length == 1) form.Shown += async (_, _) => await form.Launch(args[0]);
+            if (launch.Length == 1) form.Shown += async (_, _) => await form.Launch(launch[0]);
             Application.Run(form);
             return 0;
         }
@@ -125,6 +132,57 @@ internal sealed class QuickPlay : Form
             else if (!test) MessageBox.Show(error.Message, "FreeHearthstone 启动失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return 1;
         }
+    }
+
+    private static bool StartPreferred()
+    {
+        try
+        {
+            var home = ConnectionProfiles.Home;
+            var mode = ConnectionProfiles.Load(AppDomain.CurrentDomain.BaseDirectory, home).InstallMode;
+            var preferred = UpdateInstall.Preferred(home, mode, ReleaseNotice.Current);
+            if (preferred == null || UpdateInstall.SamePath(preferred, Application.ExecutablePath)) return false;
+            using var next = Process.Start(new ProcessStartInfo(preferred)
+                { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(preferred)! });
+            return next != null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+    }
+
+    // Only an authenticated handoff of this exact binary can wait for a parent process or
+    // change shortcuts. The previous launcher stays alive until it receives the ready event.
+    private static bool AwaitHandoff(int pid, string planPath)
+    {
+        try
+        {
+            string display = UpdateInstall.Display(ReleaseNotice.Current);
+            string home = ConnectionProfiles.Home;
+            if (!UpdateInstall.SamePath(planPath, UpdateInstall.PlanPath(home, display))) return false;
+            var plan = UpdateInstall.ReadHandoff(home, display, Application.ExecutablePath, false);
+            if (plan == null || plan.Parent != pid || pid == Process.GetCurrentProcess().Id ||
+                !UpdateInstall.SamePath(plan.Executable, Path.Combine(UpdateInstall.VersionDirectory(plan.Mode, home, display),
+                    UpdateInstall.ExecutableName))) return false;
+            using var old = Process.GetProcessById(pid);
+            if (old.StartTime.ToUniversalTime().Ticks != plan.Birth ||
+                !UpdateInstall.SamePath(old.MainModule!.FileName, plan.PreviousExecutable)) return false;
+            using var ready = EventWaitHandle.OpenExisting(UpdateInstall.ReadyEvent(plan.Ready));
+            if (UpdateInstall.ReadHandoff(home, display, Application.ExecutablePath, true)?.Ready != plan.Ready) return false;
+            ready.Set();
+            if (!old.WaitForExit(30000)) return false;
+            try
+            {
+                UpdateInstall.Activate(home, plan.Mode, display);
+                if (plan.Mode == UpdateInstall.Installed)
+                    ClientSetup.Shortcuts(Application.ExecutablePath, "FreeHearthstone", "", UpdateInstall.InstallRoot(plan.Mode, home));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                MessageBox.Show("已切换版本，但原入口或快捷方式未能更新。可以从新版本目录打开程序。",
+                    "FreeHearthstone · 更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            return true;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
     }
 
     internal QuickPlay(IPEndPoint endpoint)

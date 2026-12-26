@@ -589,8 +589,10 @@ internal static class ProfileCatalogChecks
                 "infinite currency projection missing");
             int packPrice = profile.PurchasePrice("pack-escapefrom-violet-hold");
             profile.Purchase("pack-escapefrom-violet-hold", 1, packPrice, "infinite-gold-pack");
-            // The stored balance keeps the welcome gift (#57); infinite gold only projects.
-            Check(Read(path).GoldBalance == LocalWelcomeGift.Gold && profile.Gold == ProfileCatalog.UnlimitedGold, "infinite gold mutated stored balance");
+            // The stored balance keeps the creation wallet (welcome gift plus the Wild/Classic Legend #1 milestones the
+            // multi-ladder seed now pays); infinite gold only projects.
+            Check(Read(path).GoldBalance == created.GoldBalance && created.GoldBalance >= LocalWelcomeGift.Gold
+                && profile.Gold == ProfileCatalog.UnlimitedGold, "infinite gold mutated stored balance");
             int beforeStoredGold = profile.StoredGoldBalance, beforePacks = profile.UnopenedPacks, beforeSequence = profile.PackSequence;
             int beforeCollection = profile.Collection.Values.Sum();
             // Packs can roll golden copies (premium collection); all-cards owns only Normal playsets, so a golden pull keeps

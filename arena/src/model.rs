@@ -7,7 +7,7 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use std::time::{Duration, Instant};
 
 pub const MODES: [(&str, &str); 3] = [
-    ("standard_casual", "标准普通"),
+    ("standard_casual", "普通匹配"),
     ("standard_ranked", "标准天梯"),
     ("wild_ranked", "狂野天梯"),
 ];
@@ -99,6 +99,18 @@ pub fn when(t: i64) -> String {
         local / 60 % 60
     )
 }
+/// Beijing wall-clock `HH:mm` for epoch milliseconds; used for invitation expiry hints.
+pub fn clock(ms: i64) -> String {
+    if ms <= 0 {
+        return "—".into();
+    }
+    let local = ms / 1000 + 28800;
+    format!(
+        "{:02}:{:02}",
+        (local / 3600).rem_euclid(24),
+        (local / 60).rem_euclid(60)
+    )
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -142,16 +154,22 @@ pub enum Modal {
     Connection,
     Automation,
     Backup,
+    Prepare,
     PuzzleEdit,
     Release,
     Login,
     Challenge(String, String, String, i64),
+    // Accept/decline/withdraw are one-click now, so production no longer opens this legacy
+    // confirmation dialog. The QA suite still uses the variant to check that a changed invitation
+    // dismisses a stale confirmation; `social::answer`/`modal_command` keep it rendering.
+    #[allow(dead_code)]
     Answer(String, bool),
     Help,
     Profile(i64),
     History(usize),
     RenameDeck(String),
     ArchiveDeck(String),
+    DeleteDecks(Vec<String>),
     ReadProfiles,
     UseDeck(String),
 }
@@ -171,10 +189,13 @@ pub struct State {
     pub source: String,
     pub installed: bool,
     pub free: i32,
+    pub copy_root: String,
+    pub copy_custom: bool,
     pub busy: bool,
     pub percent: i32,
     pub phase: String,
     pub detail: String,
+    pub can_keep_components: bool,
     pub failure: String,
     pub code: String,
     pub live: bool,
@@ -218,10 +239,13 @@ impl Default for State {
             source: String::new(),
             installed: false,
             free: -1,
+            copy_root: String::new(),
+            copy_custom: false,
             busy: false,
             percent: 0,
             phase: String::new(),
             detail: String::new(),
+            can_keep_components: false,
             failure: String::new(),
             code: String::new(),
             live: false,
@@ -249,16 +273,52 @@ impl Default for State {
         }
     }
 }
+// Keep the short-command boundary except for a complete, typed list of local deck IDs.
+// One library can contain 1,000 rows. Splitting it into chunks would lose atomic deletion.
+fn valid_ui_command(message: &str) -> bool {
+    if message.is_empty() || message.len() > 65_020 || message.contains(['\r', '\n']) {
+        return false;
+    }
+    let mut fields = message.split('\t');
+    match fields.next() {
+        Some("book-delete" | "book-export-selected") => {
+            let mut count = 0;
+            for id in fields {
+                count += 1;
+                if count > 1000 || id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return false;
+                }
+            }
+            count > 0
+        }
+        _ => message.len() <= 730,
+    }
+}
 pub fn send(message: &str) {
-    if !std::env::args().any(|a| a == "--board-ui") {
+    if !valid_ui_command(message) {
         return;
     }
-    if message.len() > 730 || message.contains(['\r', '\n']) {
+    #[cfg(all(feature = "qa", test))]
+    SENT.with(|v| v.borrow_mut().push(message.to_string()));
+    if !std::env::args().any(|a| a == "--board-ui") {
         return;
     }
     let mut output = io::stdout().lock();
     let _ = writeln!(output, "@ui\t{message}");
     let _ = output.flush();
+}
+#[cfg(all(feature = "qa", test))]
+thread_local! {
+    static SENT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+/// QA only: messages passed to `send` on this thread, including ones the transport would drop.
+#[cfg(all(feature = "qa", test))]
+pub fn sent() -> Vec<String> {
+    SENT.with(|v| v.borrow().clone())
+}
+#[cfg(all(feature = "qa", test))]
+pub fn clear_sent() {
+    SENT.with(|v| v.borrow_mut().clear());
 }
 pub fn setup(s: &mut State, wake: rune::Waker) {
     if !std::env::args().any(|x| x == "--board-ui") {
@@ -282,7 +342,7 @@ pub fn setup(s: &mut State, wake: rune::Waker) {
     });
     send("ready");
 }
-pub fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
+pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     while let Some(line) = s.input.as_ref().and_then(|r| r.try_recv().ok()) {
         if line == "closed" {
@@ -300,6 +360,11 @@ pub fn poll(s: &mut State, _: f64, tx: &mut Tx) -> bool {
         } else {
             tx.wake_after(until.saturating_duration_since(Instant::now()));
         }
+    }
+    if s.page == Page::Library && s.modal == Modal::None {
+        changed |= s.book.drag_tick(now, tx);
+    } else {
+        s.book.drag = None;
     }
     changed
 }
@@ -354,6 +419,26 @@ impl State {
     pub fn invite(&self) -> &str {
         txt(&self.desk, "invite")
     }
+    pub fn invite_incoming(&self) -> bool {
+        flag(&self.desk, "incoming")
+    }
+    pub fn invite_assigned(&self) -> bool {
+        flag(&self.desk, "assigned")
+    }
+    pub fn self_ready(&self) -> bool {
+        flag(&self.desk, "self_ready")
+    }
+    /// Sender waiting for a friend's answer to a direct invitation: the mode is fixed, the deck
+    /// may still be replaced and the server revises the pending challenge.
+    pub fn invite_waiting(&self) -> bool {
+        !self.invite().is_empty() && !self.invite_incoming() && !self.invite_assigned()
+    }
+    /// The deck picker is usable when there is no invitation, while answering an incoming one, or
+    /// while the sender waits for a direct invitation's reply. A confirmed quick-match seat
+    /// (assigned, no longer receiving) locks the submitted deck until the match ends.
+    pub fn deck_adjustable(&self) -> bool {
+        !(self.invite_assigned() && !self.invite_incoming())
+    }
     pub fn me(&self) -> &str {
         if !txt(&self.desk, "nickname").is_empty() {
             txt(&self.desk, "nickname")
@@ -371,6 +456,18 @@ impl State {
         arr(&self.summary, "ranks")
             .iter()
             .find(|r| txt(r, "mode") == id && flag(r, "self"))
+    }
+    /// Normal mode's personal W/L record. It is deliberately outside the ranked table.
+    pub fn unranked(&self, id: &str) -> Option<&Value> {
+        arr(&self.summary, "unranked")
+            .iter()
+            .find(|r| txt(r, "mode") == id)
+    }
+    /// Placement progress for a ranked mode that has not yet played the required games.
+    pub fn placement(&self, id: &str) -> Option<&Value> {
+        arr(&self.summary, "placements")
+            .iter()
+            .find(|r| txt(r, "mode") == id)
     }
     pub fn current_pick(&self) -> Option<&Value> {
         arr(&self.desk, "decks")
@@ -445,6 +542,38 @@ impl State {
         if !self.installed && self.source.is_empty() {
             self.jump(Page::Tools);
             self.notice("请选择原版炉石所在的文件夹或游戏程序");
+            return;
+        }
+        if !check && !self.installed {
+            // First preparation is explicit: explain the copy and offer a location before any
+            // file is written. `confirm_prepare` starts the same flow once the player agrees.
+            self.last_info.clear();
+            self.notice_until = None;
+            self.modal = Modal::Prepare;
+            return;
+        }
+        self.begin(check);
+    }
+    /// Start from the preparation dialog: close it before `busy` so the progress dialog can
+    /// replace it, and never reopen it from here.
+    pub fn confirm_prepare(&mut self) {
+        self.modal = Modal::None;
+        if self.busy || self.live {
+            return;
+        }
+        if !self.ready {
+            self.notice("请从 FreeHearthstone.exe 打开平台");
+            return;
+        }
+        if !self.installed && self.source.is_empty() {
+            self.jump(Page::Tools);
+            self.notice("请选择原版炉石所在的文件夹或游戏程序");
+            return;
+        }
+        self.begin(false);
+    }
+    fn begin(&mut self, check: bool) {
+        if self.busy {
             return;
         }
         self.code.clear();
@@ -540,6 +669,10 @@ impl State {
                 self.session_log = field(4).into();
                 self.local_game = field(5).parse::<i32>().unwrap_or(0) > 0;
                 self.battle_net = field(6).parse::<i32>().unwrap_or(0) > 0;
+                // Fields 7 and 8 are optional for older launchers: missing means the default
+                // location with no custom flag.
+                self.copy_root = field(7).into();
+                self.copy_custom = field(8) == "1";
             }
             "progress" => {
                 self.busy = true;
@@ -554,6 +687,7 @@ impl State {
                 self.jump(Page::Tools);
             }
             "confirm" => {
+                self.can_keep_components = field(2) == "1";
                 self.detail = field(1).into();
                 self.modal = Modal::Update;
             }
@@ -562,7 +696,7 @@ impl State {
                 self.busy = false;
                 self.installed = field(1) == "1";
                 if self.phase.starts_with("已取消") {
-                    self.notice("已保留原版组件和存档")
+                    self.notice("已取消启动，副本和存档保持不变")
                 }
             }
             "game" => {
@@ -635,6 +769,11 @@ impl State {
                     self.jump(Page::Play);
                 }
                 if stage == "ready" && old_stage != "ready" {
+                    self.jump(Page::Play);
+                }
+                if stage == "waiting" && old_stage == "lobby" {
+                    // The invitation was accepted and both seats are bound; leave the now-empty
+                    // pending panel and show the match state instead.
                     self.jump(Page::Play);
                 }
                 if stage == "lobby" && old_stage == "finished" {

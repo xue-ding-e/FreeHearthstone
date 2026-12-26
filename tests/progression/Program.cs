@@ -2,6 +2,19 @@ using System.Reflection;
 using System.Xml.Serialization;
 using SabberStoneCore.Model;
 
+if (args.SequenceEqual(new[] { "--collection-settings" }))
+{
+    var scratch = Directory.CreateTempSubdirectory("collection-settings-");
+    try
+    {
+        CraftingChecks.Run();
+        ActiveMetaChecks.Run();
+        ClassicWildChecks.Run();
+        PremiumTrackChecks.Run(scratch.FullName);
+    }
+    finally { scratch.Delete(true); }
+    return;
+}
 if (args.SequenceEqual(new[] { "--active-meta" }))
 {
     ActiveMetaChecks.Run();
@@ -114,7 +127,7 @@ if (args.Length == 0 || args.SequenceEqual(new[] { "--arena" }))
     // The gate runs only this no-argument path; keep the save-catalog/cheat checks in it.
     var gateCatalogRoot = Path.Combine(Path.GetTempPath(), "hs-profile-catalog-" + Guid.NewGuid());
     Directory.CreateDirectory(gateCatalogRoot);
-    try { RewardV5Checks.Run(gateCatalogRoot); MatchTimingChecks.Run(gateCatalogRoot); GrindTierChecks.Run(gateCatalogRoot); NpcDifficultyChecks.Run(gateCatalogRoot); ProfileCatalogChecks.Run(gateCatalogRoot); StartupSaveChecks.Run(gateCatalogRoot); SaveHoldChecks.Run(gateCatalogRoot); HiddenLoanerChecks.Run(gateCatalogRoot); TestLoanerGateChecks.Run(gateCatalogRoot); MassPackChecks.Run(gateCatalogRoot); DeathKnightTipChecks.Run(gateCatalogRoot); PremiumPackChecks.Run(gateCatalogRoot); DeckRecordChecks.Run(gateCatalogRoot); RunProfileChecks.Run(gateCatalogRoot); BonusRewardChecks.Run(gateCatalogRoot); }
+    try { RewardV5Checks.Run(gateCatalogRoot); MatchTimingChecks.Run(gateCatalogRoot); GrindTierChecks.Run(gateCatalogRoot); NpcDifficultyChecks.Run(gateCatalogRoot); ProfileCatalogChecks.Run(gateCatalogRoot); StartupSaveChecks.Run(gateCatalogRoot); SaveHoldChecks.Run(gateCatalogRoot); HiddenLoanerChecks.Run(gateCatalogRoot); TestLoanerGateChecks.Run(gateCatalogRoot); MassPackChecks.Run(gateCatalogRoot); DeathKnightTipChecks.Run(gateCatalogRoot); PremiumPackChecks.Run(gateCatalogRoot); DeckRecordChecks.Run(gateCatalogRoot); RunProfileChecks.Run(gateCatalogRoot); BonusRewardChecks.Run(gateCatalogRoot); PlaySettingsSaveChecks.Run(gateCatalogRoot); }
     finally { Directory.Delete(gateCatalogRoot, true); }
     return;
 }
@@ -171,6 +184,14 @@ if (args.Length == 1 && args[0] == "--profile-catalog")
     Directory.CreateDirectory(catalogRoot);
     try { ProfileCatalogChecks.Run(catalogRoot); StartupSaveChecks.Run(catalogRoot); SaveHoldChecks.Run(catalogRoot); }
     finally { Directory.Delete(catalogRoot, true); }
+    return;
+}
+if (args.Length == 1 && args[0] == "--play-settings-save")
+{
+    var playRoot = Path.Combine(Path.GetTempPath(), "hs-play-settings-save-" + Guid.NewGuid());
+    Directory.CreateDirectory(playRoot);
+    try { PlaySettingsSaveChecks.Run(playRoot, installClassic: true); }
+    finally { Directory.Delete(playRoot, true); }
     return;
 }
 // The legacy body: the checks the no-argument run above does not cover (full Premium fixtures, Reward V3, Death Knight,
@@ -328,8 +349,8 @@ if (args.SequenceEqual(new[] { "--extended" }))
             && !NativeUIProjection.ForcesCorePlayability(true, null)
             && LocalCoreProgression.Unlocks.Where(card => available.All(x => x.Id != card.Id))
                 .All(card => !NativeUIProjection.ForcesCorePlayability(true, card.Id)), "Core playability bypass must cover exactly supported Core unlocks");
-        Check(new[] { "REV_018", "BT_175", "RLK_051", "GIL_826" }.All(id => NativeUIProjection.ForcesWildPlayability(true, id) && !NativeUIProjection.ForcesWildPlayability(false, id))
-            && !NativeUIProjection.ForcesWildPlayability(true, "SCH_120")
+        Check(new[] { "REV_018", "BT_175", "RLK_051", "GIL_826", "SCH_120" }.All(id => NativeUIProjection.ForcesWildPlayability(true, id) && !NativeUIProjection.ForcesWildPlayability(false, id))
+            && !NativeUIProjection.ForcesWildPlayability(true, "CS2_boar")
             && !NativeUIProjection.ForcesWildPlayability(true, null), "Wild playability bypass must cover admitted Wild cards only");
         path = Path.Combine(root, "ownership.xml");
         using (var profile = new LocalProfile(path))

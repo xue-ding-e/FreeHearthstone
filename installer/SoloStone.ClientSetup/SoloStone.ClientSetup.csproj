@@ -41,6 +41,7 @@
     <Reference Include="System.Xml.Linq" />
     <Compile Include="../../shared/Diagnostics/BoardLog.cs" Link="BoardLog.cs" />
     <Compile Include="../../shared/Diagnostics/LinkedGame.cs" Link="LinkedGame.cs" />
+    <Compile Include="../../shared/MatchLink/PuzzleTransfer.cs" Link="PuzzleTransfer.cs" />
     <Compile Include="../../shared/Diagnostics/BoardPaths.cs" Link="BoardPaths.cs" />
     <Compile Include="../WindowsLoader.cs" Link="WindowsLoader.cs" />
     <EmbeddedResource Include="$(PlayBundle)" LogicalName="SoloStone.Player.zip" />

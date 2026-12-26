@@ -84,6 +84,9 @@ internal sealed partial class SeatForm : Form
     private MatchClient? client;
     private CancellationTokenSource? session;
     private MatchReadyDto? saved;
+    private bool resumingTicket, resumeFailed;
+    private string? resumePendingId;
+    private int resumeAttempts;
     private string? desiredMode;
     private string? pending;
     private string? loaded;
@@ -107,7 +110,7 @@ internal sealed partial class SeatForm : Form
         if (InvitedBoard && wantsPresence)
         {
             WindowState = FormWindowState.Minimized;
-            Note("已关联游戏。请在游戏主页按 F6 选择套牌和好友，棋盘就绪后按 F10。");
+            Note("已关联游戏。请在游戏主页按 F6 选择套牌和好友，棋盘就绪后按 F10；继续上一局按 F11。");
         }
     }
 
@@ -232,7 +235,7 @@ internal sealed partial class SeatForm : Form
                 link = new SeatLink(SeatLink.Folder);
                 BoardLog.Current?.Record(BoardEvent.GameLinkReady);
                 liveLink.Start();
-                Note(InvitedBoard ? "已关联座位。游戏内按 F6 约战，F10 进入棋盘。" :
+                Note(InvitedBoard ? "已关联座位。游戏内按 F6 约战，F10 进入棋盘，F11 继续上一局。" :
                     "已关联座位。好友约战上线后按 F6 邀请，F9 操作，F8 查看牌序。");
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
@@ -248,6 +251,24 @@ internal sealed partial class SeatForm : Form
             try
             {
                 var current = link;
+                // F10 could not enter / the player re-entered the board: serve the same match
+                // again from its opening on a fresh signed stream. Reconnecting also releases
+                // the previous transport before the server rebinds this seat.
+                if (InvitedBoard && current.Board.TakeReattach(() => BoardLog.Current?.Record(BoardEvent.BoardReattachRequested)))
+                {
+                    if (saved != null && !ended)
+                    {
+                        BoardLog.Current?.Record(BoardEvent.BoardReattachStarted);
+                        RestartForBoardReattach();
+                        return;
+                    }
+                    if (saved == null && LoadResumeTicket() != null)
+                    {
+                        BoardLog.Current?.Record(BoardEvent.ResumeOffered);
+                        Start();
+                        return;
+                    }
+                }
                 if (ended && terminalSnapshot != null)
                 {
                     if (current.Board.PublishResult(terminalSnapshot)) BoardLog.Current?.Record(BoardEvent.ResultPublished);
@@ -513,6 +534,10 @@ internal sealed partial class SeatForm : Form
             MessageBox.Show(this, "离开后断线超时会判负。确认离开？", "返回大厅", MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
         BoardLog.Current?.Record(BoardEvent.BackToLobby);
+        ClearResumeTicket();
+        resumeAttempts = 0;
+        resumeFailed = resumingTicket = false;
+        resumePendingId = null;
         var priorMode = saved?.Mode;
         terminalSnapshot = null;
         returnTicket = "";
@@ -542,6 +567,56 @@ internal sealed partial class SeatForm : Form
             if (SupportedMode(priorMode)) desiredMode = priorMode;
         }
         Start();
+    }
+
+    // Restart the link for a reattach: the old signed board stream is retired and the seat is
+    // resumed on a fresh connection, which makes the server rebuild the projection from the
+    // opening and publish it as sequence 1 of a new challenge for the same match.
+    private void RestartForBoardReattach()
+    {
+        boardRequested = false;
+        attachedPeer = null;
+        openingPublished = false;
+        boardProblem = "";
+        try { link?.Board.ResetStream(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        { BoardLog.Current?.Record(BoardEvent.GameLinkFailed, error: e); }
+        Note("正在重新接入当前对局…");
+        Start();
+    }
+
+    private LinkedResumeTicket? LoadResumeTicket()
+    {
+        if (!InvitedBoard) return null;
+        try
+        {
+            string directory = link?.Location ?? SeatLink.Folder;
+            var ticket = LinkedResumeStore.Load(directory);
+            return ticket != null && ticket.Matches(gateway!.ResumeScope) ? ticket : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        { return null; }
+    }
+
+    private void PersistResume(MatchReadyDto ready)
+    {
+        if (!InvitedBoard) return;
+        try
+        {
+            string directory = link?.Location ?? SeatLink.Folder;
+            if (!LinkedResumeStore.Save(directory, new LinkedResumeTicket(gateway!.ResumeScope, ready.MatchId, ready.ResumeToken,
+                ready.Mode, proofs.LastRevision)))
+                BoardLog.Current?.Record(BoardEvent.ResumeRejected);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        { BoardLog.Current?.Record(BoardEvent.ResumeRejected, error: e); }
+    }
+
+    private void ClearResumeTicket()
+    {
+        if (!InvitedBoard) return;
+        try { LinkedResumeStore.Clear(link?.Location ?? SeatLink.Folder); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { }
     }
 
     private StateSnapshotDto? terminalSnapshot;

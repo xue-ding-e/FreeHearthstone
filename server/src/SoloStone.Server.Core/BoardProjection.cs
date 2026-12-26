@@ -30,8 +30,12 @@ public sealed partial class GameSession
     {
         lock (gate)
         {
-            if (engine == null || header == null || seat is not (1 or 2) || frame.Phase != MatchPhase.Mulligan ||
-                history.Any(r => r.Seat == seat)) throw new MatchException("board_requires_opening");
+            // A viewer may join or rejoin at any dealt state. The projection starts from the same seed and
+            // replays the complete accepted history (both seats) before the first frame is signed, so a
+            // player whose game/companion crashed, or who re-enters after a missed F10, resumes the same
+            // board instead of being refused once their own mulligan or first move is on record.
+            if (engine == null || header == null || seat is not (1 or 2) || frame.Phase == MatchPhase.WaitingForPlayers)
+                throw new MatchException("board_requires_opening");
             var board = factory.CreateWithRules(Mode, seed, header.First, header.Second, seat, RoomRules);
             foreach (var row in history) board.Apply(row.Seat, row.Action);
             CheckBoard(board);

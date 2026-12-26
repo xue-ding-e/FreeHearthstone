@@ -299,7 +299,7 @@ public static class LocalCrafting
     // Main deck and sideboards share the same per-card budget, as CollectionDeck does.
     // preferBest (fresh decks only): ignore the slots' current versions and hand out the best owned versions first.
     internal static List<string> AssignOwnedPremiums(LocalCustomDeck deck, Func<string, int, int> owned,
-        bool preferBest = false, bool preferGolden = false)
+        bool preferBest = false, bool preferGolden = false, Func<string, int, int> repairStock = null)
     {
         var changes = new List<string>();
         var entries = deck.CardEntries.Concat(deck.Sideboards.SelectMany(board => board.CardEntries)).ToList();
@@ -311,6 +311,11 @@ public static class LocalCrafting
                 if (!preferBest && free[card.Premium] > 0) free[card.Premium]--;
                 else missing.Add(card);
             }
+            if (repairStock != null && missing.Count > 0)
+                for (int premium = 1; premium <= 3; premium++) {
+                    int reserved = owned(group.Key, premium) - free[premium];
+                    free[premium] = Math.Max(0, Math.Min(free[premium], repairStock(group.Key, premium) - reserved));
+                }
             foreach (var card in missing) {
                 int replacement = free.Keys.Where(premium => free[premium] > 0)
                     .OrderByDescending(premium => preferGolden && premium == 1 ? 4 : PremiumQuality(premium))

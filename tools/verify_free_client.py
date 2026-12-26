@@ -79,9 +79,30 @@ def rpc(cli):
         check(skin['id']=='HERO_03bg' and skin['name']=='苔丝·格雷迈恩' and skin['hero_portrait']
               and skin['canonical_id']=='HERO_03' and not skin['wild'],'portrait identity')
         gear=tool('card_search',{'query':'TTN_922'})['cards'][0]
-        pending=tool('card_search',{'query':'BOT_914'})['cards'][0]
         check(gear['wild_collection'] and gear['wild'] and gear['name']=='换挡漂移'
-              and pending['wild_collection'] and not pending['wild'],'collection vs. match')
+              and gear['dbf']==97215,'Wild collection and admission')
+        for card,dbf in [('BOT_914',50477),('DAL_800',56047),('TOY_700',104819)]:
+            special=tool('card_search',{'query':card})['cards'][0]
+            check(special['id']==card and special['dbf']==dbf and special['wild_collection']
+                  and special['wild'] and not special['standard'],'one-card deck identity and format '+card)
+        coin=tool('card_search',{'query':'GAME_005'})['cards'][0]
+        check(coin['dbf']==1746 and not coin['wild_collection'] and not coin['wild'] and not coin['standard'],
+              'token is neither collectible nor a main-deck card')
+        fixtures=Path(__file__).resolve().parents[1]/'tests'/'deck-codes'
+        source=json.loads((fixtures/'latest-wild-decks.json').read_bytes())['decks']
+        expected={row['key']:row for row in json.loads((fixtures/'expected-260747.json').read_bytes())['decks']}
+        check(len(source)==len(expected)==17,'feedback deck count drift')
+        for row in source:
+            reference=expected[row['id']]
+            arguments={'mode':'wild_ranked','code':row['code']}
+            report=tool('deck_diagnose',arguments)
+            check(report['blocked_copies']==0 and report['count']==reference['mainCopies']
+                  and report['sideboards']==reference['sideboardCopies'], 'missing main or sideboard '+row['id'])
+            check(report['playable'],'feedback deck admission '+row['id']+' '+str(report.get('error')))
+            result=tool('deck_check',arguments)
+            check(result['playable'] and result['count']==report['count'] and result['sideboards']==report['sideboards'],
+                  'inconsistent deck checks '+row['id'])
+        print('PASS extracted client MCP: 17 feedback decks, lossless main and sideboard counts, three special openings')
         if os.environ.get('FREE_TEST_DECK'):
             args={'mode':'wild_ranked','code':os.environ['FREE_TEST_DECK']}
             admission=tool('deck_check',args)

@@ -345,6 +345,9 @@ public sealed class OfflineProbe : BaseUnityPlugin
 #if ENGINE_SOURCE
         NativeDeckProof.Initialize(Logger, Config);
         NativeLinkedSeat.Initialize(Logger);
+#if SOLOSTONE_PUZZLES && SOLOSTONE_INSTALLER
+        NativePuzzleMode.BindWorkshop(Reports, launch.RunId);
+#endif
 #endif
         NativeDeckInferenceOption.Initialize(Logger, Config);
         NativePlainCardsOption.Initialize(Logger, Config);
@@ -541,6 +544,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         NativeStatsScreen.Tick();
         NativeTurnClock.Tick();
         NativeOptionsPanels.Tick();
+        NativePuzzleMode.Tick();
         stage = DeckExperience.TraceStage("deck-experience", stage);
         // client.png is captured on demand: a tool drops screenshot-request.txt and waits for a fresh client.png.
         // A periodic full-resolution PNG encode on the main thread was the routine's main hitch.
@@ -575,6 +579,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
     private void OnGUI()
     {
         LocalLadder.Draw(); NativeBrandLabel.Draw(); NativeFpsCounter.Draw(); NativeMatchTracker.Draw(); NativeTurnClock.Draw(); NativeStatsScreen.Draw();
+        NativePuzzleMode.Draw();
 #if ENGINE_SOURCE
         NativeLinkedSeat.Draw();
         NativeDeckProof.Draw(NativeLinkedSeat.Active || ClientBridge.LinkedBoardActive);

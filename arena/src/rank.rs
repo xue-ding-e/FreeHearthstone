@@ -73,6 +73,7 @@ pub fn season_popup(s: &State, w: f32, h: f32) -> El {
             }),
         );
     }
+    let options = crate::scroll::attach(options);
     el().absolute(0., 0.)
         .size(w, h)
         .hit()
@@ -85,13 +86,15 @@ pub fn season_popup(s: &State, w: f32, h: f32) -> El {
 }
 fn mode_tabs(s: &State) -> El {
     let mut tabs = bar().h(55.).w_full().center().fill(c(0x382011)).gap(20.);
-    for (i, (_, label)) in MODES.iter().enumerate() {
-        let key = if i == 0 { "普通战绩" } else { *label };
+    // Only ranked queues belong on the ladder. Normal matches are recorded separately and never
+    // enter this table, so there is no casual tab to confuse MMR with a social win count.
+    for i in [1usize, 2] {
+        let label = MODES[i].1;
         let selected = i == s.mode;
         tabs = tabs.child(
             active(el().center().size(126., 55.).key(format!("rank-mode-{i}")))
                 .child(t(
-                    key,
+                    label,
                     16.,
                     if selected { 710. } else { 480. },
                     if selected { AMBER } else { 0xdaccbd },
@@ -152,8 +155,7 @@ fn podium(p: Option<&Value>, rank: i64, w: f32, h: f32) -> El {
                 .child(t(title, 16., 690., a)),
         );
     if let Some(v) = p {
-        let score = num(v, "stars");
-        let standard = txt(v, "mode") == "standard_casual";
+        let score = num(v, "rating");
         let area = h - center;
         let m = if w < 362. { 13. } else { 20. };
         let metric = |n: String, label: &str| {
@@ -182,8 +184,7 @@ fn podium(p: Option<&Value>, rank: i64, w: f32, h: f32) -> El {
                     ),
             )
             .child(
-                badge(if standard { num(v, "wins") } else { score }, rank)
-                    .absolute(w - 115., center + area * 0.55 - 11.),
+                mmr_badge(score, rank).absolute(w - 124., center + area * 0.55 - 11.),
             )
             .on_press(move |s: &mut State| s.modal = Modal::Profile(rank))
             .hover_fill(c(0x5e3d27));
@@ -237,7 +238,7 @@ pub fn leaderboard(s: &State, w: f32, h: f32) -> El {
         .child(el().w(9.))
         .child(season(s))
         .child(
-            active(el().size(36., 32.).center().key("rank-refresh"))
+            active(el().size(36., 32.).center().key("rank-refresh").label("刷新排行榜"))
                 .child(glyph("refresh", MUTED))
                 .on_press(|s: &mut State| {
                     if s.online() && !s.in_game() {
@@ -257,7 +258,6 @@ pub fn leaderboard(s: &State, w: f32, h: f32) -> El {
             hp,
         ));
     }
-    let common = s.mode == 0;
     let metrics = [
         "场次",
         "胜场",
@@ -265,7 +265,7 @@ pub fn leaderboard(s: &State, w: f32, h: f32) -> El {
         "平局",
         "胜率",
         "连胜",
-        if common { "胜场榜" } else { "天梯星" },
+        "MMR",
     ];
     let mw = if width < 1060. { 76. } else { 92. };
     let sw = if width < 1060. { 110. } else { 132. };
@@ -312,7 +312,7 @@ pub fn leaderboard(s: &State, w: f32, h: f32) -> El {
         } else if s.ranks().next().is_some() {
             "本期上榜玩家已全部显示在上方"
         } else if s.online() {
-            "本赛季还没有对应模式的完赛记录"
+            "本赛季还没有完成定级的玩家"
         } else {
             "连接大厅后同步真实榜单"
         };
@@ -374,25 +374,28 @@ pub fn leaderboard(s: &State, w: f32, h: f32) -> El {
                 if j == 4 { INK } else { 0xf1e7da },
             )));
         }
-        tr = tr.child(el().w(sw).center().child(if common {
-            t(num(r, "wins").to_string(), 18., 720., GOLD)
-        } else {
-            badge(num(r, "stars"), rank)
-        }));
+        tr = tr.child(el().w(sw).center().child(mmr_badge(num(r, "rating"), rank)));
         rows = rows.child(tr.on_press(move |s: &mut State| s.modal = Modal::Profile(rank)));
     }
+    let rows = crate::scroll::attach(rows);
     let me = s.personal(MODES[s.mode].0);
-    let mine = me.map_or_else(
-        || "暂未上榜".to_owned(),
-        |p| {
-            format!(
-                "第 {} 名   ·   {} 场   /   胜率 {}",
-                num(p, "rank"),
-                games(p),
-                rate(p)
-            )
-        },
-    );
+    let mine = if let Some(p) = me {
+        format!(
+            "第 {} 名   ·   MMR {}   ·   {} 场   /   胜率 {}",
+            num(p, "rank"),
+            num(p, "rating"),
+            games(p),
+            rate(p)
+        )
+    } else if let Some(p) = s.placement(MODES[s.mode].0) {
+        format!(
+            "定级中 {} / {} 场   ·   完成定级后进入天梯",
+            num(p, "games"),
+            num(p, "required")
+        )
+    } else {
+        "暂未上榜   ·   本赛季完成至少 1 场天梯后显示".to_owned()
+    };
     let bottom = bar()
         .h(42.)
         .w_full()
@@ -402,10 +405,10 @@ pub fn leaderboard(s: &State, w: f32, h: f32) -> El {
         .child(t("我的排名", 13., 580., AMBER))
         .child(t(mine, 13., 550., INK))
         .child(fill())
-        .child(muted(if common {
-            "按胜场排序   ·   普通模式不计星"
+        .child(muted(if s.score_sort == 0 && filter.is_empty() {
+            "MMR 越高排名越前 · 每局重算 · 无段位保护 · 前 100 名"
         } else {
-            "天梯星 = 胜场 − 负场，最低为 0   ·   展示前 100 名"
+            "当前为查看排序/筛选，名次仍以综合 MMR 排名为准"
         }));
     col().size(w, h).child(mode_tabs(s)).child(
         col()
@@ -431,22 +434,51 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
     }
     let mut totals = bar().gap(15.).w_full();
     for (i, (mode, name)) in MODES.iter().enumerate() {
-        let info = s.personal(mode);
+        let ranked = i != 0;
+        // Normal matches keep their own W/L record; they never borrow a ranked row or rating.
+        let info = if ranked {
+            s.personal(mode)
+        } else {
+            s.unranked(mode)
+        };
+        let placement = if ranked && info.is_none() {
+            s.placement(mode)
+        } else {
+            None
+        };
         let ratio = info.map(rate).unwrap_or_else(|| "—".into());
         let number = info
             .map(|p| games(p).to_string())
+            .or_else(|| placement.map(|p| num(p, "games").to_string()))
             .unwrap_or_else(|| "—".into());
-        let score = info.map_or("未上榜".to_string(), |p| {
-            format!("第 {} 名", num(p, "rank"))
-        });
-        let wl = info.map_or("暂无战绩".into(), |p| {
+        let score = if !ranked {
+            if info.is_some() {
+                "不计排名".to_string()
+            } else {
+                "暂无对局".to_string()
+            }
+        } else if let Some(p) = s.personal(mode) {
+            format!("MMR {} · 第 {} 名", num(p, "rating"), num(p, "rank"))
+        } else if let Some(p) = s.placement(mode) {
+            format!("定级中 {}/{}", num(p, "games"), num(p, "required"))
+        } else {
+            "未上榜".to_string()
+        };
+        let wl = if let Some(p) = info {
             format!(
                 "{} 胜    {} 负    {} 平",
                 num(p, "wins"),
                 num(p, "losses"),
                 num(p, "ties")
             )
-        });
+        } else if placement.is_some() {
+            format!(
+                "定级赛进行中 · 完成 {} 场后显示排名",
+                num(placement.unwrap(), "required")
+            )
+        } else {
+            "暂无战绩".into()
+        };
         totals = totals.child(
             active(
                 panel()
@@ -474,8 +506,12 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
             )
             .child(t(wl, 14., 500., MUTED))
             .on_press(move |s: &mut State| {
-                s.mode = i;
-                s.jump(Page::Rank);
+                if i == 0 {
+                    s.notice("普通匹配不计入排名，战绩保留在个人数据中。");
+                } else {
+                    s.mode = i;
+                    s.jump(Page::Rank);
+                }
             }),
         );
     }
@@ -485,7 +521,7 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
         .gap(4.)
         .child(section("最近对局", ""))
         .child(fill());
-    for (i, label) in ["全部", "标准普通", "标准天梯", "狂野天梯"]
+    for (i, label) in ["全部", "普通匹配", "标准天梯", "狂野天梯"]
         .into_iter()
         .enumerate()
     {
@@ -553,6 +589,7 @@ pub fn stats(s: &State, w: f32, h: f32) -> El {
                 .child(key("前往对战", "go-play", true, |s| s.jump(Page::Play))),
         );
     }
+    let list = crate::scroll::attach(list);
     col()
         .size(w, h)
         .px(40.)
@@ -590,6 +627,14 @@ pub fn detail(mut body: El, s: &State) -> El {
             )));
             facts = vec![
                 ("排名", format!("{}   ·   第 {rank} 名", MODES[s.mode].1)),
+                (
+                    "MMR",
+                    format!(
+                        "{}   ·   偏差 ±{}",
+                        num(r, "rating"),
+                        num(r, "rating_deviation")
+                    ),
+                ),
                 ("胜率", rate(r)),
                 (
                     "对局",

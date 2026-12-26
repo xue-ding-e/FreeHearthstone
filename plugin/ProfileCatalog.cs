@@ -111,6 +111,15 @@ public static class ProfileCatalog
     internal static Action<string> FaultHook;
     public const int MaximumSlots = 20, UnlimitedGold = 999999;
     public const long UnlimitedDust = 999999;
+    // "Start at Legend #1" and its hidden rating move as one pair: on picks the current top rating (#1), off clears it.
+    // The create form and the live Play settings toggle both go through ProfileCatalog.SetLegendOne, so neither can
+    // persist an inconsistent option pair (ValidateOptions still rejects one from a damaged options file).
+    internal static void SetLegendOne(ProfileOptions options, bool enabled)
+    {
+        if (options == null) throw new ArgumentNullException(nameof(options));
+        options.StartLegendOne = enabled;
+        options.LegendRating = enabled ? LocalProfile.LegendOneCreationRating() : 0;
+    }
     public const string MetaId = "violet-hold", MetaLabel = "Violet Hold — September 2026";
     public const string BacklogTooltip = "Not done yet! In the backlog";
     internal const string LegacyId = "legacy";
@@ -969,6 +978,14 @@ public static class ProfileCatalog
         || value.NpcDifficulty != null && !NpcDifficultyIds.IsSelectable(value.NpcDifficulty)
         || double.IsNaN(value.LegendRating) || double.IsInfinity(value.LegendRating)
         || (value.StartLegendOne ? value.LegendRating <= 0 : value.LegendRating != 0)) throw new InvalidOperationException("Unsupported save options."); }
+
+    // A Play settings change reopens the profile when cached native projections (collection, deck tray, ladder/medals,
+    // legend decks and card backs) or the format rows must be rebuilt. Currency-only changes refresh in place.
+    internal static bool PlaySettingsNeedReload(ProfileOptions before, ProfileOptions after) =>
+        before == null || after == null || before.AllCards != after.AllCards || before.AllCosmetics != after.AllCosmetics
+        || before.PreferGoldenDecks != after.PreferGoldenDecks || before.AllDecks != after.AllDecks
+        || before.ShowLegacyTemplates != after.ShowLegacyTemplates || before.StartLegendOne != after.StartLegendOne
+        || before.LegendRating != after.LegendRating;
     private static void RequireSlot(string path, string name, bool options) { OfflineGuard.ValidateProfileFiles(path); if (!File.Exists(path)) throw new InvalidOperationException("Save file is missing: " + name); if (options) ReadOptions(Path.Combine(Path.GetDirectoryName(path), "profile-options.xml")); }
     // Every catalog read and write comes through here, and the lock file alone changes the save tree.
     private static FileStream Lease(string legacy) { SaveHold.Require("the save catalog"); string path = CatalogPath(legacy) + ".lock"; OfflineGuard.RejectReparsePoints(path); Directory.CreateDirectory(Path.GetDirectoryName(path)); return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }

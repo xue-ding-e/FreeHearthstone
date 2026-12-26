@@ -150,8 +150,16 @@ pub fn side_heading(k: &str, title: &str) -> El {
         .child(t(title, 16., 660., INK))
 }
 pub fn big_button(s: &State, w: f32) -> El {
+    big_button_labeled(s, w, None)
+}
+fn big_button_as(s: &State, w: f32, label: &'static str) -> El {
+    big_button_labeled(s, w, Some(label))
+}
+fn big_button_labeled(s: &State, w: f32, forced: Option<&'static str>) -> El {
     let label = if s.busy {
         "正在准备"
+    } else if let Some(label) = forced {
+        label
     } else if s.assistant_gone {
         "重新关联"
     } else if s.pending_login {
@@ -200,6 +208,7 @@ pub fn big_button(s: &State, w: f32) -> El {
 }
 fn hero(s: &State, w: f32, h: f32) -> El {
     let compact = w < 735.;
+    let tight = h < 250.;
     let margin = if compact { 24. } else { 37. };
 
     let flags = if s.in_game() {
@@ -216,6 +225,7 @@ fn hero(s: &State, w: f32, h: f32) -> El {
         _ if !s.live && s.settings.kind == "host" => "主机对战",
         _ if !s.live && s.settings.kind == "join" => "加入好友",
         _ if !s.online() && s.settings.kind == "offline" => "离线游玩",
+        _ if !s.live && s.settings.kind == "gateway" => "对战服联机",
         _ => "好友约战",
     };
     let detail = if s.in_game() {
@@ -230,15 +240,29 @@ fn hero(s: &State, w: f32, h: f32) -> El {
         "检测到其他游戏实例，启动前请正常退出。".into()
     } else if matches!(s.settings.kind.as_str(), "host" | "join") {
         "与好友直接连接，无需登录对战服。".into()
-    } else if !s.installed && s.source.is_empty() {
-        "首次使用，请先选择本机原版炉石目录。".into()
-    } else {
-        if s.settings.kind == "offline" {
-            "不连接对战服，使用本机收藏与存档。".into()
+    } else if s.settings.kind == "offline" {
+        if !s.installed && s.source.is_empty() {
+            "首次使用，请先选择本机原版炉石目录。".into()
+        } else if !s.installed {
+            "不连服务器，使用本机收藏与存档；首次准备后即可开局。".into()
         } else {
-            "选择模式和套牌，邀请好友同场对战。".into()
+            "不连服务器，使用本机收藏与存档。".into()
         }
+    } else if s.settings.kind == "gateway" && !s.live {
+        if !s.installed && s.source.is_empty() {
+            "联机或离线均可；先选择本机原版炉石目录。".into()
+        } else if !s.installed {
+            "联机或离线均可，首次准备后即可开局。".into()
+        } else {
+            "联机或离线均可，随时可在下方切换游玩方式。".into()
+        }
+    } else {
+        "选择模式和套牌，邀请好友同场对战。".into()
     };
+    let label_y = if tight { 22. } else { 27. };
+    let title_y = if tight { 50. } else { 58. };
+    let detail_y = if tight { 108. } else { 126. };
+    let buttons_y = h - if tight { 72. } else { 78. };
     let mut banner = el()
         .size(w, h)
         .clip_soft(0.)
@@ -274,7 +298,7 @@ fn hero(s: &State, w: f32, h: f32) -> El {
         )
         .child(
             bar()
-                .absolute(margin, 27.)
+                .absolute(margin, label_y)
                 .gap(10.)
                 .child(el().size(25., 2.).fill(c(AMBER)))
                 .child(t("旅店大厅", 14., 750., GOLD))
@@ -292,13 +316,13 @@ fn hero(s: &State, w: f32, h: f32) -> El {
                     .max_w(225.),
                 ),
         )
-        .child(t(title, if compact { 36. } else { 44. }, 760., INK).absolute(margin, 58.))
+        .child(t(title, if compact { 36. } else { 44. }, 760., INK).absolute(margin, title_y))
         .child(
             t(detail, if compact { 14. } else { 15. }, 450., 0xffe2b2)
-                .absolute(margin, if compact { 117. } else { 126. }),
+                .absolute(margin, detail_y),
         );
     let mut buttons = bar()
-        .absolute(margin, h - 78.)
+        .absolute(margin, buttons_y)
         .gap(14.)
         .child(big_button(s, if compact { 174. } else { 192. }));
     buttons = buttons.child(if s.live {
@@ -425,7 +449,7 @@ fn profile(s: &State, w: f32, h: f32) -> El {
                 bar()
                     .w_full()
                     .justify_between()
-                    .child(muted("系统盘空间"))
+                    .child(muted("副本盘空间"))
                     .child(t(
                         if s.free < 0 {
                             "待检查".into()
@@ -455,15 +479,386 @@ fn profile(s: &State, w: f32, h: f32) -> El {
     );
     cell
 }
+fn current_badge() -> El {
+    bar()
+        .h(18.)
+        .px(6.)
+        .radius(9.)
+        .center()
+        .fill(c(AMBER))
+        .child(t("当前", 10.5, 700., 0x3a1e09))
+}
+
+fn playstyle_option(s: &State, mode: &str, title: &str, desc: String, opt_h: f32, px: f32) -> El {
+    let current = s.settings.kind == mode;
+    let press = mode.to_string();
+    let mut head = bar()
+        .w_full()
+        .gap(7.)
+        .child(t(
+            title,
+            15.,
+            if current { 720. } else { 650. },
+            if current { AMBER } else { INK },
+        ));
+    if current {
+        head = head.child(current_badge());
+    }
+    active(
+        bar()
+            .key(format!("playstyle-{mode}"))
+            .label(format!("{title}，{desc}"))
+            .h(opt_h)
+            .px(px)
+            .radius(8.)
+            .fill(c(if current { 0x6a3c1f } else { 0x2c1a11 }))
+            .border(
+                if current { 1.5 } else { 1. },
+                c(if current { 0xffd472 } else { 0x7c5636 }),
+            ),
+    )
+    .hover_fill(c(if current { 0x774522 } else { 0x3f2517 }))
+    .press(c(0x55301a))
+    .on_press(move |s: &mut State| crate::settings::pick_mode(s, &press))
+    .grow(1.)
+    .min_w(0.)
+    .gap(9.)
+    .child(
+        col()
+            .grow(1.)
+            .min_w(0.)
+            .gap(3.)
+            .child(head)
+            .child(t(
+                desc,
+                12.,
+                if current { 520. } else { 460. },
+                if current { 0xffe6bd } else { 0xd4b896 },
+            )),
+    )
+}
+
+/// The home "play style" strip: one row of four direct choices. Highlighting follows the
+/// launcher's saved `connection` state; clicks only send protocol messages (or open the
+/// connection dialog for host/join and for editing the current gateway).
+fn playstyle(s: &State, w: f32) -> El {
+    let dense = w < 1200.;
+    let locked = s.live || s.busy;
+    let opts = &s.settings;
+    let kind = opts.kind.as_str();
+    let gateway_desc = if kind == "gateway" {
+        let server = if !opts.address.is_empty() {
+            opts.address.as_str()
+        } else {
+            opts.label.as_str()
+        };
+        if !server.is_empty() && server != "离线" {
+            format!("服务器 · {server}")
+        } else if let Some(preset) = opts.presets.first() {
+            format!("服务器 · {preset}")
+        } else {
+            "尚未设置服务器".into()
+        }
+    } else if let Some(preset) = opts.presets.first() {
+        format!("点击连接 · {preset}")
+    } else {
+        "填写服务器地址后联机".into()
+    };
+    let hint = if s.busy {
+        "准备中 · 暂不能切换"
+    } else if s.live {
+        "运行中 · 退出后可切换"
+    } else {
+        "点选切换 · 离线可玩"
+    };
+    let (opt_h, px, label_w, gap, py) = if dense {
+        (54., 11., 124., 8., 11.)
+    } else {
+        (58., 14., 136., 10., 12.)
+    };
+    let mut cards = bar().grow(1.).gap(gap);
+    for (mode, title, desc) in [
+        ("gateway", "对战服联机", gateway_desc),
+        ("offline", "离线游玩", "不连服务器 · 本机收藏与存档".into()),
+        ("host", "做主机直连", "与好友直连 · 无需对战服".into()),
+        ("join", "加入主机", "填写好友地址和端口加入".into()),
+    ] {
+        cards = cards.child(playstyle_option(s, mode, title, desc, opt_h, px));
+    }
+    panel()
+        .key("playstyle")
+        .w_full()
+        .h(opt_h + py * 2.)
+        .px(14.)
+        .py(py)
+        .child(
+            bar()
+                .w_full()
+                .h(opt_h)
+                .gap(gap)
+                .child(
+                    col()
+                        .w(label_w)
+                        .gap(3.)
+                        .child(t("游玩方式", 17., 720., INK))
+                        .child(t(
+                            hint,
+                            11.5,
+                            520.,
+                            if locked { GOLD } else { 0xdcc3a2 },
+                        )),
+                )
+                .child(cards),
+        )
+}
+
+/// Read-only path box used by the preparation dialog and tools: long paths stay on one line
+/// and are elided inside the box instead of stretching the card.
+fn path_box(text: String, placeholder: bool, height: f32) -> El {
+    bar()
+        .w_full()
+        .min_w(0.)
+        .h(height)
+        .px(11.)
+        .gap(8.)
+        .radius(5.)
+        .fill(c(0x281710))
+        .border(1., c(if placeholder { 0x6b4a34 } else { 0x8a5c37 }))
+        .child(glyph(
+            if placeholder { "info" } else { "folder" },
+            if placeholder { MUTED } else { AMBER },
+        ))
+        .child(
+            t(
+                text,
+                13.5,
+                if placeholder { 470. } else { 530. },
+                if placeholder { 0xc9b094 } else { 0xffe9c9 },
+            )
+            .grow(1.)
+            .min_w(0.),
+        )
+}
+
+fn lock_notice(s: &mut State) -> bool {
+    if s.busy || s.live {
+        s.notice("正在准备或游戏运行中，暂不能更改位置或来源。");
+        true
+    } else {
+        false
+    }
+}
+
+/// First-run preparation dialog. Nothing here writes files: choosing a folder or location
+/// only sends UI commands, and the launcher answers with `config`/`info` events that update
+/// the paths shown in place. Confirming closes the dialog before `busy` starts.
+fn prepare_modal(mut body: El, s: &State) -> El {
+    let locked = s.busy || s.live;
+    let free_text = if s.free < 0 {
+        "待检查".to_string()
+    } else {
+        format!("{} GiB", s.free)
+    };
+    let free_low = s.free >= 0 && s.free < 15;
+    let source_text = if s.source.is_empty() {
+        "尚未选择原版游戏目录".to_string()
+    } else {
+        s.source.clone()
+    };
+    let location_text = if s.copy_root.is_empty() {
+        "将由默认位置准备（可点「更改位置…」自选）".to_string()
+    } else {
+        s.copy_root.clone()
+    };
+    body = body
+        .child(paragraph(
+            "会把本机原版炉石复制成一份独立游戏副本（约 13 GB），逐文件复制并校验哈希，再安装离线组件。原版游戏只读，不会被改动或备份；存档单独保存。完成后自动进入游戏。",
+            14.,
+            INK,
+        ))
+        .child(rule())
+        .child(
+            col()
+                .w_full()
+                .gap(6.)
+                .child(
+                    bar()
+                        .w_full()
+                        .gap(8.)
+                        .child(t("原版游戏目录", 13., 650., GOLD))
+                        .child(fill())
+                        .child(t("只读 · 不会被修改", 12., 500., MUTED)),
+                )
+                .child(path_box(source_text, s.source.is_empty(), 36.))
+                .child(
+                    bar()
+                        .gap(8.)
+                        .child(
+                            key("选择目录", "prepare-folder", false, |s| {
+                                if !lock_notice(s) {
+                                    send("folder")
+                                }
+                            })
+                            .h(36.)
+                            .px(15.),
+                        )
+                        .child(
+                            key("选 EXE", "prepare-exe", false, |s| {
+                                if !lock_notice(s) {
+                                    send("browse")
+                                }
+                            })
+                            .h(36.)
+                            .px(15.),
+                        ),
+                ),
+        )
+        .child(
+            col()
+                .w_full()
+                .gap(6.)
+                .child(
+                    bar()
+                        .w_full()
+                        .gap(8.)
+                        .child(t("独立副本位置", 13., 650., GOLD))
+                        .child(fill())
+                        .child(t(
+                            if s.copy_custom {
+                                "自定义位置"
+                            } else {
+                                "默认位置"
+                            },
+                            12.,
+                            600.,
+                            if s.copy_custom { AMBER } else { MUTED },
+                        )),
+                )
+                .child(path_box(location_text, s.copy_root.is_empty(), 36.))
+                .child({
+                    let mut row = bar().gap(8.).child(
+                        key("更改位置…", "prepare-location", false, |s| {
+                            if !lock_notice(s) {
+                                send("copy-location")
+                            }
+                        })
+                        .h(36.)
+                        .px(15.),
+                    );
+                    if s.copy_custom {
+                        row = row.child(
+                            key("恢复默认位置", "prepare-reset", false, |s| {
+                                if !lock_notice(s) {
+                                    send("copy-location-reset")
+                                }
+                            })
+                            .h(36.)
+                            .px(15.),
+                        );
+                    }
+                    row
+                })
+                .child(
+                    bar()
+                        .w_full()
+                        .gap(7.)
+                        .child(t(
+                            format!("副本盘可用空间  {free_text}"),
+                            13.,
+                            600.,
+                            if free_low { GOLD } else { INK },
+                        ))
+                        .child(t(
+                            if free_low {
+                                "空间可能不足，建议更改位置或清理磁盘"
+                            } else {
+                                "首次准备约需 13 GB，建议预留 15 GiB"
+                            },
+                            12.,
+                            500.,
+                            if free_low { GOLD } else { MUTED },
+                        )),
+                )
+                .child(t(
+                    "空间不足或想放到其他盘时可点「更改位置…」；请选择本地 NTFS 磁盘上的纯英文路径。",
+                    12.,
+                    480.,
+                    0xd4b896,
+                )),
+        );
+    if !s.last_info.is_empty() {
+        body = body.child(
+            col()
+                .w_full()
+                .px(11.)
+                .py(8.)
+                .gap(4.)
+                .radius(5.)
+                .fill(c(0x4a2d1a))
+                .border(1., c(0x9c6c43))
+                .child(
+                    bar()
+                        .gap(7.)
+                        .child(glyph("info", GOLD))
+                        .child(t("本机提示", 12., 650., GOLD)),
+                )
+                .child(paragraph(&s.last_info, 13., INK)),
+        );
+    }
+    if locked {
+        body = body.child(t(
+            "正在准备或游戏运行中，暂不能更改位置或来源。",
+            12.,
+            520.,
+            GOLD,
+        ));
+    }
+    body.child(rule()).child(
+        bar()
+            .w_full()
+            .gap(10.)
+            .child(fill())
+            .child(
+                key("取消", "prepare-cancel", false, |s| {
+                    s.modal = Modal::None
+                })
+                .h(42.),
+            )
+            .child(
+                key("开始准备并进入游戏", "prepare-start", true, |s| {
+                    if s.busy || s.live {
+                        s.notice("正在准备或游戏运行中，暂不能开始新的准备。");
+                        return;
+                    }
+                    s.confirm_prepare();
+                })
+                .h(42.)
+                .px(22.),
+            ),
+    )
+}
+
 fn home(s: &State, w: f32, h: f32) -> El {
     let margin = if w < 1200. { 28. } else { 42. };
+    // 1060×684 leaves 587 points for the page body: tighten padding and card gaps so the hero,
+    // the play-style strip and three recent rows still fit without clipping.
+    let dense = h < 640.;
     let right = (w * 0.249).clamp(278., 363.);
     let left = w - margin * 2. - right - 18.;
-    let banner = (h * 0.402).clamp(250., 354.);
-    let rest = h - 24. - banner - 18. - 24.;
+    let (py, gap) = if dense { (12., 12.) } else { (24., 18.) };
+    let inner = h - py * 2.;
+    let banner = if dense {
+        228.
+    } else {
+        (inner * 0.385).clamp(268., 318.)
+    };
+    let mode_h = if dense { 76. } else { 82. };
+    let rest = inner - banner - mode_h - gap * 2.;
+    let (pad, head_gap) = if dense { (14., 8.) } else { (22., 14.) };
     let mut recent = panel()
+        .key("home-recent")
         .size(left, rest)
-        .padding(22.)
+        .padding(pad)
         .child(
             bar()
                 .justify_between()
@@ -480,14 +875,19 @@ fn home(s: &State, w: f32, h: f32) -> El {
                         .on_press(|s: &mut State| s.jump(Page::Data)),
                 ),
         )
-        .child(el().h(14.))
+        .child(el().h(head_gap))
         .child(rule());
     if arr(&s.summary, "history").is_empty() {
-        recent = recent.child(crate::social::home_modes(s, left, rest));
+        recent = recent.child(crate::social::home_modes(
+            s,
+            left,
+            rest - if dense { 14. } else { 24. },
+        ));
     } else {
+        let room = (rest - if dense { 62. } else { 84. }).max(50.);
         for (idx, g) in arr(&s.summary, "history")
             .iter()
-            .take(((rest - 94.) / 50.).floor().max(1.) as usize)
+            .take((room / 50.).floor().max(1.) as usize)
             .enumerate()
         {
             let result = num(g, "outcome");
@@ -510,8 +910,9 @@ fn home(s: &State, w: f32, h: f32) -> El {
         }
     }
     let mut users = panel()
+        .key("home-friends")
         .size(right, rest)
-        .padding(21.)
+        .padding(if dense { 14. } else { 21. })
         .child(
             bar()
                 .w_full()
@@ -530,13 +931,14 @@ fn home(s: &State, w: f32, h: f32) -> El {
                     AMBER,
                 )),
         )
-        .child(el().h(15.))
+        .child(el().h(if dense { 10. } else { 15. }))
         .child(rule())
-        .child(el().h(10.));
+        .child(el().h(if dense { 8. } else { 10. }));
+    let friends_room = (rest - if dense { 112. } else { 134. }).max(53.);
     let others = arr(&s.desk, "roster")
         .iter()
         .filter(|p| flag(p, "online"))
-        .take(((rest - 134.) / 53.).max(1.) as usize)
+        .take((friends_room / 53.).floor().max(1.) as usize)
         .collect::<Vec<_>>();
     if others.is_empty() {
         users = users.child(
@@ -548,6 +950,8 @@ fn home(s: &State, w: f32, h: f32) -> El {
                 .child(t(
                     if s.online() {
                         "暂无在线好友"
+                    } else if s.settings.kind == "offline" {
+                        "离线游玩中"
                     } else {
                         "尚未连接大厅"
                     },
@@ -557,8 +961,10 @@ fn home(s: &State, w: f32, h: f32) -> El {
                 ))
                 .child(muted(if s.online() {
                     "等待好友使用同一测试服登录"
+                } else if s.settings.kind == "offline" {
+                    "不连大厅 · 本机收藏与存档照常可用"
                 } else {
-                    "登录后即可查看同服玩家"
+                    "登录后查看同服玩家 · 也可离线游玩"
                 })),
         );
     } else {
@@ -588,14 +994,15 @@ fn home(s: &State, w: f32, h: f32) -> El {
     col()
         .size(w, h)
         .px(margin)
-        .py(24.)
-        .gap(18.)
+        .py(py)
+        .gap(gap)
         .child(
             row()
                 .gap(18.)
                 .child(hero(s, left, banner))
                 .child(profile(s, right, banner)),
         )
+        .child(playstyle(s, w - margin * 2.))
         .child(row().gap(18.).child(recent).child(users))
 }
 pub fn outcome_color(n: i64) -> u32 {
@@ -606,61 +1013,134 @@ pub fn outcome_color(n: i64) -> u32 {
     }
 }
 fn tools(s: &State, w: f32, h: f32) -> El {
+    let dense = h < 640.;
     let right = 332.;
     let left = w - 96. - right;
+    let card_pad = if dense { 19. } else { 23. };
+    let card_gap = if dense { 12. } else { 15. };
     let mut checks = col()
-        .gap(16.)
+        .gap(if dense { 12. } else { 16. })
         .w(left)
-        .child(section("启动与维护", "GAME CLIENT"))
-        .child(
-            panel()
-                .padding(23.)
-                .w_full()
-                .gap(15.)
-                .child(side_heading(
-                    "folder",
-                    if s.installed {
-                        "独立游戏副本"
-                    } else {
-                        "本机炉石目录"
-                    },
-                ))
-                .child(t(
-                    if s.installed {
-                        "已找到当前 Windows 账户的独立副本"
-                    } else if s.source.is_empty() {
-                        "尚未选择原版游戏目录"
-                    } else {
-                        &s.source
-                    },
-                    16.,
-                    540.,
-                    INK,
-                ))
-                .child(muted(if s.installed {
-                    "进入前检查版本和组件，升级会先征求确认并备份。"
-                } else {
-                    "可以选择游戏目录、Hearthstone.exe 或 Hearthstone Beta Launcher.exe。"
-                }))
-                .child(if s.installed {
-                    bar().gap(12.).child(big_button(s, 174.)).child(key(
-                        "只检查环境",
-                        "check",
-                        false,
-                        |s| s.launch(true),
-                    ))
-                } else {
-                    bar()
-                        .gap(12.)
-                        .child(key("选择目录", "folder", true, |_| send("folder")))
-                        .child(key("选择 EXE", "exe", false, |_| send("browse")))
-                        .child(key("检查环境", "check", false, |s| s.launch(true)))
-                }),
-        );
-    let mut result = panel()
-        .padding(21.)
+        .child(section("启动与维护", "GAME CLIENT"));
+    let mut card = panel()
+        .key("tools-card")
+        .padding(card_pad)
         .w_full()
-        .gap(13.)
+        .gap(card_gap);
+    if s.installed {
+        card = card.child(side_heading("folder", "独立游戏副本"));
+        if s.copy_root.is_empty() {
+            // Older launchers do not report the final copy root yet.
+            card = card.child(t("已找到当前 Windows 账户的独立副本", 16., 540., INK));
+        } else {
+            card = card.child(
+                col()
+                    .w_full()
+                    .gap(6.)
+                    .child(
+                        bar()
+                            .w_full()
+                            .gap(8.)
+                            .child(t("副本位置", 13., 650., GOLD))
+                            .child(fill())
+                            .child(t(
+                                if s.copy_custom {
+                                    "自定义位置"
+                                } else {
+                                    "默认位置"
+                                },
+                                12.,
+                                560.,
+                                if s.copy_custom { AMBER } else { MUTED },
+                            )),
+                    )
+                    .child(path_box(s.copy_root.clone(), false, 36.)),
+            );
+        }
+        card = card
+            .child(muted("进入前检查版本和组件，升级会先征求确认并备份。"))
+            .child(
+                bar()
+                    .gap(12.)
+                    .child(big_button(s, 174.))
+                    .child(key("只检查环境", "check", false, |s| s.launch(true))),
+            );
+    } else {
+        let copy = if s.copy_root.is_empty() {
+            "将由默认位置准备（可点「更改位置…」自选）".to_string()
+        } else {
+            s.copy_root.clone()
+        };
+        let mut place = bar().gap(8.).child(
+            key("更改位置…", "copy-location", false, |_| send("copy-location"))
+                .h(36.)
+                .px(15.),
+        );
+        if s.copy_custom {
+            place = place.child(
+                key(
+                    "恢复默认位置",
+                    "copy-reset",
+                    false,
+                    |_| send("copy-location-reset"),
+                )
+                .h(36.)
+                .px(15.),
+            );
+        }
+        card = card
+            .child(side_heading("folder", "原版游戏目录"))
+            .child(path_box(
+                if s.source.is_empty() {
+                    "尚未选择原版游戏目录（可选目录或 EXE）".to_string()
+                } else {
+                    s.source.clone()
+                },
+                s.source.is_empty(),
+                36.,
+            ))
+            .child(
+                col()
+                    .w_full()
+                    .gap(6.)
+                    .child(
+                        bar()
+                            .w_full()
+                            .gap(8.)
+                            .child(t("副本位置", 13., 650., GOLD))
+                            .child(fill())
+                            .child(t(
+                                if s.copy_custom {
+                                    "自定义位置"
+                                } else {
+                                    "默认位置"
+                                },
+                                12.,
+                                560.,
+                                if s.copy_custom { AMBER } else { MUTED },
+                            )),
+                    )
+                    .child(path_box(copy, s.copy_root.is_empty(), 36.))
+                    .child(place),
+            )
+            .child(muted(
+                "首次准备约需 13 GB，建议副本盘预留 15 GiB；请选择本地 NTFS 磁盘上的纯英文路径。",
+            ))
+            .child(
+                bar()
+                    .gap(12.)
+                    .child(big_button_as(s, 174., "准备并进入游戏"))
+                    .child(key("选择目录", "folder", false, |_| send("folder")))
+                    .child(key("选 EXE", "exe", false, |_| send("browse")))
+                    .child(key("检查环境", "check", false, |s| s.launch(true))),
+            );
+    }
+    checks = checks.child(card);
+    let mut result = panel()
+        .key("tools-result")
+        .padding(if dense { 16. } else { 21. })
+        .w_full()
+        .gap(if dense { 10. } else { 13. })
         .child(side_heading("info", "本机诊断"));
     if !s.failure.is_empty() {
         result = result.child(paragraph(format!("{}  ·  {}", s.code, s.failure), 14., RED));
@@ -684,6 +1164,7 @@ fn tools(s: &State, w: f32, h: f32) -> El {
         );
     checks = checks.child(result);
     let mut side = panel()
+        .key("tools-side")
         .w(right)
         .padding(21.)
         .gap(13.)
@@ -692,7 +1173,7 @@ fn tools(s: &State, w: f32, h: f32) -> El {
         ("平台版本", s.settings.version.clone()),
         ("参考构建", "37.2.0  /  258741".into()),
         (
-            "系统盘空间",
+            "副本盘空间",
             if s.free < 0 {
                 "待检查".into()
             } else {
@@ -729,7 +1210,7 @@ fn tools(s: &State, w: f32, h: f32) -> El {
     }
     side = side
         .child(rule())
-        .child(muted("首次准备建议系统盘预留 15 GiB"))
+        .child(muted("首次准备约需 15 GiB，可在准备窗口选择位置"))
         .child(t("程序不会自动上传日志或文件。", 13., 520., AMBER))
         .child(key("连接方式", "site", true, crate::settings::open))
         .child(key("版本与更新", "version-tools", false, |s| {
@@ -757,7 +1238,7 @@ fn tools(s: &State, w: f32, h: f32) -> El {
     row()
         .size(w, h)
         .px(36.)
-        .py(30.)
+        .py(if dense { 22. } else { 30. })
         .gap(24.)
         .child(checks)
         .child(side)
@@ -790,9 +1271,20 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         )
         .child(fill());
     if !s.invite().is_empty() {
+        let label = if flag(&s.desk, "incoming") {
+            "收到约战邀请  →"
+        } else if flag(&s.desk, "assigned") {
+            if flag(&s.desk, "self_ready") {
+                "已确认 · 等待对方  →"
+            } else {
+                "匹配成功，请确认  →"
+            }
+        } else {
+            "约战等待中 · 可更换套牌  →"
+        };
         footer = footer.child(
             active(bar().key("invite-link").px(13.).h(31.))
-                .child(t("有约战待处理  →", 14., 650., GOLD))
+                .child(t(label, 14., 650., GOLD))
                 .on_press(|s: &mut State| s.jump(Page::Friends)),
         );
     }
@@ -816,9 +1308,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         )
         .child(t(
             if s.live {
-                "F6  好友约战      /      F10  进入棋盘"
+                "F1  快捷键   ·   F6  约战   ·   F10  棋盘"
             } else {
-                "Windows  x64"
+                "F1  快捷键   ·   Windows  x64"
             },
             12.,
             500.,
@@ -855,7 +1347,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if s.modal != Modal::None || s.busy {
         root = root.child(dialog(s, w, h));
     }
-    root
+    // Mouse side buttons (XButton1 = Back, XButton2 = Forward) bubble here from anywhere on the
+    // page; dialogs own input while open. Keyboard history/refresh/search keys live in shortcuts.rs.
+    root.on_button(crate::shortcuts::button)
 }
 fn dialog(s: &State, w: f32, h: f32) -> El {
     let overlay = el()
@@ -866,10 +1360,25 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
         .center()
         .hit();
     let backup = s.modal == Modal::Backup;
+    let prepare = s.modal == Modal::Prepare;
+    let (dw, dp, dg) = if backup {
+        (660., 22., 10.)
+    } else if prepare {
+        (580., 24., 12.)
+    } else if s.modal == Modal::Connection {
+        (652., 22., 11.)
+    } else if matches!(s.modal, Modal::Release | Modal::Update) {
+        (592., 24., 13.)
+    } else if s.modal == Modal::Help {
+        (664., 22., 12.)
+    } else {
+        (496., 28., 18.)
+    };
     let mut body = col()
-        .w(if backup { 660. } else { 496. })
-        .padding(if backup { 22. } else { 28. })
-        .gap(if backup { 10. } else { 18. })
+        .key("dialog-body")
+        .w(dw)
+        .padding(dp)
+        .gap(dg)
         .fill(c(0x382014))
         .border(1., c(0xb58447))
         .radius(7.)
@@ -878,20 +1387,22 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
         Modal::PuzzleEdit => "编辑谜题副本",
         Modal::Automation => "开启本机 AI 接口",
         Modal::Backup => "本地配置与备份",
+        Modal::Prepare => "准备独立游戏副本",
         Modal::Release => "版本与更新",
         Modal::Connection => "连接方式",
-        Modal::Update => "更新游戏组件",
+        Modal::Update if s.can_keep_components => "更新游戏组件，或沿用旧版离线玩",
+        Modal::Update => "进入游戏前需要更新组件",
         Modal::Login => match s.settings.kind.as_str() {
             "host" => "开启好友主机",
             "join" => "加入好友主机",
             _ => "登录对战平台",
         },
-        Modal::Help => "操作帮助",
+        Modal::Help => "操作帮助与快捷键",
         Modal::None => "准备游戏",
         Modal::Profile(_) => "玩家数据",
         Modal::History(_) => "对局详情",
         Modal::RenameDeck(_) => "重命名套牌",
-        Modal::ArchiveDeck(_) => "归档套牌",
+        Modal::ArchiveDeck(_) | Modal::DeleteDecks(_) => "删除套牌",
         Modal::ReadProfiles => "从游戏导入",
         Modal::UseDeck(_) => "选用个人套牌",
         _ => "确认约战",
@@ -904,7 +1415,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
         .child(fill());
     if s.modal != Modal::Update && !s.busy {
         heading = heading.child(
-            active(el().size(30., 30.).center().key("dismiss"))
+            active(el().size(30., 30.).center().key("dismiss").label("关闭对话框"))
                 .child(glyph("close", MUTED))
                 .on_press(|s: &mut State| {
                     if s.modal == Modal::Backup {
@@ -923,6 +1434,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
             .child(bar().gap(14.).child(fill()).child(key("取消","ai-cancel",false,|s|s.modal=Modal::None))
                 .child(key("开启接口","ai-allow",true,|s|{send("automation\t1");s.modal=Modal::None;}))),
         Modal::Backup => body=crate::backup::modal(body,s),
+        Modal::Prepare => body = prepare_modal(body, s),
         Modal::Release => body=crate::settings::release(body,s),
         Modal::Connection => body=crate::settings::connection(body,s),
         Modal::Login => {
@@ -976,7 +1488,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
                 })
                 .child(t(
                     if s.hint.is_empty() {
-                        match s.settings.kind.as_str() { "host"=>"退出游戏后主机会关闭，旧邀请失效。","join"=>"仅接受认识的好友发来的邀请。",_=>"无需战网账号。测试码仅在本次连接中使用。" }
+                        match s.settings.kind.as_str() { "host"=>"对局中游戏中断时，请保留平台，240 秒内可重连。","join"=>"仅接受认识的好友发来的邀请。",_=>"无需战网账号。测试码仅在本次连接中使用。" }
                     } else {
                         &s.hint
                     },
@@ -991,17 +1503,38 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
                 );
         }
         Modal::Update => {
-            body = body.child(paragraph(&s.detail, 14., INK)).child(
-                bar()
-                    .gap(14.)
-                    .child(key("暂不更新", "update-no", false, |s| {
-                        send("confirm\tno");
-                        s.modal = Modal::None;
-                    }))
-                    .child(key("备份并更新", "update-yes", true, |s| {
-                        send("confirm\tyes");
-                        s.modal = Modal::None;
-                    })),
+            let mut actions = bar().gap(12.).child(key("取消启动", "update-cancel", false, |s| {
+                send("confirm\tcancel");
+                s.modal = Modal::None;
+            }));
+            if s.can_keep_components {
+                actions = actions.child(key("沿用旧版离线玩", "update-no", false, |s| {
+                    send("confirm\tno");
+                    s.modal = Modal::None;
+                }));
+            }
+            // Preserve every sentence of the launcher's one-line message. Highlight
+            // version and component information separately from the backup and choice.
+            let mut parts = s.detail.split_inclusive('。');
+            let versions = parts.next().unwrap_or("");
+            let components = parts.next().unwrap_or("");
+            let safety: String = parts.by_ref().take(2).collect();
+            let decision: String = parts.collect();
+            body = body.child(paragraph(versions, 14., AMBER));
+            if !components.is_empty() {
+                body = body.child(paragraph(components, 16., INK));
+            }
+            if !safety.is_empty() {
+                body = body.child(paragraph(safety, 13., MUTED));
+            }
+            if !decision.is_empty() {
+                body = body.child(rule()).child(paragraph(decision, 14., INK));
+            }
+            body = body.child(
+                actions.child(key("备份并更新", "update-yes", true, |s| {
+                    send("confirm\tyes");
+                    s.modal = Modal::None;
+                })),
             );
         }
         Modal::None => {
@@ -1034,39 +1567,67 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
                 );
         }
         Modal::Help => {
+            let mut steps = col().gap(7.).grow(1.).min_w(0.);
             for (a, b) in [
                 (
                     "01   初次准备",
-                    "工具页选择本机原版游戏，正常退出战网后启动。",
+                    "选择原版目录与独立副本位置，确认后开始复制；原版只读。",
                 ),
                 (
                     "02   连接方式",
-                    "左下角可选对战服、开主机、加入主机或离线。",
+                    "首页「游玩方式」可切换对战服、离线或直连；离线不连服务器。",
                 ),
                 (
                     "03   选择对手",
-                    "直连需私发本次邀请。游戏主页按 F6 选择好友与套牌。",
+                    "点游戏的好友按钮或按 F6。选牌后按 D 应用，受邀服默认房规可按 Q 匹配。",
                 ),
                 (
                     "04   双方确认",
-                    "接受约战后，双方各按一次 F10 打开棋盘。",
+                    "双方确认后等待进场。F10 打开棋盘，F11 重新同步并继续本局。",
                 ),
                 ("05   对局结束", "点击继续约战或按空格。游戏不退出。"),
                 (
-                    "06   保持连接",
-                    "关闭平台时游戏继续运行。退出游戏会自动下线。",
+                    "06   中断续局",
+                    "游戏关闭时会下线。直连对局请保留平台，240 秒内重新进入。",
                 ),
             ] {
-                body = body.child(
+                steps = steps.child(
                     col()
-                        .gap(5.)
-                        .child(t(a, 15., 650., AMBER))
-                        .child(t(b, 13., 450., 0xe6d8c8)),
+                        .gap(3.)
+                        .child(t(a, 14., 650., AMBER))
+                        .child(paragraph(b, 12.5, 0xe6d8c8)),
                 );
             }
+            let mut keys = col().gap(7.).grow(1.).min_w(0.);
+            for (label, detail) in crate::shortcuts::HELP {
+                keys = keys.child(
+                    col()
+                        .gap(2.)
+                        .child(t(label, 13.5, 680., GOLD))
+                        .child(paragraph(detail, 12.5, 0xe6d8c8)),
+                );
+            }
+            body = body
+                .child(
+                    row()
+                        .gap(22.)
+                        .w_full()
+                        .items_start()
+                        .child(steps)
+                        .child(el().w(1.).h_full().fill(c(LINE)))
+                        .child(keys),
+                )
+                .child(rule())
+                .child(muted(
+                    "游戏主页 F7 调整本档设置，F12 打开谜题。Esc 或 F1 关闭本页。",
+                ));
         }
         Modal::History(_) | Modal::Profile(_) => body = crate::rank::detail(body, s),
-        Modal::RenameDeck(_) | Modal::ArchiveDeck(_) | Modal::ReadProfiles | Modal::UseDeck(_) => {
+        Modal::RenameDeck(_)
+        | Modal::ArchiveDeck(_)
+        | Modal::DeleteDecks(_)
+        | Modal::ReadProfiles
+        | Modal::UseDeck(_) => {
             body = crate::library::dialog(body, s)
         }
         _ => body = crate::social::answer(body, s),

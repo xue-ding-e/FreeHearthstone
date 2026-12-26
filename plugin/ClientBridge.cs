@@ -566,9 +566,16 @@ internal static partial class ClientBridge
             match?.CancelHandover();
             ReleaseMatch(match);
         }
-        if ((leftGameplay || gameplayDisconnected) && (NativeCoopMode.OwnsMatch(match) || match?.HotSeat == true))
+        if ((leftGameplay || gameplayDisconnected) && (NativeCoopMode.OwnsMatch(match) || NativePuzzleMode.OwnsMatch(match) || match?.HotSeat == true))
         {
-            if (requested) LeaveHotSeat(match);
+            if (NativePuzzleMode.OwnsMatch(match))
+            {
+                // A started puzzle (requested) is released here; a pre-start disconnect routes through start-failure
+                // recovery so the player gets the error and returns Home instead of being stranded in Gameplay.
+                if (requested) LeaveHotSeat(match);
+                else RecoverSpecialMatchStart(new InvalidOperationException("Gameplay closed before the puzzle started."));
+            }
+            else if (requested) LeaveHotSeat(match);
             else RecoverSpecialMatchStart(new InvalidOperationException("Gameplay closed before co-op started."));
         }
         NativeCoopMode.UpdateStartRecovery();
@@ -898,6 +905,12 @@ internal static partial class ClientBridge
             NativeCoopMode.RecoverStartFailure(failed, error);
             return true;
         }
+        if (NativePuzzleMode.OwnsMatch(failed))
+        {
+            ReleaseMatch(failed);
+            NativePuzzleMode.RecoverStartFailure(failed, error);
+            return true;
+        }
         if (!NativeRunModes.IsStarting(failed)) return false;
         ReleaseMatch(failed);
         NativeRunModes.RecoverStartFailure(failed, error);
@@ -972,6 +985,43 @@ internal static partial class ClientBridge
         }
         catch (Exception error) { DropStagedMatch(error); }
     }
+
+#if ENGINE_SOURCE
+    // An in-game puzzle (plugin/Puzzles): a NativeMatch built from a puzzle opening instead of a deck or run encounter.
+    // It never creates a ladder pending record, run fight or playtest journal; its match id is "puzzle:<entry>:<guid>".
+    // Cards, including the base hero powers, are checked against the client before anything is staged.
+    internal static NativeMatch PreparePuzzleMatch(NativePuzzleSetup setup)
+    {
+        EnsureCanStart();
+        if (setup == null) throw new ArgumentNullException(nameof(setup));
+        string missing = setup.MissingClientCard(ClientKnowsCard);
+        if (missing != null) throw new InvalidOperationException("Current card definition missing: " + missing);
+        return new NativeMatch(Send, RunPlaceholderDeck, RunPlaceholderDeck, setup.Seed) { Puzzle = setup, PlainCards = false };
+    }
+
+    internal static void StartPuzzleMatch(NativeMatch prepared, string id)
+    {
+        if (prepared?.Puzzle == null || string.IsNullOrEmpty(id)) throw new ArgumentException("A puzzle match needs its setup and id.");
+        EnsureCanStart();
+        match?.StopNpc();
+        playtestRecord?.Dispose();
+        playtestRecord = null;
+        match = prepared;
+        matchId = id;
+        npcFailed = false;
+        try
+        {
+            match.MatchId = id;
+            // Puzzles open with the Wild pool and may use Wild cards; tell GameMgr the same format the engine uses.
+            match.IsWild = true;
+            match.PlayerTurnTimerEnabled = false;
+            WireNativeMatch();
+            ArmStagedMatch();
+            QueueStagedMatch(false);
+        }
+        catch (Exception error) { DropStagedMatch(error); }
+    }
+#endif
 
     private static Dictionary<string, object> EncounterFacts(string opponentDeck)
     {
@@ -1324,7 +1374,7 @@ internal static partial class ClientBridge
 #if ENGINE_SOURCE
         if (LinkedBoardActive) return false;
 #endif
-        return !NativeResultsUI.OwnsScreen(__instance) && !NativeRunModes.OwnsMatch;
+        return !NativeResultsUI.OwnsScreen(__instance) && !NativeRunModes.OwnsMatch && !NativePuzzleMode.OwnsMatch(match);
     }
     private static bool ShowLocalResult(EndGameScreen __instance)
     {
@@ -1561,6 +1611,11 @@ internal static partial class ClientBridge
             NativeCoopMode.Leave(active);
             LocalLadder.RewardPresentationComplete();
         }
+        else if (NativePuzzleMode.OwnsMatch(active))
+        {
+            NativePuzzleMode.Leave(active);
+            LocalLadder.RewardPresentationComplete();
+        }
         else if (active.HotSeat) active.CancelHandover();
         else return;
         ReleaseMatch(active);
@@ -1579,7 +1634,7 @@ internal static partial class ClientBridge
             if (requested || npcGameplaySeen || NativeCoopMode.OwnsMatch(match)
                 || SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY)
                 gameplayDisconnected = true;
-            if (requested || !NativeCoopMode.OwnsMatch(match)) LeaveHotSeat(match);
+            if (requested || !(NativeCoopMode.OwnsMatch(match) || NativePuzzleMode.OwnsMatch(match))) LeaveHotSeat(match);
         }
         log.LogWarning("LOCAL_DISCONNECT " + __0);
         return false;

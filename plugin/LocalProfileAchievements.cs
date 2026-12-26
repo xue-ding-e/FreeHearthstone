@@ -263,6 +263,18 @@ public sealed partial class LocalProfile
         }
     }
 
+    // A save that turns Legend #1 on later pays the same creation-style milestones into its merged creation receipt;
+    // any linked achievement not unlocked yet is granted with Creation provenance, once (existing unlocks are kept).
+    internal static void GrantSeededLegendAchievements(LocalProfileData next)
+    {
+        if (next.MilestoneCatchUp?.Id != CreationReceiptId || next.MilestoneCatchUp.TierRewards == null) return;
+        var milestones = new HashSet<string>(next.MilestoneCatchUp.TierRewards.Select(row => row.MilestoneId), StringComparer.Ordinal);
+        foreach (var definition in LocalAchievementCatalog.All.Where(row => row.Reward.LinkedMilestoneId != null
+            && milestones.Contains(row.Reward.LinkedMilestoneId)))
+            ApplyAchievementGrant(next, definition.Id, "Creation", null, new LocalAchievementWitnessRecord {
+                Kind = "Career", Value = 1, Identity = definition.Reward.LinkedMilestoneId });
+    }
+
     internal static void ReconcileCollectionAchievement(LocalProfileData next)
     {
         if (next.Achievements.Unlocks.Any(row => row.Id == "the-complete-works")) return;

@@ -300,6 +300,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=5829e585e00e5fc57e385350ac45af458e11abe5#5829e585e00e5fc57e385350ac45af458e11abe5"
+dependencies = [
+ "rune",
+]
+
+[[package]]
 name = "rune-host"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=5829e585e00e5fc57e385350ac45af458e11abe5#5829e585e00e5fc57e385350ac45af458e11abe5"
@@ -357,6 +365,19 @@ source = "git+https://github.com/anomalyco/rune?rev=5829e585e00e5fc57e385350ac45
 name = "rune-justify"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=5829e585e00e5fc57e385350ac45af458e11abe5#5829e585e00e5fc57e385350ac45af458e11abe5"
+
+[[package]]
+name = "rune-kit-core"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=5829e585e00e5fc57e385350ac45af458e11abe5#5829e585e00e5fc57e385350ac45af458e11abe5"
+dependencies = [
+ "procwatch",
+ "rune",
+ "rune-core",
+ "rune-headless",
+ "rune-motion",
+ "rune-unicode",
+]
 
 [[package]]
 name = "rune-layout"
@@ -746,6 +767,7 @@ name = "solostone-arena"
 version = "0.5.0"
 dependencies = [
  "rune",
+ "rune-kit-core",
 ]
 
 [[package]]

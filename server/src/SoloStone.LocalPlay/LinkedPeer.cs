@@ -15,6 +15,10 @@ namespace SoloStone.LocalPlay;
 
 internal static class LinkedPeer
 {
+    // A linked game or its companion may be restarted after a crash. Keep the other seat's room
+    // and its resume token alive long enough for the Windows client, plugin check and rejoin to
+    // complete; the invited test realm default (45 s) is shorter than a cold game start.
+    internal const int ReconnectSeconds = 240;
     private static Stream Resource(string name) =>
         typeof(LinkedPeer).Assembly.GetManifestResourceStream("FreeHearthstone."+name)
         ?? throw new InvalidDataException("peer_component_missing");
@@ -57,6 +61,50 @@ internal static class LinkedPeer
         var entry=loader.LoadFromStream(adapter).GetType("FreeHearthstone.PeerBoard.Entry",true)!;
         return ((IBoardFactory,byte[]))entry.GetMethod("Open",BindingFlags.Public|BindingFlags.Static)!.Invoke(null,null)!;
     }
+    // This headless process owns only the temporary listening socket and authoritative room.
+    // It is launched after the host confirms, using the same verified package as the seat.
+    internal static int HostRoom(string host)
+    {
+        if (!IPEndPoint.TryParse(host, out var endpoint) || endpoint.ToString() != host ||
+            !DirectInvite.Valid(endpoint) || endpoint.Port < 1024 || !Console.IsInputRedirected ||
+            !Console.IsOutputRedirected || Environment.GetEnvironmentVariable(BoardPaths.LocationVariable) != "1") return 64;
+        LinkedGame? owner = null;
+        IBoardFactory? factory = null;
+        try
+        {
+            BoardPaths.Check(false);
+            string root = BoardPaths.Root;
+            owner = LinkedGame.Inherit(root);
+            if (owner == null || owner.Ended.IsCancellationRequested) return 2;
+            CancellationToken? Bind(string command)
+            {
+                if (command.Split('\t') is not ["bind", var run, var birth] ||
+                    !Guid.TryParseExact(run, "D", out var instance) ||
+                    !long.TryParse(birth, NumberStyles.None, CultureInfo.InvariantCulture, out long stamp) || stamp <= 0)
+                    return null;
+                if (owner.Run == instance && owner.Birth == stamp) return owner.Ended;
+                if (!owner.Ended.IsCancellationRequested) return null;
+                var replacement = LinkedGame.Open(root, instance, 0, stamp);
+                if (replacement == null) return null;
+                owner.Dispose();
+                owner = replacement;
+                return owner.Ended;
+            }
+            RulesetCatalog.UseLocalClassicCache();
+            var projection = Projection(Path.Combine(root, "client", "Hearthstone_Data", "Managed"));
+            factory = projection.Factory;
+            using var admission = new PeerAdmission(projection.PublicKey);
+            using var server = new GameServer(new(endpoint.Address, endpoint.Port, ReconnectSeconds: ReconnectSeconds), factory, admission);
+            using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false, true), false);
+            using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false, true)) { AutoFlush = true };
+            PeerRoomLifetime.Serve(server, admission, Bind, input, output, TimeSpan.FromSeconds(ReconnectSeconds),
+                CancellationToken.None).GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return 1; }
+        finally { owner?.Dispose(); (factory as IDisposable)?.Dispose(); }
+    }
+
     internal static int Run(string role,string host)
     {
         if(role is not ("host" or "join") || !IPEndPoint.TryParse(host,out var endpoint) ||
@@ -66,15 +114,11 @@ internal static class LinkedPeer
         using var lease=new Mutex(false,@"Local\FreeHearthstone.GamePeer.v1",out bool acquired);
         if (!acquired) return 2;
         using var stop=new CancellationTokenSource();
-        IBoardFactory? factory=null;
-        PeerAdmission? admission=null;
-        GameServer? server=null;
-        Task? worker=null;
         try
         {
             ApplicationConfiguration.Initialize();
             Application.SetDefaultFont(new Font("Microsoft YaHei UI",10f));
-            if(!ArenaWire.Attached || !GamePresence.Attach(true) || GamePresence.BoardRoot is not string root) return 2;
+            if(!ArenaWire.Attached || !GamePresence.Attach(true) || GamePresence.BoardRoot == null) return 2;
             using var watch=GamePresence.Ending.Register(stop.Cancel);
             RulesetCatalog.UseLocalClassicCache();
             DirectInvite? peer=null;
@@ -87,22 +131,8 @@ internal static class LinkedPeer
                 if(fields is not ["connect",var name,var code] || string.IsNullOrWhiteSpace(name) ||
                     name.Length>24 || name.Any(c=>char.IsControl(c)||char.GetUnicodeCategory(c)==UnicodeCategory.Format))continue;
                 nickname=name.Trim();
-                if(role=="host" && code=="host")break;
-                if(role!="join") continue;
                 try { peer=DirectInvite.Parse(code);break; }
                 catch(Exception e) when(e is InvalidDataException or FormatException or CryptographicException){}
-            }
-            stop.Token.ThrowIfCancellationRequested();
-            if(role=="host")
-            {
-                var projection=Projection(Path.Combine(root,"client","Hearthstone_Data","Managed"));
-                factory=projection.Factory;
-                admission=new PeerAdmission(projection.PublicKey);
-                server=new GameServer(new(endpoint.Address,endpoint.Port),factory,admission);
-                server.Start();
-                worker=Task.Run(()=>server.RunAsync(stop.Token));
-                peer=admission.Local;
-                ArenaWire.SendRaw("peer-invite",admission.Guest.Share());
             }
             stop.Token.ThrowIfCancellationRequested();
             using var windows=new MatchLab.Program.LabWindows(endpoint,false,false,true,new GatewayLogin(peer!,endpoint,nickname!,role=="join"));
@@ -121,10 +151,6 @@ internal static class LinkedPeer
         finally
         {
             stop.Cancel();
-            try {worker?.GetAwaiter().GetResult();} catch(OperationCanceledException){}
-            server?.Dispose();
-            admission?.Dispose();
-            (factory as IDisposable)?.Dispose();
             GamePresence.Release();
             BoardLog.Current?.Record(BoardEvent.PlayerExit);
         }

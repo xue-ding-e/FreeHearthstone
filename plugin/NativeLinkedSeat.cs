@@ -50,7 +50,10 @@ internal static class NativeLinkedSeat
     internal static void Tick()
     {
         if (directory == null) return;
-        if (ClientBridge.PollLinkedBoard(directory))
+        // F10 enters/leaves the board. F11 resumes the previous match: it enters a waiting fresh
+        // stream or asks the companion to re-publish the live match from its opening.
+        bool rejoinKey = Application.isFocused && Input.GetKeyDown(KeyCode.F11);
+        if (ClientBridge.PollLinkedBoard(directory, rejoinKey))
         {
             NativeChallengeLobby.Hide();
             open = false;

@@ -9,6 +9,9 @@ qa = ["rune/headless", "rune/test-support", "rune/devtools"]
 
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "5829e585e00e5fc57e385350ac45af458e11abe5", default-features = false, features = ["desktop-shell", "text-full", "embedded-fonts", "text-edit", "text-selection", "icons", "svg", "png", "cpu-boot", "retained-paint", "partial-damage", "accessibility", "json"] }
+# The pinned Rune revision ships the maintained scroll-bar component (thumb drag, track paging,
+# wheel pass-through and always-visible styling). We use only that component, not the studio kit.
+rune-kit-core = { git = "https://github.com/anomalyco/rune", rev = "5829e585e00e5fc57e385350ac45af458e11abe5", default-features = false }
 
 [profile.dev]
 debug = 0

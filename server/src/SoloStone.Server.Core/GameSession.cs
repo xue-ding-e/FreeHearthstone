@@ -85,7 +85,7 @@ public sealed partial class GameSession
             if (next.InitialShuffle != null) receipts.Add(Commit(1, 0, "shuffled", next.InitialShuffle));
             receipts.Add(Commit(receipts.Count, 0, "dealt", next.Order));
             var setup = new MatchHeader(MatchId, Mode, Ruleset, seed, first, second, Convert.ToHexStringLower(privateProofKey),
-                receipts.Select(o => o.Proof).ToList().AsReadOnly(), RoomRules);
+                receipts.Select(o => o.Proof).ToList().AsReadOnly(), RoomRules, MatchRating.Policy);
             var initial = Project(next, 0, 0, null, receipts[^1].Proof, setup.OpeningProofs);
             log?.Begin(setup);
             openings.AddRange(receipts);
@@ -208,7 +208,9 @@ public sealed partial class GameSession
             projection = Project(step.Next, after, events.Count + batch.Length, reason, changed?.Proof ?? openings[^1].Proof);
             record = new(history.Count + 1, seat, requestId!, before, after, action,
                 projection.First.PublicHash, reason, step.Next.WinnerSeat, changed?.Proof);
-            log?.Append(header!, record);
+            // Keep timestamps out of deterministic game history and player-visible hashes.
+            // Only the authoritative journal receives a clock reading, once at settlement.
+            log?.Append(header!, reason == null ? record : record with { SettledUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
         }
         catch (MatchException error) { return Refuse(error.Code); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

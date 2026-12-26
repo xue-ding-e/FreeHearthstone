@@ -288,7 +288,7 @@ pub fn page(s: &State, w: f32, h: f32) -> El {
         .gap(9.)
         .child(crate::ui::section("谜题工坊", ""))
         .child(fill())
-        .child(action("粘贴分享码", "paste", true))
+        .child(action("粘贴分享码", "paste", false))
         .child(action("导入文件", "file", false))
         .child(action("复制分享码", "copy", false))
         .child(action("导出 JSON", "export", false))
@@ -339,7 +339,30 @@ pub fn page(s: &State, w: f32, h: f32) -> El {
             .on_press(move |s: &mut State| ask(s, &format!("open\t{name}"))),
         );
     }
+    let list = crate::scroll::attach(list);
     picker = picker.child(list).child(action("重新读取", "list", false));
+    if rev != 0 {
+        picker = picker.child(
+            key("在游戏中挑战", "puzzle-game", true, move |s| {
+                if s.busy || s.puzzles.pending {
+                    s.notice("请等待当前操作完成");
+                } else if !s.installed {
+                    s.jump(crate::model::Page::Tools);
+                    s.notice("请先准备独立游戏副本，再回到工坊开始挑战");
+                } else if s.settings.kind != "offline" {
+                    if s.live {
+                        s.notice("联机中可在游戏主页按 F12 打开题库。发送编辑副本请切换到离线模式。");
+                    } else {
+                        crate::settings::open_mode(s, "offline");
+                    }
+                } else {
+                    ask(s, &format!("game\t{rev}"));
+                }
+            })
+            .w_full()
+            .h(40.),
+        );
+    }
     let mut center = panel()
         .size(w - left - right - 78., row_h)
         .padding(16.)
@@ -402,6 +425,7 @@ pub fn page(s: &State, w: f32, h: f32) -> El {
                 )));
             }
         }
+        let scene = crate::scroll::attach(scene);
         center = center.child(scene).child(
             bar()
                 .gap(10.)
@@ -476,6 +500,7 @@ pub fn page(s: &State, w: f32, h: f32) -> El {
                 .on_press(move |s: &mut State| ask(s, &format!("move\t{rev}\t{i}"))),
             );
         }
+        let moves = crate::scroll::attach(moves);
         acts = acts.child(moves);
     } else {
         center = center.child(muted(if p.pending {

@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup><InternalsVisibleTo Include="SoloStone.Server.Integration.Tests" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\SoloStone.Server.Core\SoloStone.Server.Core.csproj" />
     <ProjectReference Include="..\SoloStone.Server.Protocol\SoloStone.Server.Protocol.csproj" />

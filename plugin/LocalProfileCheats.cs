@@ -57,37 +57,71 @@ public sealed partial class LocalProfile
     {
         if (value.PlayOptions == null) return;
         var current = value.PlayOptions.Clone();
-        current.StartLegendOne = originalOptions.StartLegendOne;
-        current.LegendRating = originalOptions.LegendRating;
         current.MetaId = originalOptions.MetaId;
         current.GrindTier = originalOptions.GrindTier;
         current.NpcDifficulty = originalOptions.NpcDifficulty;
+        // Start at Legend #1 and its hidden rating are live settings of the open save. A blank rating filled in here
+        // is the current top rating (#1); turning the toggle off only clears the flag, never the seeded ladder state.
+        if (current.StartLegendOne && current.LegendRating == 0) current.LegendRating = LegendOneCreationRating();
+        if (!current.StartLegendOne) current.LegendRating = 0;
         if (!current.AllCosmetics) current.PreferGoldenDecks = false;
         ProfileCatalog.ValidateOptions(current);
         profileOptions = current;
     }
 
-    internal void ChangePlaySettings(ProfileOptions choice)
+    internal long StoredDustBalance => data.DustBalance;
+
+    internal void ChangePlaySettings(ProfileOptions choice, int? gold = null, long? dust = null, int? legendPlace = null,
+        string pace = null, string difficulty = null)
     {
         if (choice == null) throw new ArgumentNullException(nameof(choice));
+        if (gold < 0 || dust < 0 || legendPlace < 1) throw new ArgumentOutOfRangeException(nameof(choice));
+        if (pace != null && !GrindTiers.Selectable.Any(tier => tier.Id == pace)) throw new ArgumentOutOfRangeException(nameof(pace));
+        if (difficulty != null && !NpcDifficultyIds.IsSelectable(difficulty)) throw new ArgumentOutOfRangeException(nameof(difficulty));
         if (data.Pending != null || data.PackRevealPending || HasPendingRewardPresentation)
             throw new InvalidOperationException("Finish the match, pack or reward before changing sandbox settings.");
         var next = Snapshot();
+        // The creation options and historical match receipts are immutable. F7 changes the
+        // live choices in the same commit as balances, so Cancel or an IO failure affects none.
+        if (pace != null) next.GrindTier = pace;
+        if (difficulty != null) next.NpcDifficulty = difficulty;
         var previous = profileOptions;
-        next.PlayOptions = choice.Clone();
+        var selected = choice.Clone();
+        if (gold.HasValue) selected.InfiniteGold = false;
+        if (dust.HasValue) selected.InfiniteDust = false;
+        if (legendPlace.HasValue) selected.StartLegendOne = true;
+        if (!legendPlace.HasValue && !previous.StartLegendOne && selected.StartLegendOne &&
+            (selected.LegendRating == 0 || selected.LegendRating == LegendOneCreationRating()))
+            legendPlace = 1;
+        if (selected.StartLegendOne && selected.LegendRating == 0) selected.LegendRating = LegendOneCreationRating();
+        next.PlayOptions = selected;
         try
         {
             AdoptPlaySettings(next);
             next.PlayOptions = profileOptions.Clone();
+            // Legend #1 is live on the open save: enabling it (or changing its hidden rating) seeds every supported
+            // ranked ladder at Legend #1 and pays creation-style milestones once. Disabling only clears the flag; the
+            // seeded rank and any progress made since stay exactly where they are.
+            if (profileOptions.StartLegendOne)
+            {
+                SeedLegendOneForCurrentSave(next, profileOptions.LegendRating,
+                    onlyMissingFormats: !legendPlace.HasValue && previous.StartLegendOne && profileOptions.LegendRating == previous.LegendRating,
+                    place: legendPlace);
+                if (legendPlace.HasValue)
+                {
+                    profileOptions.LegendRating = LegendSeedFor(next, StandardFormat).Rating;
+                    next.PlayOptions = profileOptions.Clone();
+                }
+            }
+            // Reserve overrides are applied last, so an explicit amount is exact even when
+            // this same transaction grants previously unpaid local ladder rewards.
+            if (gold.HasValue) next.GoldBalance = gold.Value;
+            if (dust.HasValue) next.DustBalance = dust.Value;
             // Making a recipe available is not a request to create a personal deck.
             // Only the recipe picker or an explicit import can allocate a draft here.
             if (!profileOptions.AllCosmetics) RestoreOwnedCosmetics(next);
-            if (profileOptions.PreferGoldenDecks && profileOptions.AllCosmetics)
-            {
-                var owned = DeckOwnedCount(next, true);
-                foreach (var deck in next.CustomDecks)
-                    LocalCrafting.AssignOwnedPremiums(deck, owned, preferBest: true, preferGolden: true);
-            }
+            // Golden preference is applied at deck creation. Existing lists keep the
+            // player's exact printing and finish choices when this switch is turned on.
             Commit(next);
         }
         catch { profileOptions = previous; throw; }
@@ -309,7 +343,7 @@ public sealed partial class LocalProfile
             next.LadderRuleVersion = 0;
             next.LadderState = null;
             next.LadderCalibration = null;
-            GrantLegendOneCreation(next);
+            GrantLegendOneCreation(next, options.LegendRating > 0 ? options.LegendRating : LegendOneCreationRating());
         }
         GrantCreationAchievements(next, options);
         if (options.AllCosmetics)

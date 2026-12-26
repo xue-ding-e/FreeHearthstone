@@ -19,6 +19,12 @@ internal static partial class ClientLinkTests
         public static bool OwnsMatch(NativeMatch active) => active?.CoopOwned == true;
         public static void Leave(NativeMatch active) => active.CancelHandover();
     }
+    // The in-game puzzle mode owns its own matches; this boundary harness exercises co-op and ordinary matches only.
+    private static class NativePuzzleMode
+    {
+        public static bool OwnsMatch(NativeMatch active) => false;
+        public static void Leave(NativeMatch active) { }
+    }
     private static class LocalLadder { public static void RewardPresentationComplete() { } }
     private sealed class SceneMgr
     {

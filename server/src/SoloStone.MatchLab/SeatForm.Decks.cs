@@ -74,7 +74,7 @@ internal sealed partial class SeatForm
         if (selected == "linked" && link != null && transientDeck is { } local &&
             local.Mode == Mode.Id && CanEdit() && !Drafting)
         {
-            try { SelectCollectionDeck(Mode, local.Deck); }
+            try { SelectCollectionDeck(Mode, local.Deck, local.SelectedBy); }
             catch (MatchException e) { transientDeck = null; linkNotice = ErrorText(e.Code); }
         }
         else

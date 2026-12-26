@@ -520,7 +520,10 @@ internal static class NativeRunModes
         get
         {
 #if ENGINE_SOURCE
-            return ClientBridge.LinkedBoardActive;
+            // Own the linked end screen through the whole return transition, not only while the
+            // board is still displayed: once the result is acknowledged the native hitbox must
+            // never run its GT_VS_AI continue (Solo Adventures/Practice) behind our back.
+            return ClientBridge.LinkedEndOwned;
 #else
             return false;
 #endif
@@ -558,7 +561,7 @@ internal static class NativeRunModes
     private static void EndScreenShown(EndGameScreen __instance)
     {
 #if ENGINE_SOURCE
-        if (ExternalEndScreen) { ClientBridge.LinkedBannerSeen(); return; }
+        if (ExternalEndScreen) { ClientBridge.LinkedEndScreenShown(__instance); return; }
 #endif
         if (!OwnsMatch || __instance?.m_hitbox == null) return;
         string shownFight = fightId;

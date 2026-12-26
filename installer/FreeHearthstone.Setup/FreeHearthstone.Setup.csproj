@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>FreeHearthstone-Setup</AssemblyName>
+    <ApplicationManifest>../SoloStone.ClientSetup/asInvoker.manifest</ApplicationManifest>
+    <ApplicationIcon>../assets/freehearthstone.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);QUICK_PLAY</DefineConstants>
+    <Prefer32Bit>false</Prefer32Bit>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <Product>FreeHearthstone</Product>
+    <AssemblyTitle>FreeHearthstone Windows 安装程序</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="Microsoft.CSharp" />
+    <Compile Include="../SoloStone.ClientSetup/BundleInstall.cs" Link="BundleInstall.cs" />
+    <Compile Include="../SoloStone.ClientSetup/UpdateInstall.cs" Link="UpdateInstall.cs" />
+    <Compile Include="../SoloStone.ClientSetup/SignedUpdates.cs" Link="SignedUpdates.cs" />
+    <Compile Include="../SoloStone.ClientSetup/ReleaseNotice.cs" Link="ReleaseNotice.cs" />
+    <Compile Include="../SoloStone.ClientSetup/InstallerLinks.cs" Link="InstallerLinks.cs" />
+    <Compile Include="../SoloStone.ClientSetup/ConnectionProfiles.cs" Link="ConnectionProfiles.cs" />
+    <AssemblyMetadata Include="ProgramTag" Value="$(DistributionTag)" />
+    <AssemblyMetadata Include="PackageSha256" Value="$(PackageSha256)" />
+    <EmbeddedResource Condition="Exists('$(PackageZip)')" Include="$(PackageZip)" LogicalName="FreeHearthstone.Package.zip" />
+  </ItemGroup>
+  <Target Name="VerifyOfflineInput" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(PackageZip)') Or '$(PackageSha256)' == '' Or '$(DistributionTag)' == ''"
+           Text="Run installer/Build-FreeSetup.ps1 with the verified Windows distribution ZIP." />
+    <GetFileHash Files="$(PackageZip)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualPackageHash" />
+    </GetFileHash>
+    <Error Condition="'$(ActualPackageHash)' != '$(PackageSha256)'" Text="Distribution ZIP changed before compilation." />
+  </Target>
+</Project>

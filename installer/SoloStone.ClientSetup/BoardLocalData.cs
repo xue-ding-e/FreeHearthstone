@@ -15,13 +15,28 @@ namespace SoloStone.ClientSetup;
 internal sealed partial class BoardSetupForm
 {
     private LocalBackup? backupStore;
+    private string? backupRoot;
     private string? backupImportFile;
     private LocalBackup.ArchivePreview? backupPreview;
     private bool backupBusy;
 
-    private LocalBackup BackupStore => backupStore ??= new LocalBackup(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        BoardPaths.Root, ReleaseNotice.Current.Replace("platform-v", ""));
+    // The saves item follows the current resolved copy root. The root is fixed once a copy exists,
+    // but an earlier scan must not keep reading the default path after a location was chosen.
+    private LocalBackup BackupStore
+    {
+        get
+        {
+            string root = BoardPaths.Root;
+            if (backupStore == null || !string.Equals(backupRoot, root, StringComparison.OrdinalIgnoreCase))
+            {
+                backupStore = new LocalBackup(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    root, ReleaseNotice.Current.Replace("platform-v", ""));
+                backupRoot = root;
+            }
+            return backupStore;
+        }
+    }
 
     private string BackupBlockedReason()
     {

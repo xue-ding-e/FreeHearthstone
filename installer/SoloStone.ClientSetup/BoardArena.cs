@@ -18,7 +18,7 @@ internal sealed partial class BoardSetupForm
     private Process? arena, linkedPlayer;
     private LinkedGame? boundGame;
     private StreamWriter? uiChannel, playerChannel;
-    private TaskCompletionSource<bool>? consent;
+    private TaskCompletionSource<bool?>? consent;
     private sealed class DialogHost(IntPtr window) : IWin32Window { public IntPtr Handle => window; }
     private IWin32Window DialogOwner
     {
@@ -32,6 +32,13 @@ internal sealed partial class BoardSetupForm
     }
     private bool uiReady, waitingLogin;
     private string? guestInvite;
+    // Guest direct mode: the invite this launcher already passed to a running helper is kept in
+    // memory only (never written to disk, logs or the Arena channel). When the game/helper
+    // crashes and the player relaunches from the same Arena profile, the restarted helper can
+    // re-authenticate to the same host without asking the player to paste the 200-char invite
+    // again; the MatchLab helper then resumes the saved seat. A rejected invite still opens the
+    // normal Arena login/retry flow so a changed host invite can be entered.
+    private string? guestJoinConnect, guestJoinAddress;
     private int PeerCount()
     {
         // The CLI shares this executable. Only a linked peer holds its dedicated lease.
@@ -107,10 +114,157 @@ internal sealed partial class BoardSetupForm
     private void Configuration()
     {
         int free = -1;
-        try { free = (int)(new DriveInfo(Path.GetPathRoot(BoardPaths.Parent)!).AvailableFreeSpace / 1073741824L); }
+        string root = "", custom = "0";
+        try
+        {
+            root = BoardPaths.Root;
+            custom = BoardPaths.Custom ? "1" : "0";
+            free = (int)(new DriveInfo(Path.GetPathRoot(BoardPaths.Base)!).AvailableFreeSpace / 1073741824L);
+        }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         ArenaSend("config", ClientSetup.AlreadyPrepared ? "1" : "0", source.Text, free.ToString(), log.FileName,
-            Running("Hearthstone").ToString(), Running("Battle.net").ToString());
+            Running("Hearthstone").ToString(), Running("Battle.net").ToString(), root, custom);
+    }
+
+    private static string DisplayRoot()
+    {
+        try { return BoardPaths.Root; } catch (Exception e) when (e is not OutOfMemoryException) { return ""; }
+    }
+
+    // True when the resolved base is currently unusable (for example the chosen drive is not
+    // connected). The fallback window explains how to recover instead of silently moving the copy.
+    private static bool BaseUnavailable()
+    {
+        try { return BoardPaths.BaseProblem(BoardPaths.Base) != null; }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
+    }
+
+    // Choosing a location only changes where the first copy will be created. It is rejected while
+    // a copy exists, the game is running or another setup/data operation is in progress.
+    private bool LocationBlocked(out string reason)
+    {
+        reason = "";
+        if (ClientSetup.AlreadyPrepared)
+        {
+            reason = "已有独立副本，副本位置已固定，不能更改。如需更换位置，请保留现有副本和存档。";
+            return true;
+        }
+        if (operation != null || exporting || backupBusy)
+        {
+            reason = "正在准备或导出，请等待当前操作完成后再更改副本位置。";
+            return true;
+        }
+        if (boundGame != null || linkedPlayer != null || waitingLogin)
+        {
+            reason = "游戏或联机助手正在运行，请先正常退出后再更改副本位置。";
+            return true;
+        }
+        if (Running("Hearthstone") > 0 || Running("Battle.net") > 0)
+        {
+            reason = "请先正常退出炉石和战网，再更改副本位置。";
+            return true;
+        }
+        try
+        {
+            if (Mutex.TryOpenExisting(@"Local\SoloStone.Board2.Prepare", out var other))
+            {
+                other.Dispose();
+                reason = "另一个窗口正在准备副本，请等它完成后再更改位置。";
+                return true;
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { }
+        return false;
+    }
+
+    // Validate and persist a new base before the first copy. Existing copies are never moved and
+    // nothing is copied here; the next start reads the same preference in the worker process.
+    private bool ChangeCopyLocation()
+    {
+        if (LocationBlocked(out string blocked)) { SetFeedback(blocked); return false; }
+        string current;
+        try { current = BoardPaths.Base; }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            log.Record(BoardEvent.RuntimeError, error: e);
+            SetFeedback("无法读取当前副本位置，请导出排障包。");
+            return false;
+        }
+        string initial = current;
+        try
+        {
+            if (!Directory.Exists(initial))
+            {
+                string root = Path.GetPathRoot(initial) ?? "";
+                initial = root.Length != 0 && Directory.Exists(root) ? root : BoardPaths.DefaultBase;
+                if (!Directory.Exists(initial)) initial = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { initial = ""; }
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "选择独立副本的存放位置（已存在的本机 NTFS 英文路径）",
+            ShowNewFolderButton = true,
+            SelectedPath = initial
+        };
+        if (dialog.ShowDialog(DialogOwner) != DialogResult.OK) return false;
+        string chosen = dialog.SelectedPath;
+        string? problem = BoardPaths.BaseProblem(chosen);
+        if (problem == null)
+        {
+            // The worker refuses a copy inside the original game folder; tell the player now
+            // instead of letting setup fail later with a generic copy error.
+            try
+            {
+                string game = BoardPrep.ResolveSource(source.Text).TrimEnd('\\');
+                string candidate = Path.GetFullPath(chosen).TrimEnd('\\');
+                if (string.Equals(candidate, game, StringComparison.OrdinalIgnoreCase) ||
+                    candidate.StartsWith(game + "\\", StringComparison.OrdinalIgnoreCase))
+                    problem = "副本位置不能选在原版游戏目录内，请换一个独立的文件夹。";
+            }
+            catch (Exception e) when (e is not OutOfMemoryException) { }
+        }
+        if (problem == null)
+        {
+            try { chosen = BoardPaths.ChooseBase(BoardPaths.Home, chosen); }
+            catch (Exception error) when (error is not OutOfMemoryException)
+            {
+                log.Record(BoardEvent.CopyLocationRejected, error: error);
+                problem = error is InvalidDataException ? error.Message
+                    : "无法更改副本位置，请换一个当前用户可写的本机 NTFS 英文文件夹。";
+            }
+        }
+        if (problem != null)
+        {
+            log.Record(BoardEvent.CopyLocationRejected);
+            SetFeedback(problem);
+            return false;
+        }
+        bool prepared = ClientSetup.AlreadyPrepared;
+        log.Record(BoardEvent.CopyLocationChanged, BoardPaths.Custom ? 1 : 0);
+        ShowCopyLocation();
+        Configuration();
+        SetFeedback(prepared
+            ? "已切换到该位置已有的独立副本：" + DisplayRoot() + "。"
+            : "副本位置已设为 " + DisplayRoot() + "。点击开始准备后才会复制并校验，原版游戏不会被改动或备份。");
+        return true;
+    }
+
+    private bool ResetCopyLocation()
+    {
+        if (LocationBlocked(out string blocked)) { SetFeedback(blocked); return false; }
+        try { BoardPaths.ResetBase(BoardPaths.Home); }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            log.Record(BoardEvent.CopyLocationRejected, error: error);
+            SetFeedback("无法恢复默认副本位置，请检查本机用户目录是否可写。");
+            return false;
+        }
+        log.Record(BoardEvent.CopyLocationReset, BoardPaths.Custom ? 1 : 0);
+        ShowCopyLocation();
+        Configuration();
+        SetFeedback("已恢复默认副本位置：" + DisplayRoot() + "。点击开始准备后才会复制并校验，原版游戏不会被改动或备份。");
+        return true;
     }
     internal bool StartArena()
     {
@@ -157,14 +311,14 @@ internal sealed partial class BoardSetupForm
             arena = new Process { StartInfo = start, EnableRaisingEvents = true };
             arena.OutputDataReceived += (_, e) =>
             {
-                if (e.Data is { Length: > 0 and <= 768 } line && line.StartsWith("@ui\t",StringComparison.Ordinal))
+                if (e.Data is { } line && PersonalDecks.AcceptUiLine(line))
                     Dispatch(async () => await HandleArena(line.Substring(4)));
             };
             arena.ErrorDataReceived += (_, _) => { }; // Never log a GUI process's raw text or login form.
             arena.Exited += (_, _) => Dispatch(() =>
             {
                 log.Record(BoardEvent.ArenaClosed);
-                consent?.TrySetResult(false);
+                consent?.TrySetResult(null);
                 if (!uiReady)
                 {
                     arena?.Dispose();
@@ -188,7 +342,9 @@ internal sealed partial class BoardSetupForm
             arena?.Dispose();
             arena = null;
             uiChannel = null;
-            detail.Text = "未能打开桌面平台，可以在这里启动和排障。";
+            detail.Text = BaseUnavailable()
+                ? "当前副本位置不可用。请重新连接磁盘，或点「更改位置…」选择其他本机 NTFS 英文文件夹后重试。"
+                : "未能打开桌面平台，可以在这里启动和排障。";
             return false;
         }
         Opacity = 0;
@@ -196,6 +352,7 @@ internal sealed partial class BoardSetupForm
         Shown += (_, _) => { if (arena != null) Hide(); };
         FormClosed += (_, _) =>
         {
+            ReleaseRoom(false);
             CloseWorkshop();
             automation?.Cancel();
             boundGame?.Dispose();
@@ -209,15 +366,19 @@ internal sealed partial class BoardSetupForm
         return true;
     }
 
-    private async Task<bool> ConfirmUpdate(bool loader)
+    private async Task<bool?> ConfirmUpdate(string prompt, bool canContinue)
     {
-        string prompt = loader ? "将备份并更新中文路径兼容组件及游戏插件，保留游戏文件和存档。" :
-            "将备份并更新游戏插件，保留原版游戏和存档，无需重新复制整份游戏。";
-        if (arena == null) return MessageBox.Show(this, prompt + " 继续更新？", Text, MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-        if (arena.HasExited) return false;
-        consent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        ArenaSend("confirm", prompt);
+        if (arena == null)
+        {
+            var answer = MessageBox.Show(this, prompt + (canContinue ? " 选择“是”更新，“否”沿用旧版。" : " 是否备份并更新？"),
+                Text, canContinue ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.OKCancel,
+                MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            return answer == DialogResult.Yes || answer == DialogResult.OK ? true :
+                canContinue && answer == DialogResult.No ? false : (bool?)null;
+        }
+        if (arena.HasExited) return null;
+        consent = new TaskCompletionSource<bool?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ArenaSend("confirm", prompt, canContinue ? "1" : "0");
         try { return await consent.Task; }
         finally { consent = null; }
     }
@@ -243,18 +404,23 @@ internal sealed partial class BoardSetupForm
                         json.EndsWith("}",StringComparison.Ordinal) && !json.Any(char.IsControl)?json:null;
                     return;
                 }
-                if (line.StartsWith("@arena\tpeer-invite\tFH1.",StringComparison.Ordinal))
-                {
-                    string value=line.Substring("@arena\tpeer-invite\t".Length);
-                    if (profiles.Selected.Mode=="host" && value.Length==200 && !value.Any(char.IsControl))
-                    {
-                        guestInvite=value;
-                        ArenaSend("peer-ready","1");
-                    }
-                    return;
-                }
                 if (line.StartsWith("@arena\tlogin\t",StringComparison.Ordinal))
                 {
+                    if (profiles.Selected.Mode == "host" && roomNickname != null && RoomAlive &&
+                        roomAddress == profiles.Selected.Address && line.IndexOf("\"rejected\":true", StringComparison.Ordinal) < 0)
+                    {
+                        _ = ConnectHost(roomNickname);
+                        return;
+                    }
+                    if (profiles.Selected.Mode == "join" && guestJoinConnect != null &&
+                        guestJoinAddress == profiles.Selected.Address &&
+                        line.IndexOf("\"rejected\":true", StringComparison.Ordinal) < 0 && playerChannel != null)
+                    {
+                        // Same host endpoint and an already accepted invite: reconnect silently;
+                        // the MatchLab helper's own persisted ticket resumes the previous match.
+                        WriteLine(playerChannel, guestJoinConnect);
+                        return;
+                    }
                     waitingLogin = true;
                     if (arena is { HasExited: false }) { arena.Refresh(); ActivateWindow(arena.MainWindowHandle); }
                 }
@@ -295,8 +461,9 @@ internal sealed partial class BoardSetupForm
                 linkedInfo = null;
                 observer.Dispose();
                 waitingLogin = false;
-                ArenaSend("offline", "游戏已退出，联机会话已释放");
+                ArenaSend("offline", RoomAlive ? "游戏已下线。如有未结束的主机对局，请在 4 分钟内重新进入游戏。" : "游戏已退出，联机会话已释放");
                 Configuration();
+                AnnounceOrCheck();
             }));
             helper.BeginOutputReadLine();
             helper.BeginErrorReadLine();
@@ -320,13 +487,16 @@ internal sealed partial class BoardSetupForm
         {
             var args = line.Split('\t');
             if (args.Length == 0 || args.Any(s => s.Any(char.IsControl))) return;
+            if (applying && args[0] != "logs")
+            { ArenaSend("info", "正在准备切换版本，请稍候。"); return; }
             if(args[0]=="puzzle"){ await PuzzleCommand(args);return; }
             if(args[0]=="backup" || args[0].StartsWith("backup-", StringComparison.Ordinal))
             {
                 await BackupCommand(args);
                 return;
             }
-            if (args[0]=="automation" || args[0]=="connection" || args[0].StartsWith("release-", StringComparison.Ordinal))
+            if (args[0]=="automation" || args[0]=="connection" || args[0]=="preset" ||
+                args[0].StartsWith("preset-", StringComparison.Ordinal) || args[0].StartsWith("release-", StringComparison.Ordinal))
             {
                 await DistributionCommand(args);
                 return;
@@ -344,15 +514,26 @@ internal sealed partial class BoardSetupForm
                     Configuration();
                     PublishConnections();
                     PublishRelease();
+                    BeginUpdateChecks();
                     if (!updateStartup && profiles.AutomaticUpdates) { updateStartup=true; await CheckRelease(false); }
                     return;
                 case "confirm":
-                    consent?.TrySetResult(args.Length == 2 && args[1] == "yes");
+                    consent?.TrySetResult(args.Length != 2 ? null : args[1] switch { "yes" => true, "no" => false, _ => (bool?)null });
                     return;
                 case "connect":
                     if (waitingLogin && args.Length == 3 && args[1].Length is > 0 and <= 24 &&
                         (profiles.Selected.Mode switch { "host" => args[2]=="host", "join" => args[2].Length==200, _=>args[2].Length==24 }))
                     {
+                        if (profiles.Selected.Mode == "host")
+                        {
+                            await ConnectHost(args[1]);
+                            return;
+                        }
+                        if (profiles.Selected.Mode == "join" && IsCapability(args[2]))
+                        {
+                            guestJoinConnect = line;
+                            guestJoinAddress = profiles.Selected.Address;
+                        }
                         waitingLogin = false;
                         WriteLine(playerChannel,line);
                     }
@@ -371,6 +552,12 @@ internal sealed partial class BoardSetupForm
                 case "relink":
                     if (linkedPlayer == null && boundGame != null && linkedInfo != null && !boundGame.Ended.IsCancellationRequested)
                         ConnectArena(linkedInfo,boundGame);
+                    return;
+                case "copy-location":
+                    ChangeCopyLocation();
+                    return;
+                case "copy-location-reset":
+                    ResetCopyLocation();
                     return;
                 case "logs":
                     if (log.Location is string file)

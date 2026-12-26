@@ -43,7 +43,9 @@ internal enum BoardEvent
     MonoCompatVerified, PreviousLocalFix, CopyWorkerHResult, ResultPublished, ResultAcknowledged,
     ArenaOpened, ArenaClosed, StatisticsReceived, StatisticsFailed, GameWatchStarted, GameWatchExited,
     RunningOwnership, ReattachedGame, LibraryRead, LibraryStored, LibraryRejected, ProfileDecksRead, LibraryExported,
-    LocalDataExported, LocalDataImported, LocalDataRejected
+    LocalDataExported, LocalDataImported, LocalDataRejected, CopyLocationChanged, CopyLocationReset,
+    CopyLocationRejected, ResumeOffered, ResumeRecovered, ResumeRejected, ResumeCleared, BoardReattachRequested,
+    BoardReattachStarted
 }
 
 internal sealed class BoardLog

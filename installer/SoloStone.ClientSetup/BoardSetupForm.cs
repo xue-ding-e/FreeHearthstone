@@ -23,6 +23,9 @@ internal sealed partial class BoardSetupForm : Form
     private readonly TextBox source = new() { Width = 394, Anchor = AnchorStyles.Left };
     private readonly Button choose = Key("选择目录");
     private readonly Button browseExe = Key("选 EXE");
+    private readonly TextBox copyLocation = new() { Width = 300, Anchor = AnchorStyles.Left, ReadOnly = true, BackColor = Color.White };
+    private readonly Button changeLocation = Key("更改位置…");
+    private readonly Button resetLocation = Key("恢复默认");
     private readonly Button start = Key("准备并进入游戏", true);
     private readonly Button check = Key("只检查环境");
     private readonly Button support = Key("导出排障包", true);
@@ -106,19 +109,26 @@ internal sealed partial class BoardSetupForm : Form
             catch (Exception e) when (e is not OutOfMemoryException) { log.Record(BoardEvent.ClientCheckUnavailable, error: e); }
             source.Width = 300;
             Add(Row(source, choose, browseExe), 6);
-            Add(Caption("选原版游戏文件夹，也可选择 Hearthstone Beta Launcher.exe。先退出炉石和战网，系统盘建议预留 15 GiB。新建英文路径副本，保留旧副本及存档。"), 14);
+            Add(Caption("选原版游戏文件夹，也可选择 Hearthstone Beta Launcher.exe。先退出炉石和战网。原版只读，不会被改动或备份；首次准备会把游戏复制到下方独立副本目录并逐文件校验，约需 13 GB（建议预留 15 GiB）。"), 12);
+            Add(Caption("独立副本位置", true), 5);
+            Add(Row(copyLocation, changeLocation, resetLocation), 6);
+            Add(Caption("默认在系统数据目录。可点「更改位置…」换到其他已存在的本机 NTFS 英文（ASCII）文件夹；存档、报告和缓存也保存在所选位置的 SoloStoneBoard-<账户散列> 目录下，已有副本后位置固定。"), 14);
         }
         else
         {
             start.Text = "进入游戏";
-            Add(Caption("发现独立副本。进入前会核对组件。如需更新，请确认备份提示，无需重新复制游戏。"), 14);
+            Add(Caption("发现独立副本。进入前会核对组件：本次启动器带有较新组件时会询问，可备份并更新，也可沿用副本现有组件启动，不会重新复制游戏。"), 10);
+            Add(Caption("当前独立副本位置", true), 5);
+            copyLocation.Width = 518;
+            Add(copyLocation, 14);
         }
+        ShowCopyLocation();
         Add(Row(start, check), 16);
         Add(phase, 6);
         Add(meter, 7);
         Add(elapsed, 3);
         Add(detail, 13);
-        detail.Text = "在平台首页选择连接方式。联机时回到游戏主页按 F6 选择模式、套牌和朋友。";
+        detail.Text = "在平台首页选择游玩方式（对战服联机、离线游玩或好友直连）；联机时回到游戏主页按 F6 选择模式、套牌和朋友。";
         Add(Caption("遇到问题", true), 5);
         var copy = Key("复制诊断");
         var save = Key("导出诊断");
@@ -135,6 +145,8 @@ internal sealed partial class BoardSetupForm : Form
             using var picker = new FolderBrowserDialog { Description = "请选择包含 Hearthstone.exe 的游戏目录", ShowNewFolderButton = false };
             if (picker.ShowDialog(this) == DialogResult.OK) source.Text = picker.SelectedPath;
         };
+        changeLocation.Click += (_, _) => ChangeCopyLocation();
+        resetLocation.Click += (_, _) => ResetCopyLocation();
         browseExe.Click += (_, _) =>
         {
             using var dialog = new OpenFileDialog
@@ -185,7 +197,7 @@ internal sealed partial class BoardSetupForm : Form
             if (preparing) detail.Text = "正在写入或验证副本。请等本阶段自动完成，无需关闭其他窗口。";
             else { operation.Cancel(); detail.Text = "正在取消准备…"; }
         };
-        FormClosed += (_, _) => { windowLifetime.Cancel(); pulse.Dispose(); };
+        FormClosed += (_, _) => { windowLifetime.Cancel(); StopUpdateChecks(); pulse.Dispose(); };
     }
 
     private static string FindGame()
@@ -208,6 +220,20 @@ internal sealed partial class BoardSetupForm : Form
                 if (File.Exists(Path.Combine(path, "Hearthstone.exe"))) return path;
             }
         return "";
+    }
+
+    private void ShowCopyLocation()
+    {
+        string root = DisplayRoot();
+        copyLocation.Text = root.Length == 0 ? "（副本位置当前不可用，请导出排障包）" : root;
+        try
+        {
+            bool locked = ClientSetup.AlreadyPrepared || operation != null || exporting || backupBusy;
+            changeLocation.Enabled = !locked;
+            resetLocation.Enabled = !locked && BoardPaths.Custom;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        { changeLocation.Enabled = resetLocation.Enabled = false; }
     }
 
     private void SetFeedback(string? message = null)
@@ -238,7 +264,7 @@ internal sealed partial class BoardSetupForm : Form
         exporting = true;
         support.Enabled = false;
         bool idle = operation == null;
-        if (idle) start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = false;
+        if (idle) start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = changeLocation.Enabled = resetLocation.Enabled = false;
         try
         {
             string original = source.Text;
@@ -292,7 +318,11 @@ internal sealed partial class BoardSetupForm : Form
             if (!IsDisposed)
             {
                 support.Enabled = true;
-                if (operation == null) start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = source.Enabled = true;
+                if (operation == null)
+                {
+                    start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = source.Enabled = true;
+                    ShowCopyLocation();
+                }
             }
         }
     }
@@ -447,7 +477,8 @@ internal sealed partial class BoardSetupForm : Form
         bool finish = false, owns = false;
         Mutex? gate = null;
         BoardPrep? prep = null;
-        support.Enabled = start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = source.Enabled = false;
+        support.Enabled = start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = source.Enabled =
+            changeLocation.Enabled = resetLocation.Enabled = false;
         watch.Restart();
         elapsed.Text = "本次已用 00:00:00";
         pulse.Start();
@@ -459,15 +490,16 @@ internal sealed partial class BoardSetupForm : Form
             catch (Exception error) when (error is not OutOfMemoryException)
             {
                 log.Record(BoardEvent.AsciiLocationError, error: error);
-                throw new BootFailure(252, "无法准备当前用户专属的英文路径。请检查系统盘为本机 NTFS，并把诊断发给发起人。不要更改系统目录权限。");
+                throw new BootFailure(252, "无法准备副本目录。请在准备窗口或工具页点「更改位置…」，选择其他已存在的本机 NTFS 英文（ASCII）文件夹，并确认当前用户可写；不要更改系统目录权限。仍失败请导出排障包。");
             }
             prep = new BoardPrep(BoardPaths.Parent, log);
             gate = new Mutex(false, @"Local\SoloStone.Board2.Prepare");
             try { owns = gate.WaitOne(0); } catch (AbandonedMutexException) { owns = true; }
             if (!owns) { prep.Enter(BoardEvent.SetupBusy); throw new InvalidOperationException(); }
-            Status(3, "1 / 4    检查游戏和本机权限", "正在核对程序缓存、剩余空间和游戏目录。");
-            var folder = source.Text;
             bool existing = ClientSetup.AlreadyPrepared;
+            Status(3, "1 / 4    检查游戏和本机权限", existing ? "正在核对程序缓存、剩余空间和现有独立副本。" :
+                "正在核对程序缓存、剩余空间和游戏目录。原版只读，不会被改动或备份。");
+            var folder = source.Text;
             bool migrateLoader = false;
             string reports = Path.Combine(ClientSetup.Mods, "reports");
             string prior = "";
@@ -521,7 +553,7 @@ internal sealed partial class BoardSetupForm : Form
             if (!existing) source.Text = folder;
             string cache = prep.AlternateUsed ? "原缓存不可写或有同名目录，已选用独立备用缓存。" :
                 prep.ReadOnlyLock ? "已有锁只读，已采用只读方式安全取得锁。" : "缓存检查正常。";
-            string space = prep.FreeGiB < 0 ? "" : "用户盘可用 " + prep.FreeGiB + " GiB。";
+            string space = prep.FreeGiB < 0 ? "" : "副本所在盘可用 " + prep.FreeGiB + " GiB。";
             string tip = version + (prep.OtherBuild ? "核心文件与参考版本有差异，实际兼容性由副本判断。" :
                 "匹配参考构建 " + prep.MatchedBuild + "。");
             if (checkOnly)
@@ -573,16 +605,41 @@ internal sealed partial class BoardSetupForm : Form
                 Reattach(reports, sandboxExe, companion);
                 return;
             }
+            string? retainedVersion = null;
             bool update = ClientSetup.NeedsRefresh(sandboxExe);
-            if (update && !await ConfirmUpdate(migrateLoader))
+            if (update)
             {
-                log.Record(BoardEvent.StartCancelled);
-                Status(56, "已取消更新", "没有启动游戏，已保留原有副本。");
-                return;
+                var installed = InstalledCopyInfo.Read(ClientSetup.Mods);
+                string installedVersion = installed?.Release ?? ClientSetup.InstalledProgramVersion();
+                string bundledVersion = ClientSetup.BundledProgramVersion(sandboxExe);
+                string? changes = installed?.Changes(InstalledCopyInfo.Bundled(sandboxExe), migrateLoader);
+                bool canContinue = QuickPlay.PublicArena && profiles.Selected.Mode == "offline" && !migrateLoader && !startingPuzzle &&
+                    installed != null && await Task.Run(() => installed.Intact(ClientSetup.Mods), token);
+                var answer = await ConfirmUpdate(ComponentUpdate.Prompt(installedVersion, bundledVersion, migrateLoader,
+                    canContinue, changes, profiles.Selected.Mode != "offline", startingPuzzle), canContinue);
+                if (!answer.HasValue || (!answer.Value && !canContinue))
+                {
+                    log.Record(BoardEvent.StartCancelled);
+                    Status(56, "已取消启动", "已保留原副本和存档，没有替换组件。");
+                    return;
+                }
+                if (!answer.Value)
+                {
+                    retainedVersion = installedVersion;
+                    update = false;
+                }
             }
-            Status(60, "3 / 4    " + (update ? "更新独立副本组件" : "准备独立游戏副本"),
-                "完成后自动继续，无需点击 Close。" + tip);
-            if (!existing || update)
+            bool keptOld = retainedVersion != null;
+            string copyRoot = BoardPaths.Root;
+            string copyNote = "原版只读，不会被改动或备份；" + (update ? "正在更新独立副本并逐文件校验，位置 " :
+                "正在创建独立的增强副本并逐文件校验，位置 ") + copyRoot + "。";
+            if (keptOld)
+                Status(60, "3 / 4    沿用副本中的旧版组件",
+                    "正在校验并启动旧版组件，本次不更新独立副本。" + tip);
+            else
+                Status(60, "3 / 4    " + (update ? "更新独立副本组件" : "复制到独立副本并校验"),
+                    copyNote + "完成后自动继续，无需点击 Close。" + tip);
+            if (!keptOld && (!existing || update))
             {
                 prep.Enter(update ? BoardEvent.RefreshingCopy : BoardEvent.PreparingCopy);
                 nextHeartbeat = (int)watch.Elapsed.TotalSeconds + 30;
@@ -596,11 +653,11 @@ internal sealed partial class BoardSetupForm : Form
                     if (step == 2 && (pct >= lastReported + 10 || pct == 100)) { log.Record(BoardEvent.CopyPercent, pct); lastReported = pct; }
                     string title = step switch
                     {
-                        0 => "检查原版文件", 1 => "检查安装位置", 2 => "复制并校验游戏文件  " + pct + "%",
+                        0 => "检查原版文件", 1 => "检查安装位置", 2 => "复制到独立副本并校验 " + pct + "%",
                         3 => "核对副本", 4 => "安装已验证的组件", _ => "完成安装检查"
                     };
                     int bar = step switch { 0 => 60, 1 => 61, 2 => 62 + pct * 25 / 100, 3 => 88, 4 => 90, _ => 92 };
-                    Status(bar, "3 / 4    " + title, "完成后自动进入第 4 步。请保持游戏和战网关闭。");
+                    Status(bar, "3 / 4    " + title, copyNote + "完成后自动进入第 4 步，请保持游戏和战网关闭。");
                 });
                 try
                 {
@@ -613,13 +670,13 @@ internal sealed partial class BoardSetupForm : Form
             token.ThrowIfCancellationRequested();
             BoardPrep.CheckIdentity(ClientSetup.Mods, log);
             BoardPrep.VerifyLoader(ClientSetup.Mods, log);
-            if (migrateLoader) log.Record(BoardEvent.LoaderUpdated);
+            if (migrateLoader && !keptOld) log.Record(BoardEvent.LoaderUpdated);
             prep.Enter(BoardEvent.CopyReady);
             Status(93, "4 / 4    等待本次游戏启动", "正在确认游戏状态和所选连接方式。");
             prep.Enter(BoardEvent.StartingGame);
             Guid previous = LinkedGame.CurrentRun(reports);
             long notBefore = DateTime.UtcNow.Ticks;
-            using var wrapper = ClientSetup.StartTracked(sandboxExe, true);
+            using var wrapper = ClientSetup.StartTracked(sandboxExe, true, retainedVersion);
             log.Record(BoardEvent.WrapperStarted);
             using var gameOwner = await StartupEvidence.Wait(ClientSetup.Mods, previous, notBefore, wrapper, log,
                 title => Status(96, "4 / 4    " + title, "正在核对本次游戏进程。"), token);
@@ -665,11 +722,13 @@ internal sealed partial class BoardSetupForm : Form
             watch.Stop();
             operation = null;
             support.Enabled = start.Enabled = check.Enabled = choose.Enabled = browseExe.Enabled = source.Enabled = true;
+            ShowCopyLocation();
             SetFeedback();
             if (arena != null)
             {
                 ArenaSend("idle", ClientSetup.AlreadyPrepared ? "1" : "0");
                 if (arena.HasExited) Close();
+                else AnnounceOrCheck();
             }
             else if (finish) Close();
         }

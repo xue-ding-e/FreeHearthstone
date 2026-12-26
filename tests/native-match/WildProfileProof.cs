@@ -259,12 +259,18 @@ internal static partial class Program
                 "Wild profile state persists cleanly across reload");
         }
 
+        // Owning a Classic card may also expose its original printing in Wild. Compare
+        // the entire ledger before and after migration, including every finish and count.
+        string[] Owned(LocalProfile profile) => profile.OwnedCards.Where(c => c.Count > 0)
+            .Select(c => c.Id + ":" + c.Premium + ":" + c.Count).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+        string[] beforeMigration;
         string v19Path = Path.Combine(Path.GetDirectoryName(path), "v19.xml");
         using (var fresh = new LocalProfile(v19Path, options))
         {
             fresh.CommitChange(next => { next.GoldBalance = 500; return true; });
             fresh.Purchase("pack-standard", 1, 100, "v19-std-pack");
             fresh.BeginNativePack(FairPackRules.Standard);
+            beforeMigration = Owned(fresh);
         }
         var v19Doc = XDocument.Load(v19Path);
         v19Doc.Root.Element("Version").Value = "19";
@@ -340,8 +346,13 @@ internal static partial class Program
             upgraded.SetPreferredPlayMode(false, LocalProfile.WildFormat);
             Check(upgraded.IsWildPreferred && !upgraded.PackInventory.Any(p => p.PackType == FairPackRules.Wild)
                 && !upgraded.PackCounters.Any(p => p.PackType == FairPackRules.Wild)
-                && !LocalDecks.WildCards.Value.Any(card => upgraded.TotalOwnedCount(card.Id) > 0),
-                "migrated save has no Wild packs, counters or expansion cards");
+                && upgraded.TotalOwnedCount("GVG_110") == 0,
+                "migrated save has no Wild packs, counters or test expansion card");
+            var afterMigration = Owned(upgraded);
+            Check(beforeMigration.SequenceEqual(afterMigration), "migration changed owned printings or finishes: added " +
+                string.Join(",", afterMigration.Except(beforeMigration).Take(10)) + " removed " +
+                string.Join(",", beforeMigration.Except(afterMigration).Take(10)));
+            Console.WriteLine("PASS Wild migration preserves " + beforeMigration.Length + " owned printing/finish counts");
             foreach (var hero in LocalDecks.PlayerHeroes.OrderByDescending(hero => hero == "HERO_07"))
             {
                 var draft = upgraded.CreateDraft("Custom " + LocalCoreProgression.ClassName(hero), hero, LocalProfile.WildFormat);
@@ -408,7 +419,8 @@ internal static partial class Program
         {
             var stored = LocalDecks.WildDraft("One-card Wild", "HERO_08", new[] { id }, null, complete: false, stored: true);
             var ready = LocalDecks.WildDraft("One-card Wild", "HERO_08", new[] { id }, null, complete: true);
-            Check(stored.IsWild && stored.CardIds.SequenceEqual(ready.CardIds) && ready.CardIds.Single() == id,
+            var draft = LocalDecks.WildDraft("One-card draft", "HERO_08", new[] { id }, null, complete: false);
+            Check(stored.IsWild && draft.CardIds.Single() == id && stored.CardIds.SequenceEqual(ready.CardIds) && ready.CardIds.Single() == id,
                 "a stored and a playable one-card deck retain the original " + id);
         }
         bool strictRejected = false;

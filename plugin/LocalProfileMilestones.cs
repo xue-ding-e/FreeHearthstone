@@ -9,6 +9,7 @@ public sealed partial class LocalProfile
     // Null = legacy: no Legend numbers, no Challengers, deck-named opponents. A failing seam never blocks a settlement.
     internal static Func<double, int, int?> NpcLegendNumber;            // (rating, settled match count) -> Legend number
     internal static Func<int, double> NpcLegendTopRating;               // settled match count -> #1 field rating
+    internal static Func<int, int, double?> NpcRatingAtPlace;             // offline rank and games -> field rating
     internal static Func<string, IReadOnlyList<string>> NpcChallengers; // milestone id -> notable NPC ids of that band
     internal static Func<string, string> NpcDisplayName;                // NPC id -> display name
 
@@ -61,14 +62,213 @@ public sealed partial class LocalProfile
     internal const string CreationReceiptId = "creation:v1";
 
     // Start at Legend #1 already holds every floor, Legend, top 100 and #1: pay them once inside the creation
-    // transaction, acknowledged (no catch-up popup), so the first settled match never pays them, win or loss.
-    private static void GrantLegendOneCreation(LocalProfileData next)
+    // transaction, acknowledged (no catch-up popup), so the first settled match never pays them, win or loss. The same
+    // hidden rating seeds every supported ranked ladder (Standard, Wild and, when available, Classic) at Legend #1, so
+    // each format really holds the seeded position, its milestones and its Legend deck/card back.
+    private static void GrantLegendOneCreation(LocalProfileData next, double rating)
     {
+        string utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
         var rewards = LocalLadderMilestones.EvaluateCreation(LadderRules.LegendIndex, 1, MilestoneCatalog.V1);
         next.LadderState = new LocalLadderState { StarIndex = LadderRules.LegendIndex, BestStarIndex = LadderRules.LegendIndex, LegendReached = true };
         var granted = ApplyMilestoneGrants(next, rewards, null, null, CreationReceiptId,
-            DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+            utc);
         next.MilestoneCatchUp = new LocalMilestoneCatchUp { Id = CreationReceiptId, TierRewards = granted, Acknowledged = true };
+        var seeds = next.LegendSeeds ?? (next.LegendSeeds = new List<LocalLegendSeed>());
+        seeds.Add(new LocalLegendSeed { Format = StandardFormat, Rating = rating, MatchCount = 0, CashInsBefore = 0, Utc = utc });
+        foreach (string format in SupportedLegendFormats())
+            if (format != StandardFormat) seeds.Add(SeedSideLegend(next, format, rating, 0, 0, utc));
+    }
+
+    // Every ranked ladder this build actually supports: Standard always, Wild when its card pool is admitted, Classic
+    // when its starter decks/catalog are available on this client.
+    private static IReadOnlyList<string> SupportedLegendFormats()
+    {
+        var formats = new List<string> { StandardFormat };
+        if (LocalDecks.WildEnabled) formats.Add(WildFormat);
+        if (LocalDecks.ClassicStarters.Count != 0) formats.Add(ClassicFormat);
+        return formats;
+    }
+
+    // The Wild/Classic ladder pays one pack of its own format and 50 gold for every floor (15..135), then the same
+    // again plus its Legend deck (and the Classic Legend card back) at Legend. Creation and Legend #1 seeds pay every
+    // id not already in FloorsRewarded, in this order; matches later pay only ids still missing.
+    private static IEnumerable<string> SideLegendMilestones()
+    {
+        for (int threshold = 15; threshold <= 135; threshold += 15)
+            yield return threshold.ToString(CultureInfo.InvariantCulture);
+        yield return "legend";
+    }
+
+    private static List<string> PaySideLegendMilestones(LocalProfileData next, string format, LocalLadderState state)
+    {
+        bool wild = format == WildFormat;
+        string prefix = wild ? "wild-" : "classic-";
+        string packType = wild ? FairPackRules.Wild : FairPackRules.Classic;
+        var paid = new List<string>();
+        foreach (string milestone in SideLegendMilestones())
+        {
+            string id = prefix + milestone;
+            if (state.FloorsRewarded.Contains(id)) continue;
+            state.FloorsRewarded.Add(id);
+            AddPacks(next, packType, 1);
+            next.GoldBalance = checked(next.GoldBalance + ClassicMilestoneGold);
+            paid.Add(id);
+            if (milestone != "legend") continue;
+            if (wild)
+            {
+                if (next.WildLegendDeck == null) next.WildLegendDeck = new LocalLegendDeck { Legacy = true };
+            }
+            else
+            {
+                if (next.ClassicLegendDeck == null) next.ClassicLegendDeck = new LocalLegendDeck { Legacy = true };
+                RestoreClassicLegendCardBack(next);
+            }
+        }
+        return paid;
+    }
+
+    // Puts one side format's ladder at the seeded Legend #1 position (rule version 2 so the position is a real, persisted
+    // ladder state), keeps its first-time milestone history and pays whatever side milestones it has not been paid yet.
+    private static LocalLadderState ResetSideLegendState(LocalProfileData next, string format, double rating)
+    {
+        bool classic = format == ClassicFormat;
+        var state = (classic ? next.ClassicLadderState : next.WildLadderState) ?? new LocalLadderState();
+        state.FloorsRewarded = state.FloorsRewarded ?? new List<string>();
+        var start = CheatLegendOne(rating);
+        state.StarIndex = start.StarIndex; state.BestStarIndex = start.BestStarIndex; state.Multiplier = start.Multiplier;
+        state.StreakWins = start.StreakWins; state.PlacementGames = start.PlacementGames;
+        state.HiddenRating = start.Rating; state.LegendReached = start.LegendReached;
+        if (classic) { next.ClassicLadderState = state; next.ClassicLadderRuleVersion = LadderRules.RuleVersion; next.ClassicLadderCalibration = null; }
+        else { next.WildLadderState = state; next.WildLadderRuleVersion = LadderRules.RuleVersion; next.WildLadderCalibration = null; }
+        return state;
+    }
+
+    private static LocalLegendSeed SeedSideLegend(LocalProfileData next, string format, double rating, int matchCount, int cashInsBefore, string utc)
+    {
+        var state = ResetSideLegendState(next, format, rating);
+        return new LocalLegendSeed { Format = format, Rating = rating, MatchCount = matchCount, CashInsBefore = cashInsBefore, Utc = utc,
+            Milestones = PaySideLegendMilestones(next, format, state) };
+    }
+
+    // Puts Standard's ladder at the seeded Legend #1 position. Creation keeps the V10 rule-version-0 reservation until
+    // the first settled match; a seed taken on an existing save persists a rule-2 state (with its calibration marker,
+    // if any, kept for the legacy prefix), so turning the cheat flag off never erases the seeded rank.
+    private static void ResetStandardLegendState(LocalProfileData next, double rating)
+    {
+        var state = next.LadderState ?? (next.LadderState = new LocalLadderState());
+        state.FloorsRewarded = state.FloorsRewarded ?? new List<string>();
+        var start = CheatLegendOne(rating);
+        state.StarIndex = start.StarIndex; state.BestStarIndex = start.BestStarIndex; state.Multiplier = start.Multiplier;
+        state.StreakWins = start.StreakWins; state.PlacementGames = start.PlacementGames;
+        state.HiddenRating = start.Rating; state.LegendReached = start.LegendReached;
+        if (next.LadderRuleVersion == 0 && next.Matches.Any(match => match.Mode == null)) next.LadderRuleVersion = LadderRules.RuleVersion;
+    }
+
+    // Creation-style Standard milestones an existing save has not been paid yet, granted once and merged into the
+    // acknowledged creation receipt so the linked Legend achievements can be validated against it.
+    private static List<LocalTierReward> PayStandardLegendMilestones(LocalProfileData next, string utc)
+    {
+        var state = next.LadderState ?? (next.LadderState = new LocalLadderState());
+        state.FloorsRewarded = state.FloorsRewarded ?? new List<string>();
+        var rewards = LocalLadderMilestones.EvaluateCreation(LadderRules.LegendIndex, 1, MilestoneCatalog.V1)
+            .Where(reward => !state.FloorsRewarded.Contains(reward.MilestoneId)).ToArray();
+        var granted = rewards.Length == 0 ? new List<LocalTierReward>() : ApplyMilestoneGrants(next, rewards, null, null, CreationReceiptId, utc);
+        if (next.MilestoneCatchUp == null && granted.Count == 0) return granted;
+        if (next.MilestoneCatchUp == null) next.MilestoneCatchUp = new LocalMilestoneCatchUp { Id = CreationReceiptId, Acknowledged = true };
+        next.MilestoneCatchUp.Id = CreationReceiptId;
+        if (next.MilestoneCatchUp.TierRewards == null) next.MilestoneCatchUp.TierRewards = new List<LocalTierReward>();
+        var known = new HashSet<string>(next.MilestoneCatchUp.TierRewards.Select(row => row.MilestoneId), StringComparer.Ordinal);
+        foreach (var receipt in granted) if (known.Add(receipt.MilestoneId)) next.MilestoneCatchUp.TierRewards.Add(receipt);
+        // A pending catch-up popup keeps its unacknowledged state and shows the merged receipts; a completed creation
+        // receipt stays acknowledged.
+        GrantSeededLegendAchievements(next);
+        return granted;
+    }
+
+    private static LocalLegendSeed SeedStandardLegend(LocalProfileData next, double rating, int matchCount, int cashInsBefore, string utc)
+    {
+        ResetStandardLegendState(next, rating);
+        PayStandardLegendMilestones(next, utc);
+        return new LocalLegendSeed { Format = StandardFormat, Rating = rating, MatchCount = matchCount, CashInsBefore = cashInsBefore, Utc = utc };
+    }
+
+    // Applies a live StartLegendOne (or a changed LegendRating) to the open save: each supported format gets a seed at
+    // its current ranked-match boundary, its ladder state moves to Legend #1 at the given hidden rating, and creation-
+    // style milestones already awarded are skipped, so toggling it again never pays a reward twice. With
+    // onlyMissingFormats a format that already carries a seed is left exactly where it is (e.g. a format that became
+    // available after the save was created, or any unrelated Play settings change while Legend #1 stays on).
+    private static void SeedLegendOneForCurrentSave(LocalProfileData next, double rating, bool onlyMissingFormats = false, int? place = null)
+    {
+        if (double.IsNaN(rating) || double.IsInfinity(rating) || rating <= 0) throw new InvalidOperationException("Unsupported save options.");
+        string utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        var seeds = next.LegendSeeds ?? (next.LegendSeeds = new List<LocalLegendSeed>());
+        foreach (string format in SupportedLegendFormats())
+        {
+            var existing = LegendSeedFor(next, format);
+            if (onlyMissingFormats && existing != null) continue;
+            int count = RankedMatches(next, format).Count;
+            if (place.HasValue)
+            {
+                double? local = place == 1 ? NpcLegendTopRating?.Invoke(count) ?? LegendOneCreationRating()
+                    : NpcRatingAtPlace?.Invoke(place.Value, count);
+                if (place <= 0 || !local.HasValue || double.IsNaN(local.Value) || double.IsInfinity(local.Value) || local.Value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(place), "Legend position unavailable for this local season.");
+                rating = local.Value;
+            }
+            int cashIns = next.SeasonCashIns.Count(receipt => receipt != null && receipt.Format == format);
+            if (existing != null && existing.MatchCount == count && existing.CashInsBefore == cashIns)
+            {
+                // Same boundary: a fresh enabling while still at the seeded position needs no new replay event; a
+                // rating change updates the existing boundary and state instead of stacking two events at one match.
+                if (existing.Rating != rating || existing.Number != place.GetValueOrDefault())
+                {
+                    existing.Rating = rating;
+                    existing.Number = place.GetValueOrDefault();
+                    existing.Utc = utc;
+                    if (format == StandardFormat) ResetStandardLegendState(next, rating);
+                    else ResetSideLegendState(next, format, rating);
+                }
+                continue;
+            }
+            var applied = format == StandardFormat ? SeedStandardLegend(next, rating, count, cashIns, utc)
+                : SeedSideLegend(next, format, rating, count, cashIns, utc);
+            applied.Number = place.GetValueOrDefault();
+            seeds.Add(applied);
+        }
+    }
+
+    // Upgrading a save created by the old single-ladder Legend #1 cheat: its Standard reservation or receipts already
+    // start from the creation seed, so record that seed (at match 0) without touching its progress; every other
+    // supported ladder that has no progress of its own receives the same Legend #1 start and side milestones now.
+    private bool BackfillLegendSeeds(LocalProfileData loaded, ProfileOptions options)
+    {
+        if (loaded.LegendSeeds != null && loaded.LegendSeeds.Count != 0) return false;
+        if (options?.StartLegendOne != true || options.LegendRating <= 0 || double.IsNaN(options.LegendRating) || double.IsInfinity(options.LegendRating)) return false;
+        double rating = options.LegendRating;
+        string utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+        var seeds = loaded.LegendSeeds ?? (loaded.LegendSeeds = new List<LocalLegendSeed>());
+        if (loaded.LadderRuleVersion == 0 && !loaded.Matches.Any(match => match.Mode == null))
+        {
+            // The V10 reservation becomes a persisted rule-2 Legend state seeded at its hidden rating.
+            var state = loaded.LadderState ?? (loaded.LadderState = new LocalLadderState());
+            state.FloorsRewarded = state.FloorsRewarded ?? new List<string>();
+            var start = CheatLegendOne(rating);
+            state.StarIndex = start.StarIndex; state.BestStarIndex = start.BestStarIndex; state.Multiplier = start.Multiplier;
+            state.StreakWins = start.StreakWins; state.PlacementGames = start.PlacementGames;
+            state.HiddenRating = start.Rating; state.LegendReached = start.LegendReached;
+            loaded.LadderRuleVersion = LadderRules.RuleVersion;
+        }
+        seeds.Add(new LocalLegendSeed { Format = StandardFormat, Rating = rating, MatchCount = 0, CashInsBefore = 0, Utc = utc });
+        foreach (string format in SupportedLegendFormats())
+        {
+            if (format == StandardFormat) continue;
+            bool classic = format == ClassicFormat;
+            if (RankedMatches(loaded, format).Count != 0) continue;
+            if ((classic ? loaded.ClassicLadderRuleVersion : loaded.WildLadderRuleVersion) != 0) continue;
+            if ((classic ? loaded.ClassicLadderState : loaded.WildLadderState) != null) continue;
+            seeds.Add(SeedSideLegend(loaded, format, rating, 0, 0, utc));
+        }
+        return true;
     }
 
     internal const string ClassicLegendMilestone = "classic-legend";
@@ -142,14 +342,46 @@ public sealed partial class LocalProfile
     // First-time-only grants: FloorsRewarded survives every season reset, so a second climb that re-crosses paid
     // floors pays nothing and must carry no receipts for them (#608 review). `rewarded` replays the set; only an id
     // newly added by it may appear in the match's TierRewards, and FloorsRewarded is exactly the ids in first-grant order.
+    // Legend #1 seeds may pay Wild/Classic floor and Legend milestones before any match; each seed records the ids it
+    // paid, which replay at that seed's match boundary (right before that match, or after the last match for a fresh save).
     private static bool ValidateSideMilestones(LocalProfileData profile, List<LocalMatchRecord> matches, bool wild)
     {
+        string format = wild ? WildFormat : ClassicFormat;
         string prefix = wild ? "wild-" : "classic-";
         string packType = wild ? FairPackRules.Wild : FairPackRules.Classic;
+        var canonical = SideLegendMilestones().Select(id => prefix + id).ToArray();
+        var creation = new List<(int MatchCount, string Id)>();
+        foreach (var seed in LegendSeedsFor(profile, format))
+        {
+            int previous = -1;
+            foreach (string id in seed.Milestones)
+            {
+                int position = Array.IndexOf(canonical, id);
+                if (position <= previous) throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " milestone seed.");
+                previous = position;
+                creation.Add((seed.MatchCount, id));
+            }
+        }
         var rewarded = new HashSet<string>();
         var order = new List<string>();
         string legendMatch = null;
-        foreach (var match in matches) {
+        bool creationLegend = false;
+        int cursor = 0;
+        void ApplyCreation(int at)
+        {
+            while (cursor < creation.Count && creation[cursor].MatchCount == at)
+            {
+                string id = creation[cursor++].Id;
+                if (!rewarded.Add(id)) throw new InvalidOperationException((wild ? "Wild" : "Classic") + " milestone receipt disagrees with the rank change.");
+                order.Add(id);
+                if (id == prefix + "legend") creationLegend = true;
+            }
+            if (cursor < creation.Count && creation[cursor].MatchCount < at)
+                throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " milestone seed.");
+        }
+        for (int i = 0; i < matches.Count; i++) {
+            ApplyCreation(i);
+            var match = matches[i];
             var ladder = match.Ladder;
             if (ladder?.FloorsReached == null || match.TierRewards == null)
                 throw new InvalidOperationException("Missing " + (wild ? "Wild" : "Classic") + " ranked receipt.");
@@ -171,12 +403,15 @@ public sealed partial class LocalProfile
             }
             order.AddRange(expected);
         }
+        ApplyCreation(matches.Count);
+        if (cursor != creation.Count)
+            throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " milestone seed.");
         var state = wild ? profile.WildLadderState : profile.ClassicLadderState;
         var deck = wild ? profile.WildLegendDeck : profile.ClassicLegendDeck;
-        if (!(order.SequenceEqual(state?.FloorsRewarded ?? new List<string>()) && (legendMatch != null) == (deck != null)))
+        if (!(order.SequenceEqual(state?.FloorsRewarded ?? new List<string>()) && (legendMatch != null || creationLegend) == (deck != null)))
             throw new InvalidOperationException((wild ? "Wild" : "Classic") + " milestone history disagrees with the save.");
         if (deck != null && !deck.Legacy) {
-            if (deck.MatchId != legendMatch) throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " Legend match.");
+            if (legendMatch == null || deck.MatchId != legendMatch) throw new InvalidOperationException("Invalid " + (wild ? "Wild" : "Classic") + " Legend match.");
             if (wild) LocalDecks.WildDraft(deck.DeckName, deck.Hero, deck.Cards.ToArray(), deck.Sideboards, true);
             else LocalDecks.ClassicDraft(deck.DeckName, deck.Hero, deck.Cards.ToArray(), deck.Sideboards, true, stored: true);
         }

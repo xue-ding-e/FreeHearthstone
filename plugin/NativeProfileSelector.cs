@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
@@ -306,7 +307,8 @@ internal static class NativeProfileSelector
         catch (Exception error) { ShowError(error.Message); }
     }
 
-    internal static void ApplyPlaySettings(ProfileOptions choice)
+    internal static void ApplyPlaySettings(ProfileOptions choice, int? gold, long? dust, int? legendNumber,
+        string pace, string difficulty)
     {
         var current = LocalLadder.Profile;
         string blocker = SwitchBlocker();
@@ -314,13 +316,12 @@ internal static class NativeProfileSelector
         try
         {
             var previous = current.PlaySettings;
-            bool rebuild = choice.AllCards != previous.AllCards || choice.AllCosmetics != previous.AllCosmetics ||
-                    choice.PreferGoldenDecks != previous.PreferGoldenDecks || choice.AllDecks != previous.AllDecks ||
-                    choice.ShowLegacyTemplates != previous.ShowLegacyTemplates;
+            // Legend #1 / LegendRating also rebuilds: the ladder rows, medals, Legend decks and card backs all change.
+            bool rebuild = legendNumber.HasValue || ProfileCatalog.PlaySettingsNeedReload(previous, choice);
             string id = ProfileCatalog.SelectedId(launch.RootProfilePath);
             if (rebuild && (id == null || !IsOpenSave(id, id))) throw new InvalidOperationException("Open the current profile first.");
             NativeCollectionStatus.FlushPendingSeen(true, true);
-            current.ChangePlaySettings(choice);
+            current.ChangePlaySettings(choice, gold, dust, legendNumber, pace, difficulty);
             if (rebuild)
             {
                 // Reload through the same installation so cached collection entities and deck trays are rebuilt together.
@@ -511,6 +512,13 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     private string saveName, pendingName;
     private ProfileOptions options;
     private bool editPlaySettings;
+    private enum SettingsPage { General, Balances, Progression }
+    private SettingsPage settingsPage;
+    private string editedPace, editedDifficulty;
+    private int? editedGold, editedPlace;
+    private long? editedDust;
+    private enum SaveNumber { Rating, Gold, Dust, Place }
+    private SaveNumber editNumber;
     private Component nameText;
     private Color? nameColor;
     private UIBButton unitPlank;
@@ -697,6 +705,10 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     {
         if (startup || loading || LocalLadder.Profile == null) return;
         options = LocalLadder.Profile.PlaySettings;
+        editedGold = editedPlace = null;
+        editedDust = null;
+        editedPace = editedDifficulty = null;
+        settingsPage = SettingsPage.General;
         editPlaySettings = wizard = cheatsOpen = true;
         Build();
     }
@@ -712,14 +724,40 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     {
         // The action pair is made first: its plank is the size unit for every other row.
         var create = editPlaySettings
-            ? Plank("ProfileApply", "save.apply", LocalUiText.Get("save.apply", "Apply"), _ => NativeProfileSelector.ApplyPlaySettings(options), false)
+            ? Plank("ProfileApply", "save.apply", LocalUiText.Get("save.apply", "Apply"),
+                _ => NativeProfileSelector.ApplyPlaySettings(options, editedGold, editedDust, editedPlace, editedPace, editedDifficulty), false)
             : Plank("ProfileCreate", "save.create", NativeStrings.Get("GLOBAL_CREATE", "Create"), _ => CreateSave(), false);
         var cancel = Plank("ProfileCreateCancel", "save.cancel", NativeStrings.Get("GLOBAL_CANCEL", "Cancel"), _ => CancelWizard(), false);
         if (kit) KitScale();
         if (editPlaySettings)
         {
-            Label("ProfileSettingsHint", LocalUiText.Get("save.refresh-hint", "Collection changes reopen this profile."), LabelColor, .85f);
-            BuildSandbox(kit, false);
+            if (settingsPage == SettingsPage.Progression)
+            {
+                PaceRows(kit, "save.edit-pace:", () => editedPace == null ? LocalLadder.Profile.GrindTier : GrindTiers.Find(editedPace),
+                    tier => editedPace = tier.Id);
+                DifficultyRows(kit, "save.edit-difficulty:", () => editedDifficulty ?? LocalLadder.Profile.NpcDifficulty,
+                    id => editedDifficulty = id);
+            }
+            else if (settingsPage == SettingsPage.Balances)
+            {
+                Label("ProfileValueHint", LocalUiText.Get("save.numbers-hint", "Edit a value, then Apply to this save. Entering a balance disables its unlimited option."), LabelColor, .85f);
+                NumberRow(SaveNumber.Gold, "ProfileStoredGold", "save.stored-gold", "Gold balance");
+                NumberRow(SaveNumber.Dust, "ProfileStoredDust", "save.stored-dust", "Dust balance");
+                NumberRow(SaveNumber.Place, "ProfileLegendNumber", "save.legend-place", "Legend position");
+                Label("ProfileLegendHelp", LocalUiText.Get("save.legend-place-hint", "Applies once to all available offline formats. Matches will move your rank again."), LabelColor, .85f);
+            }
+            else
+            {
+                Label("ProfileSettingsHint", LocalUiText.Get("save.refresh-hint", "Collection changes reopen this profile."), LabelColor, .85f);
+                Plank("ProfileValues", "save.numbers", LocalUiText.Get("save.numbers", "Balances and Legend position"),
+                    _ => { settingsPage = SettingsPage.Balances; Build(); });
+                Plank("ProfileProgression", "save.progression", LocalUiText.Get("save.progression", "Pace and NPC difficulty"),
+                    _ => { settingsPage = SettingsPage.Progression; Build(); });
+                BuildSandbox(kit, false);
+            }
+            if (settingsPage != SettingsPage.General)
+                Plank("ProfileMoreOptions", "save.numbers-back", LocalUiText.Get("save.numbers-back", "Back to play settings"),
+                    _ => { settingsPage = SettingsPage.General; Build(); });
             Pair("ProfileActions", create, cancel);
             return;
         }
@@ -746,7 +784,10 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         CheatsHeader(kit);
         if (cheatsOpen)
         {
-            Toggle(kit, "ProfileFullUnlock", "save.cheat.full-unlock", LocalUiText.Get("save.full-unlock", "Unlock all content"), () => options.FullUnlock, options.SetFullUnlock, rebuild: true);
+            Toggle(kit, "ProfileFullUnlock", "save.cheat.full-unlock", LocalUiText.Get("save.full-unlock", "Unlock all content"), () => options.FullUnlock, value => {
+                options.SetFullUnlock(value);
+                if (value) { editedGold = null; editedDust = null; }
+            }, rebuild: true);
             Toggle(kit, "ProfileAllCards", "save.cheat.all-cards", LocalUiText.Get("save.cards", "All cards owned"), () => options.AllCards, value => options.AllCards = value, rebuild: true);
             Toggle(kit, "ProfileAllDecks", "save.cheat.all-decks", LocalUiText.Get("save.decks", "All decks"), () => options.AllDecks, value => options.AllDecks = value, rebuild: true);
             Toggle(kit, "ProfileLegacyRecipes", "save.cheat.show-old-recipes", "显示旧版自动模板和入门套牌", () => options.ShowLegacyTemplates, value => options.ShowLegacyTemplates = value, rebuild: true);
@@ -758,11 +799,55 @@ internal sealed class NativeProfileMenu : ButtonListMenu
                 options.PreferGoldenDecks = value;
                 if (value) options.AllCosmetics = true;
             }, rebuild: true);
-            Toggle(kit, "ProfileInfiniteGold", "save.cheat.infinite-gold", LocalUiText.Get("save.gold", "Infinite gold"), () => options.InfiniteGold, value => options.InfiniteGold = value, rebuild: true);
-            Toggle(kit, "ProfileInfiniteDust", "save.cheat.infinite-dust", LocalUiText.Get("save.dust", "Infinite dust"), () => options.InfiniteDust, value => options.InfiniteDust = value, rebuild: true);
-            if (creating) Toggle(kit, "ProfileLegendOne", "save.cheat.legend-one", LocalUiText.Get("save.legend", "Start at Legend #1"), () => options.StartLegendOne, value => options.StartLegendOne = value);
+            Toggle(kit, "ProfileInfiniteGold", "save.cheat.infinite-gold", LocalUiText.Get("save.gold", "Infinite gold"), () => options.InfiniteGold, value => { options.InfiniteGold = value; if (value) editedGold = null; }, rebuild: true);
+            Toggle(kit, "ProfileInfiniteDust", "save.cheat.infinite-dust", LocalUiText.Get("save.dust", "Infinite dust"), () => options.InfiniteDust, value => { options.InfiniteDust = value; if (value) editedDust = null; }, rebuild: true);
+            // Live on the open save too (it used to be creation-only): enabling seeds Standard, Wild and Classic at
+            // Legend #1; disabling keeps the seeded rank, so the hint below says so.
+            Toggle(kit, "ProfileLegendOne", "save.cheat.legend-one", LocalUiText.Get("save.legend", "Legend #1 in every format"),
+                () => options.StartLegendOne, value => {
+                    ProfileCatalog.SetLegendOne(options, value);
+                    editedPlace = editPlaySettings && value ? (int?)1 : null;
+                }, rebuild: true);
+            if (editPlaySettings && options.StartLegendOne && (!editedPlace.HasValue || editedPlace == 1)) LegendRatingRow();
         }
         Divider();
+    }
+
+    private string NumberText(SaveNumber field)
+    {
+        var profile = LocalLadder.Profile;
+        return field switch
+        {
+            SaveNumber.Gold => (editedGold ?? profile.StoredGoldBalance).ToString(CultureInfo.InvariantCulture),
+            SaveNumber.Dust => (editedDust ?? profile.StoredDustBalance).ToString(CultureInfo.InvariantCulture),
+            SaveNumber.Place => (editedPlace ?? profile.CurrentLegendNumber(LocalProfile.StandardFormat))?.ToString(CultureInfo.InvariantCulture) ?? "—",
+            _ => options.LegendRating.ToString("0.###", CultureInfo.InvariantCulture)
+        };
+    }
+
+    private void LegendRatingRow() => NumberRow(SaveNumber.Rating, "ProfileLegendRating", "save.legend-rating", "Legend hidden rating");
+
+    private void NumberRow(SaveNumber kind, string id, string key, string fallback)
+    {
+        string text = NumberText(kind);
+        string caption = LocalUiText.Get(key, fallback);
+        var field = Plate(id, caption, text, out var target);
+        void Begin()
+        {
+            if (Locked() || editing || target == null) return;
+            editNumber = kind;
+            nameText = target;
+            nameColor = ProfileFormKit.GetColor(target);
+            EditNumber();
+        }
+        if (field == null)
+        {
+            var plank = Plank(id, key, caption + "  " + text, _ => Begin());
+            target = ProfileFormKit.Label(plank);
+            return;
+        }
+        controls[field] = key;
+        field.AddEventListener(UIEventType.RELEASE, _ => Begin());
     }
 
     private void BuildPace(bool kit)
@@ -1753,10 +1838,45 @@ internal sealed class NativeProfileMenu : ButtonListMenu
 
     // ---- Name editing: retail deck-rename pattern (hide the label, native input over its rect, no background) ----
 
+    // Same native input pattern for the live Legend hidden rating in Play settings. The edited value stays in the
+    // detached options buffer until Apply; a blank or non-positive entry keeps the previous rating.
+    private void EditNumber()
+    {
+        var input = UniversalInputManager.Get();
+        if (editing || loading || input == null || nameText == null || options == null || !editPlaySettings) return;
+        var camera = CameraUtils.FindFirstByLayerMask(1 << nameText.gameObject.layer);
+        ProfileFormKit.UpdateNow(nameText);
+        Bounds? frame = ProfileFormKit.RectBounds(nameText), glyphs = ProfileFormKit.GlyphBounds(nameText);
+        Rect? frameRect = frame.HasValue ? ProfileFormKit.ScreenRect(frame.Value, camera) : null;
+        Rect? glyphRect = glyphs.HasValue ? ProfileFormKit.ScreenRect(glyphs.Value, camera) : null;
+        if (!frameRect.HasValue) return;
+        DeckRect rect = ProfileMenuGeometry.NameInput(Deck(frameRect.Value), glyphRect.HasValue ? Deck(glyphRect.Value) : (DeckRect?)null,
+            Screen.width, Screen.height);
+        string current = NumberText(editNumber);
+        if (current == "—") current = "";
+        var parms = new UniversalInputManager.TextInputParams {
+            m_owner = gameObject, m_text = current, m_maxCharacters = 12, m_showBackground = false,
+            m_rect = new Rect(rect.X, rect.Y, rect.Width, rect.Height), m_color = nameColor ?? ProfileFormKit.GetColor(nameText),
+            m_updatedCallback = value => pendingName = value,
+            m_completedCallback = value => FinishEdit(value, false),
+            m_canceledCallback = (_, __) => FinishEdit(null, false),
+            m_unfocusedCallback = () => FinishEdit(pendingName)
+        };
+        TextInputStyle(parms, nameText);
+        editing = true; pendingName = current;
+        ProfileFormKit.SetText(nameText, "");
+        input.UseTextInput(parms);
+        if (input.IsTextInputActive()) { nameRetry.Reset(); return; }
+        editing = false;
+        ProfileFormKit.SetText(nameText, current);
+        if (nameRetry.Again()) StartCoroutine(RetryEditName());
+        else { nameRetry.Reset(); NativeProfileSelector.Log("SAVE_FORM legend rating input unavailable"); }
+    }
+
     private void EditName()
     {
         var input = UniversalInputManager.Get();
-        if (editing || loading || input == null || nameText == null) return;
+        if (editing || loading || input == null || nameText == null || editPlaySettings) return;
         var camera = CameraUtils.FindFirstByLayerMask(1 << nameText.gameObject.layer);
         ProfileFormKit.UpdateNow(nameText);
         Bounds? frame = ProfileFormKit.RectBounds(nameText), glyphs = ProfileFormKit.GlyphBounds(nameText);
@@ -1789,7 +1909,10 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     {
         var label = nameText;
         yield return new WaitForSecondsRealtime(.1f);
-        if (this != null && IsShown() && wizard && !loading && !editing && ReferenceEquals(label, nameText)) EditName();
+        if (this != null && IsShown() && wizard && !loading && !editing && ReferenceEquals(label, nameText))
+        {
+            if (editPlaySettings) EditNumber(); else EditName();
+        }
         else nameRetry.Reset();
     }
 
@@ -1811,6 +1934,30 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     {
         if (!editing) return;
         editing = false;
+        if (editPlaySettings)
+        {
+            string entered = value?.Trim();
+            bool valid = string.IsNullOrEmpty(entered);
+            if (!valid && options != null)
+            {
+                if (editNumber == SaveNumber.Rating && double.TryParse(entered, NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out double rating) && rating > 0 && !double.IsInfinity(rating))
+                { options.LegendRating = rating; editedPlace = null; valid = true; }
+                else if (long.TryParse(entered, NumberStyles.None, CultureInfo.InvariantCulture, out long amount) && amount >= 0)
+                {
+                    if (editNumber == SaveNumber.Gold && amount <= 999999999)
+                    { editedGold = (int)amount; options.InfiniteGold = false; valid = true; }
+                    if (editNumber == SaveNumber.Dust)
+                    { editedDust = amount; options.InfiniteDust = false; valid = true; }
+                    if (editNumber == SaveNumber.Place && amount is > 0 and <= int.MaxValue)
+                    { editedPlace = (int)amount; ProfileCatalog.SetLegendOne(options, true); valid = true; }
+                }
+            }
+            if (cancelInput) UniversalInputManager.Get()?.CancelTextInput(gameObject);
+            if (nameText != null && options != null) ProfileFormKit.SetText(nameText, NumberText(editNumber));
+            if (!valid) NativeProfileSelector.ShowError(LocalUiText.Get("save.bad-number", "Value out of range. The previous value was kept."));
+            return;
+        }
         string name = value?.Trim();
         // Name rules are enforced at Create (ProfileCatalog.Create); an emptied field keeps the previous name.
         if (!string.IsNullOrEmpty(name)) saveName = name.Length > 32 ? name.Substring(0, 32) : name;

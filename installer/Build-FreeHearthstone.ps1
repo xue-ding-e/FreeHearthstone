@@ -8,7 +8,9 @@ param(
     [Parameter(Mandatory)][string]$Revision,
     [string]$ServerList,
     [string]$CargoCache,
-    [string]$OfflineSource
+    [string]$OfflineSource,
+    [string]$ClassicCache,
+    [switch]$Distribution
 )
 $ErrorActionPreference='Stop'
 if (!$IsWindows) { throw 'The desktop build needs Windows x64.' }
@@ -21,6 +23,7 @@ if ($stageRoot.StartsWith("$root\",[StringComparison]::OrdinalIgnoreCase)) {thro
 $baselinePath=(Resolve-Path -LiteralPath $Baseline).Path
 $namesPath=(Resolve-Path -LiteralPath $Names).Path
 $serverPath=if($ServerList){(Resolve-Path -LiteralPath $ServerList).Path}
+$classicPath=if($ClassicCache){(Resolve-Path -LiteralPath $ClassicCache).Path}
 $public=Join-Path $stageRoot 'windows-x64'
 $package=Join-Path $stageRoot 'package'
 foreach($dir in $stageRoot,$public,"$stageRoot/tmp") { [void][IO.Directory]::CreateDirectory($dir) }
@@ -68,7 +71,38 @@ try {
     Test-FreeStep 'official card index'
     & python -X utf8 -B tools/constructed_ids.py $namesPath --check
     Test-FreeStep 'constructed identities'
-    & python -X utf8 -B tools/wild_coverage.py "$stageRoot/catalog.tsv" $namesPath "$stageRoot/coverage"
+    $coverageArguments = @("$stageRoot/catalog.tsv", $namesPath, "$stageRoot/coverage")
+    if ($Distribution) {
+        $rulesProof = "$stageRoot/card-proof"
+        $report = "$stageRoot/printing-report"
+        & dotnet build server/tests/SoloStone.Server.Rules.Tests -c Release --artifacts-path $rulesProof -p:EngineSource=true -v:q -clp:ErrorsOnly
+        Test-FreeStep 'build authoritative coverage proof'
+        $runner = "$rulesProof/bin/SoloStone.Server.Rules.Tests/release/SoloStone.Server.Rules.Tests.dll"
+        & dotnet $runner --card-coverage-index "$stageRoot/catalog.tsv"
+        Test-FreeStep 'match authoritative rules against the actual embedded index'
+        & dotnet $runner --card-coverage-report $report
+        Test-FreeStep 'collect per-print rules'
+        $coverageArguments += @('--profiles', "$report/printing-profiles.black-empire.tsv")
+        $nativeTests = "$stageRoot/native-tests"
+        & dotnet build tests/native-match -c Release -p:EngineSource=true -p:ClientTransport=true --artifacts-path $nativeTests -v:q -clp:ErrorsOnly
+        Test-FreeStep 'build native printing fixtures outside the package'
+        & python -X utf8 -B tools/verify_native_printings.py "$nativeTests/bin/NativeMatchTests/release/NativeMatchTests.dll" $namesPath "$stageRoot/native-plays"
+        Test-FreeStep 'exercise each native printing once'
+        $coverageArguments += @('--native-plays', "$stageRoot/native-plays/native-play-ids.txt")
+        if ($classicPath) {
+            $previousClassic = $env:SOLOSTONE_CLASSIC_MATCH_CACHE
+            try {
+                $env:SOLOSTONE_CLASSIC_MATCH_CACHE = $classicPath
+                $classicReport = "$report/classic-plays.tsv"
+                & dotnet run --project tests/classic-cards -c Release --artifacts-path "$stageRoot/classic-tests" -- --coverage $classicReport
+                Test-FreeStep 'verify local Classic plays'
+                $coverageArguments += @('--classic-coverage', $classicReport)
+            } finally {
+                [Environment]::SetEnvironmentVariable('SOLOSTONE_CLASSIC_MATCH_CACHE', $previousClassic)
+            }
+        }
+    }
+    & python -X utf8 -B tools/wild_coverage.py @coverageArguments
     Test-FreeStep 'wild coverage'
     $env:FreeCardIndex="$stageRoot/catalog.tsv"
     & ./installer/Build-PeerProjection.ps1 -Stage "$stageRoot/projection"
@@ -123,7 +157,17 @@ try {
     $info=Get-Content "$stageRoot/tool-info.json" -Raw | ConvertFrom-Json
     if (!$info.ok -or $info.result.cards -lt 17000 -or $info.result.puzzles -lt 8 -or
         $info.result.version -ne $env:SOLOSTONE_RELEASE_TAG){throw 'Invalid embedded tools'}
-    Write-Output "Verified FreeHearthstone $Version at $Revision. Stage contains private intermediates. Only windows-x64 may be distributed after adding guides and notices."
+    if ($Distribution) {
+        & python -X utf8 -B ./tools/verify_free_client.py $public
+        Test-FreeStep 'Windows bundle and client contracts'
+        & python -X utf8 -B ./installer/package_free_windows.py $stageRoot $Version $Revision
+        Test-FreeStep 'Windows distribution ZIP'
+        & ./installer/Build-FreeLaunchers.ps1 -Stage $stageRoot -Version $Version -Revision $Revision
+        Test-FreeStep 'Windows portable and setup self-tests'
+        Write-Output "Verified $Version at $Revision. Unsigned candidate files are in delivery. No deployment or publication."
+    } else {
+        Write-Output "Verified FreeHearthstone $Version at $Revision. Stage contains private intermediates. Use -Distribution for portable EXE, ZIP and installer."
+    }
 } finally {
     Pop-Location
     foreach($v in $vars){ [Environment]::SetEnvironmentVariable($v,$keep[$v]) }

@@ -129,9 +129,17 @@ internal static class CraftingLedgerTests
                     (LocalCardCatalog.InActiveMeta(c) || empire && wildEvents.Contains(c.Id))) &&
                 LocalCrafting.CraftableCardIds.All(set.Contains),
             "every released Wild printing and craftable id occurs once, and no inactive printing registers");
-        Check(LocalDecks.IsLegalWildCard("BOT_914") && LocalDecks.IsPlayableWildCard("BOT_914") &&
-            LocalCrafting.GetIneligibility("BOT_914")==CraftIneligibility.None,
-            "BOT_914 is craftable and its single-card recipes are implemented");
+        foreach (var id in new[] { "BOT_914", "DAL_800", "TOY_700" })
+        {
+            Check(LocalDecks.IsLegalWildCard(id) && LocalDecks.IsPlayableWildCard(id) &&
+                LocalCrafting.GetIneligibility(id) == CraftIneligibility.None,
+                "single-card opening is implemented and craftable: " + id);
+            var candidate = SabberStoneCore.Model.Cards.FromId(id).Clone();
+            candidate.Implemented = false;
+            Check(SabberStoneCore.Loader.WildCatalog.IsPrinting(candidate) &&
+                !SabberStoneCore.Model.Cards.IsFormatLegal(candidate, FormatType.FT_WILD),
+                "unimplemented collectible still fails the independent play gate: " + id);
+        }
         foreach (var card in LocalDecks.WildCards.Value.Where(c => !c.Implemented && LocalCardCatalog.InActiveMeta(c)))
         {
             Check(!LocalDecks.IsPlayableWildCard(card.Id), "collection cannot admit an unimplemented effect: " + card.Id);

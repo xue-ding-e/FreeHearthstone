@@ -44,6 +44,36 @@ internal static class LinkedChecks
             !SeatChannel.AcceptsLobby(online,new(online.Nonce,LobbyIntent.ChangeFormat,2,"unexpected")),
             "invitation or format checks failed");
         var complete=online with {Page=LobbyPage.Finished,CanUseDeck=false,Targets=[],Formats=0};
+        var queued=online with { Page=LobbyPage.Queued, CanUseDeck=false, Targets=[], Formats=0, Nonce=Guid.NewGuid() };
+        var choice=online with { DeckSelected=true, SelectedBy=online.Nonce, CanQueue=true, Nonce=Guid.NewGuid() };
+        SeatChannel.PublishLobby(reports, choice);
+        var withReceipt=SeatChannel.ReadLobby(reports);
+        var join = new LobbyInput(withReceipt.Nonce, LobbyIntent.JoinQueue, -1, "");
+        Require(withReceipt.SelectedBy==online.Nonce && withReceipt.CanQueue &&
+            SeatChannel.AcceptsLobby(withReceipt,join) &&
+            !SeatChannel.AcceptsLobby(withReceipt with { SelectedBy=Guid.Empty },join) &&
+            !SeatChannel.AcceptsLobby(withReceipt with { CanQueue=false },join) &&
+            !SeatChannel.AcceptsLobby(withReceipt with { Invitation="changed" },join) &&
+            !SeatChannel.AcceptsLobby(withReceipt with { Nonce=Guid.NewGuid() },join) &&
+            !SeatChannel.AcceptsLobby(withReceipt,join with { Code="unexpected" }) &&
+            !SeatChannel.AcceptsLobby(withReceipt,join with { Index=0 }), "queue requires a current in-game deck receipt and default rules");
+        SeatChannel.SendLobby(reports,withReceipt,LobbyIntent.JoinQueue);
+        Require(SeatChannel.ReadLobbyInput(reports)==join, "in-game queue request round trip");
+        SeatChannel.PublishLobby(reports,queued);
+        var waiting=SeatChannel.ReadLobby(reports);
+        var leave = new LobbyInput(waiting.Nonce,LobbyIntent.LeaveQueue,-1,"");
+        Require(SeatChannel.AcceptsLobby(waiting,leave) && !SeatChannel.AcceptsLobby(waiting,join with {Nonce=waiting.Nonce}) &&
+            !SeatChannel.AcceptsLobby(waiting with {Ready=false},leave) && !SeatChannel.AcceptsLobby(online, leave with {Nonce=online.Nonce}),
+            "queue cancellation is valid only for a live waiting player");
+        SeatChannel.SendLobby(reports,waiting,LobbyIntent.LeaveQueue);
+        Require(SeatChannel.ReadLobbyInput(reports)==leave, "in-game queue cancellation round trip");
+        var matched=choice with { CanQueue=false, Matched=true, Incoming=true, Invitation="paired", Nonce=Guid.NewGuid() };
+        SeatChannel.PublishLobby(reports,matched);
+        var assigned=SeatChannel.ReadLobby(reports);
+        Require(assigned.Matched && assigned.SelectedBy==choice.SelectedBy &&
+            SeatChannel.AcceptsLobby(assigned,new(assigned.Nonce,LobbyIntent.Accept,-1,"")) &&
+            !SeatChannel.AcceptsLobby(assigned,leave) && !SeatChannel.AcceptsLobby(assigned,join with {Nonce=assigned.Nonce}),
+            "matched seat requires a fresh confirmation");
         Require(SeatChannel.AcceptsLobby(complete,new(online.Nonce,LobbyIntent.Refresh,-1,"")) &&
             !SeatChannel.AcceptsLobby(complete,new(online.Nonce,LobbyIntent.ChangeFormat,0,"")),"completed match state");
         Console.WriteLine("PASS legacy platform, in-game formats, explicit deck, pending offers and stale-input rejection");

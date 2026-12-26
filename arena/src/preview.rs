@@ -2,6 +2,67 @@
 use crate::model::*;
 use rune::rune_json::parse_owned;
 pub const SCENES: &[(&str, fn(&mut State))] = &[
+    ("shortcut-help", |s| {
+        home_offline(s);
+        s.modal = Modal::Help;
+    }),
+    ("component-update", |s| {
+        home_offline(s);
+        s.settings.version = "0.9.0-preview.17".into();
+        s.busy = true;
+        s.can_keep_components = true;
+        s.modal = Modal::Update;
+        s.detail = "副本 0.9.0-preview.16 → 启动器 0.9.0-preview.17。本次更新游戏插件（SoloStone.Plugin.dll）。旧组件备份到副本的 backups 目录，便于回退。原版游戏、存档和个人套牌保持不变，无需重新复制游戏。选择「沿用旧版离线玩」可立即进入，暂时用不了新版功能。".into();
+    }),
+    ("updates-ready", |s| {
+        crate::settings::event(s, &["release", "0.9.0-preview.16", "0.9.0-preview.17",
+            "新版本 0.9.0-preview.17 已下载，当前游戏结束后再切换。", "1", "-1", "1", "0",
+            "installed", "1", "0.9.0-preview.15"]);
+    }),
+    ("sites", |s| {
+        crate::settings::event(s, &["connection", "gateway", "play.example.org", "play.example.org", "0",
+            "play.example.org,west.example.org,legacy.example.org,practice.example.org,next.example.org", "",
+            "play.example.org|ok|38;west.example.org|ok|156;legacy.example.org|dns|-1", "0", "play.example.org"]);
+        crate::settings::open(s);
+    }),
+    ("book-scroll", |s| {
+        sample(s);
+        s.page = Page::Library;
+        s.book.ingest(&["book-begin", "black-empire"]);
+        for i in 0..18 {
+            let id = format!("{i:064x}");
+            s.book.ingest(&["book-row", &id, &format!("常用套牌 {:02}", i + 1),
+                ["法师", "德鲁伊", "牧师"][i % 3], "1", "30", "0", "0"]);
+        }
+        s.book.ingest(&["book-end", "18"]);
+        s.book.marked = vec![format!("{:064x}", 1), format!("{:064x}", 2)];
+        // QA-only projection of the 15-pair fixture used by WildProfileProof, with
+        // both identity columns checked against the pinned 258741 zhCN catalog.
+        s.book.items = [
+            ("活动假人", "GVG_093"), ("齿轮大师", "GVG_013"), ("烈焰轰击", "GVG_001"),
+            ("碎雪机器人", "GVG_002"), ("吵吵机器人", "CORE_GVG_085"), ("飞行器", "GVG_084"),
+            ("工匠镇技师", "GVG_102"), ("奥术智慧", "CORE_CS2_023"), ("机械跃迁者", "GVG_006"),
+            ("机械雪人", "GVG_078"), ("施法者克星X-21", "GVG_091"), ("基维斯", "GVG_094"),
+            ("火球术", "CORE_CS2_029"), ("回收机器人", "GVG_106"), ("发条骑士", "AT_096"),
+        ].iter().map(|(name, id)| format!("2 × {name} · {id}")).collect();
+    }),
+    ("waiting-friend", |s| {
+        sample(s);
+        s.page = Page::Play;
+        if let Some(entries) = s.desk.as_object_mut() {
+            use rune::rune_json::Value;
+            for (key, value) in [
+                ("invite", Value::String("pending".into())),
+                ("opponent", Value::String("暮色行者".into())),
+                ("incoming", Value::Bool(false)),
+                ("assigned", Value::Bool(false)),
+                ("invite_expires", Value::Int(1_798_223_400_000)),
+            ] {
+                entries.retain(|(k, _)| k != key);
+                entries.push((key.into(), value));
+            }
+        }
+    }),
     ("updates", |s| {
         crate::settings::event(
             s,
@@ -94,6 +155,43 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("home", |s| {
         sample(s);
     }),
+    ("home-offline", |s| {
+        home_offline(s);
+    }),
+    ("home-gateway", |s| {
+        home_gateway(s);
+    }),
+    ("home-host", |s| {
+        base(s);
+        s.installed = true;
+        crate::settings::event(
+            s,
+            &[
+                "connection",
+                "host",
+                "192.0.2.8:17890",
+                "我是主机 · 192.0.2.8:17890",
+                "0",
+                "hub.example",
+                "",
+            ],
+        );
+    }),
+    ("prepare", |s| {
+        home_gateway(s);
+        s.launch(false);
+    }),
+    ("prepare-custom", |s| {
+        home_gateway(s);
+        s.launch(false);
+        s.copy_root = CUSTOM_COPY_ROOT.into();
+        s.copy_custom = true;
+        s.free = 156;
+        // Same wording the launcher sends after a successful location change.
+        s.notice(format!(
+            "副本位置已设为 {CUSTOM_COPY_ROOT}。点击开始准备后才会复制并校验，原版游戏不会被改动或备份。"
+        ));
+    }),
     ("rank", |s| {
         sample(s);
         s.page = Page::Rank;
@@ -129,6 +227,17 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     }),
     ("tools", |s| {
         sample(s);
+        s.page = Page::Tools;
+    }),
+    ("tools-setup", |s| {
+        home_gateway(s);
+        s.page = Page::Tools;
+    }),
+    ("tools-custom-location", |s| {
+        home_gateway(s);
+        s.copy_root = CUSTOM_COPY_ROOT.into();
+        s.copy_custom = true;
+        s.free = 156;
         s.page = Page::Tools;
     }),
     ("backup", |s| {
@@ -196,8 +305,50 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         s.page = Page::Play;
     }),
 ];
+const SOURCE: &str = r"C:\Program Files (x86)\Hearthstone";
+const COPY_ROOT: &str = r"C:\ProgramData\SoloStoneBoard-0123456789abcdef0123\SoloStoneMods";
+/// A chosen base still gets the per-account SoloStoneBoard-<hash>\SoloStoneMods layout.
+pub(crate) const CUSTOM_COPY_ROOT: &str =
+    r"D:\FreeHearthstone\SoloStoneBoard-0123456789abcdef0123\SoloStoneMods";
+const VERSION: &str = "0.9.0-preview.18";
+const SESSION_LOG: &str = "FreeHearthstone-20261225-000000-0000000000.txt";
+/// Shared starting point for preview states: a prepared launcher that has answers for `config`.
+fn base(s: &mut State) {
+    s.settings.version = VERSION.into();
+    s.ready = true;
+    s.free = 87;
+    s.source = SOURCE.into();
+    s.copy_root = COPY_ROOT.into();
+    s.copy_custom = false;
+    s.session_log = SESSION_LOG.into();
+}
+/// Default install before the first preparation: gateway saved, original folder chosen, no copy yet.
+fn home_gateway(s: &mut State) {
+    base(s);
+    crate::settings::event(
+        s,
+        &[
+            "connection",
+            "gateway",
+            "hub.example",
+            "hub.example",
+            "0",
+            "hub.example",
+            "",
+        ],
+    );
+}
+/// A prepared machine that chose offline play and has not started the game yet.
+fn home_offline(s: &mut State) {
+    base(s);
+    s.installed = true;
+    crate::settings::event(
+        s,
+        &["connection", "offline", "", "离线", "0", "hub.example", ""],
+    );
+}
 pub fn sample(s: &mut State) {
-    s.settings.version = "0.9.0-preview.13".into();
+    s.settings.version = VERSION.into();
     crate::settings::event(
         s,
         &[
@@ -215,8 +366,11 @@ pub fn sample(s: &mut State) {
     s.free = 87;
     s.installed = true;
     s.local_game = true;
+    s.source = SOURCE.into();
+    s.copy_root = COPY_ROOT.into();
+    s.copy_custom = false;
     s.current_game_mode = 1;
-    s.session_log = "FreeHearthstone-20261225-000000-0000000000.txt".into();
+    s.session_log = SESSION_LOG.into();
     let names = [
         "北境守望者",
         "暮色行者",
@@ -238,13 +392,19 @@ pub fn sample(s: &mut State) {
     let mut ranks = Vec::new();
     let mut history = Vec::new();
     let mut roster = Vec::new();
+    let mut unranked = String::new();
     for (i, name) in names.iter().enumerate() {
         let rank = i + 1;
         let w = 74 - i * 3;
         let l = 17 + i;
-        let st = w.saturating_sub(l);
-        for (id, _) in MODES {
-            ranks.push(format!(r#"{{"name":"{name}","mode":"{id}","rank":{rank},"wins":{w},"losses":{l},"ties":1,"stars":{st},"self":{},"streak":{},"tag":"a{:05}"}}"#,i==3,i%4,12349+i));
+        let rating = 2190 - i as i64 * 37;
+        let rd = 62 + i as i64 * 4;
+        // The ladder lists only ranked modes. Normal play is a separate personal record.
+        for id in ["standard_ranked", "wild_ranked"] {
+            ranks.push(format!(r#"{{"name":"{name}","mode":"{id}","rank":{rank},"wins":{w},"losses":{l},"ties":1,"rating":{rating},"rating_deviation":{rd},"self":{},"streak":{},"tag":"a{:05}"}}"#,i==3,i%4,12349+i));
+        }
+        if i == 3 {
+            unranked = format!(r#"{{"mode":"standard_casual","wins":{w},"losses":{l},"ties":1,"streak":2}}"#);
         }
         if i % 3 != 0 {
             history.push(format!(r#"{{"mode":"{}","ended_utc":{},"outcome":{},"reason":"game_over","hero":"HERO_08","opponent_hero":"HERO_01","rival":"{name}"}}"#,MODES[i%3].0,1798154880-i*820,if i%2==0{1}else{-1}))
@@ -260,9 +420,10 @@ pub fn sample(s: &mut State) {
         }
     }
     s.summary = parse_owned(&format!(
-        r#"{{"season":"all","available":["2026-12","2026-11"],"ranks":[{}],"history":[{}]}}"#,
+        r#"{{"season":"all","available":["2026-12","2026-11"],"ranks":[{}],"history":[{}],"unranked":[{}],"placements":[]}}"#,
         ranks.join(","),
-        history.join(",")
+        history.join(","),
+        unranked
     ))
     .unwrap();
     let decks = [

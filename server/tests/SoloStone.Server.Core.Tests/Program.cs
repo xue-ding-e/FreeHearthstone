@@ -17,11 +17,14 @@ static void Reject(Action operation, string expected)
 
 var rules = new RulesetCatalog();
 SeriesChecks.Run(rules);
+Glicko2Checks.Run();
 if(args is ["--series"])return;
 var mode = MatchMode.StandardRanked;
 var decks = rules.Presets(mode);
-var a = new PlayerSeatSetup("a", "Alice", decks[0].HeroId, decks[0].Cards, decks[0].Sideboards);
-var b = new PlayerSeatSetup("b", "Bob", decks[1].HeroId, decks[1].Cards, decks[1].Sideboards);
+// Device identities in the journal/ladder are "hou-" + 32 lowercase hex; use well-formed synthetic ids
+// so this match is a countable ranked record for Standings() (the old "a"/"b" placeholders are not).
+var a = new PlayerSeatSetup("hou-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Alice", decks[0].HeroId, decks[0].Cards, decks[0].Sideboards);
+var b = new PlayerSeatSetup("hou-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "Bob", decks[1].HeroId, decks[1].Cards, decks[1].Sideboards);
 var id = Guid.NewGuid();
 
 GameSession Start(IMatchLog? log = null) => new(id, mode, RulesetIdentity.Standard, 91, a, rules, log);
@@ -118,7 +121,11 @@ try
     Check(!DeckCommitments.Verify(id, RulesetIdentity.Standard, tampered), "reordered deck was accepted");
     var restored = MatchJournal.Verify(log.PathFor(id), rules);
     Check(restored.BuildSnapshot(1).PublicHash == terminal.Snapshot!.PublicHash, "replay");
-    Check(log.Standings().Sum(x => x.Wins) == 1 && log.Standings().Sum(x => x.Losses) == 1, "rank recorded twice");
+    var standing = log.Standings();
+    Check(standing.Sum(x => x.Wins) == 1 && standing.Sum(x => x.Losses) == 1, "rank recorded twice");
+    var winnerId = terminal.Snapshot!.WinnerSeat == 1 ? a.PlayerId : b.PlayerId;
+    Check(standing.Count == 2 && standing.All(x => x.Games == 1 && x.Provisional && Math.Abs(x.Rating - 1500) > 1)
+        && standing[0].PlayerId == winnerId && standing[0].Rating > standing[1].Rating, "Glicko-2 standings from journal");
     string file = Path.Combine(dir.FullName, "client.receipts");
     var rows = openings.Select(o => JsonSerializer.Serialize(o.Proof, ProtocolJson.Options)).ToArray();
     File.WriteAllLines(file, rows);

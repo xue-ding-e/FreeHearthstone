@@ -19,7 +19,11 @@ public static partial class SeatChannel
     public const string BoardFile = "board.view";
     public const string BoardReceipt = "board.ack";
     public const string BoardAction = "board.move";
+    // The game asks the companion to re-publish the current board from its opening (same match,
+    // fresh signed stream) when F10 could not enter or the player re-enters after leaving it.
+    public const string BoardReattach = "board.reattach";
     private const int BoardSchema = 0x53425601, AckSchema = 0x53424101, GestureSchema = 0x53424701;
+    private const int ReattachSchema = 0x53425201;
     private const int BoardLimit = 384 * 1024;
 
     private static BoardStamp Checked(BoardStamp stamp)
@@ -136,4 +140,30 @@ public static partial class SeatChannel
         reader => Gesture(new BoardGesture(Stamp(reader), Text(reader), reader.ReadInt32(),
             reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32(),
             ArrayOf(reader, 10, reader.ReadInt32))));
+
+    // A one-shot request: the companion consumes and deletes it. Only the fixed name and a random
+    // request id cross the channel; no address, token, move or board state is written here.
+    public static void RequestBoardReattach(string directory, Guid request)
+    {
+        if (request == Guid.Empty) throw new InvalidDataException("bad_reattach_request");
+        Write(directory, BoardReattach, writer => { writer.Write(ReattachSchema); writer.Write(request.ToByteArray()); });
+    }
+
+    public static bool TakeBoardReattach(string directory, out Guid request)
+    {
+        request = Guid.Empty;
+        string path = Path.Combine(directory, BoardReattach);
+        try
+        {
+            if (!File.Exists(path)) return false;
+            request = Read(directory, BoardReattach, ReattachSchema, reader => new Guid(reader.ReadBytes(16)));
+            return request != Guid.Empty;
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { return false; }
+        finally
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
 }

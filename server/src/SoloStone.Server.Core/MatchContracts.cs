@@ -65,9 +65,9 @@ public sealed record ActionResult(bool Accepted, bool Duplicate, string? Rejecti
 // The setup and exact action log stay local to the authority. They never travel as a player view.
 public sealed record MatchHeader(Guid MatchId, MatchMode Mode, RulesetIdentity Ruleset, long Seed,
     PlayerSeatSetup First, PlayerSeatSetup Second, string PrivateProofKey, IReadOnlyList<DeckProof> OpeningProofs,
-    RoomRulesDto RoomRules);
+    RoomRulesDto RoomRules, string? RatingPolicy = null);
 public sealed record ReplayRecord(long Seq, int Seat, string RequestId, long VersionBefore, long VersionAfter,
-    ClientActionDto Action, string PublicHash, string? EndReason, int? WinnerSeat, DeckProof? NewProof);
+    ClientActionDto Action, string PublicHash, string? EndReason, int? WinnerSeat, DeckProof? NewProof, long? SettledUtcMs = null);
 public interface IMatchLog
 {
     void Begin(MatchHeader setup);

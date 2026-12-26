@@ -158,8 +158,19 @@ internal static class NativeHiddenEntries
     private static bool Hides(Entry entry) => entry.Id != "home.journal" || !NativeAchievements.HomeJournalReady;
     // True while the entry's policy is in force (its release-policy row exists and applies here).
     internal static bool Active(string id) => Entries.Any(entry => entry.Id == id && Applies(entry) && Hides(entry));
-    private static bool Block(MethodBase __originalMethod) =>
-        !blocked.TryGetValue(__originalMethod, out var entries) || !entries.Any(Applies);
+    private static bool Block(MethodBase __originalMethod)
+    {
+        if (!blocked.TryGetValue(__originalMethod, out var entries)) return true;
+#if ENGINE_SOURCE
+        if (entries.Any(e => e.Id == "bar.friends"))
+        {
+            // Keep the stock hit target, but never open the retail service or expose its identities.
+            NativeChallengeLobby.OpenFromFriendButton();
+            return false;
+        }
+#endif
+        return !entries.Any(Applies);
+    }
 
     private static bool GuardBoxRoute(Box.ButtonType __0, bool __1)
     {
@@ -181,6 +192,14 @@ internal static class NativeHiddenEntries
             if (Applies(binding.Entry) && Hides(binding.Entry))
             {
                 object value = binding.Read(__instance);
+#if ENGINE_SOURCE
+                if (binding.Entry.Id == "bar.friends" && NativeChallengeLobby.FriendButtonAvailable)
+                {
+                    var target = value as GameObject ?? (value as Component)?.gameObject;
+                    if (target != null && !target.activeSelf) target.SetActive(true);
+                    continue;
+                }
+#endif
                 if (binding.Entry.DisabledMode) NativeHomeUI.DisableMode(__instance as Box, value as BoxMenuButton);
                 else Hide(value, binding.Entry.HideSiblingLabel);
             }

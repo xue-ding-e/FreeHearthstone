@@ -32,7 +32,7 @@ public sealed record DeckInspection(int HeroDbf, string? HeroId, string? Portrai
         }).ToArray();
         // The first Tourist the hero may play is the one the class pass anchors on; later Tourist copies are the
         // excess the one-Tourist rule blocks. Sideboards neither grant nor count towards the main-deck Tourist.
-        Card chosenTourist = hero == null ? null : mainCards.FirstOrDefault(card =>
+        Card? chosenTourist = hero == null ? null : mainCards.FirstOrDefault(card =>
             TouristRules.IsTourist(card) && CardClassRules.IsAllowedInDeck(card, hero.Class));
         int chosenTouristSeen = 0;
         InspectedCard Row(int dbf,int qty,int? owner)

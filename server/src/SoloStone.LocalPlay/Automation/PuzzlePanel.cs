@@ -44,6 +44,8 @@ internal sealed class PuzzlePanel
                 current.Play(index);
                 break;
             case ["copy"] when current!=null:return "copy\t"+current.Share();
+            case ["game", var snapshot] when current != null && int.TryParse(snapshot, out int viewed) && viewed == revision:
+                return "game\t" + Encode(JsonSerializer.Serialize(current.DefinitionForExport(), Workbench.Json));
             case ["export"] when current!=null:
                 return "export\t"+Encode(JsonSerializer.Serialize(current.DefinitionForExport(),
                     new JsonSerializerOptions(Workbench.Json){WriteIndented=true}));

@@ -24,7 +24,9 @@ internal sealed class SignedUpdates
     internal long Size { get; }
     internal string Digest { get; }
     internal string Display => Tag.Substring("platform-v".Length);
-    private SignedUpdates(string tag, long size, string digest) { Tag = tag; Size = size; Digest = digest; }
+    internal string Receipt { get; }
+    private SignedUpdates(string tag, long size, string digest, byte[] receipt)
+    { Tag = tag; Size = size; Digest = digest; Receipt = Convert.ToBase64String(receipt); }
     internal string Address(string source) => source switch
     {
         "cnb" => Cnb + "/-/releases/download/" + Tag + "/" + AssetName,
@@ -47,7 +49,7 @@ internal sealed class SignedUpdates
         verifier.ImportParameters(pin);
         if (!verifier.VerifyData(body, Convert.FromBase64String(lines[4]), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
             throw new InvalidDataException("invalid_channel_signature");
-        return new SignedUpdates(lines[1], size, lines[3]);
+        return new SignedUpdates(lines[1], size, lines[3], bytes);
     }
     internal bool NewerThan(string current)
     {

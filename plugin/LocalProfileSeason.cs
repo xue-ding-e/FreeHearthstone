@@ -49,6 +49,10 @@ public sealed partial class LocalProfile
         if (RunFightUnderway(profile)) return "Finish the run fight first.";
         int version = format == ClassicFormat ? profile.ClassicLadderRuleVersion : format == WildFormat ? profile.WildLadderRuleVersion : profile.LadderRuleVersion;
         if (version != LadderRules.RuleVersion) return "Cash in needs a settled ladder season.";
+        // A Start-at-Legend-#1 seed holds Legend #1 from its first moment (Wild/Classic, or Standard on an existing
+        // save) before any ranked match: cash-in receipts reset after a ranked match count, so a fresh seed must play a
+        // settled ranked match before cashing in (otherwise the reset boundary would be 0 and the receipt unreadable).
+        if (RankedMatches(profile, format).Count == 0) return "Play a ranked match first.";
         // Bronze 10 keeps display indices 0-2 (including 3/3 on a win arrival): nothing below Bronze 9 has a chest to pay.
         if (DisplayStarIndex(profile, format) < 3) return "Climb above Bronze 10 to cash in.";
         return null;

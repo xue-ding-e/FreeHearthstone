@@ -1,3 +1,4 @@
+using SoloStone.MatchLink;
 using SoloStone.Server.Protocol;
 using static SoloStone.MatchLab.LabStyle;
 
@@ -17,30 +18,36 @@ internal sealed partial class SeatForm
     // from the server. MatchClient verifies the seat and signature before DeliverBoard runs.
     private async Task AttachInvitedBoard(MatchClient peer, CancellationToken token)
     {
-        if (gateway?.BoardPin is not { } pin || client != peer || link == null || boardRequested ||
-            attachedPeer == peer || saved == null || !connected || ended || pending != null ||
-            peer.State is not { Phase: "mulligan" } state) return;
+        if (gateway?.BoardPin is not { } pin || client != peer || link == null || saved == null ||
+            !connected || ended || peer.BoardAttached) return;
+        if (peer.State is not { } state || state.Phase is "waiting_for_players" or "finished") return;
         if (peer.Room?.BoardAvailable != true)
         {
             BoardLog.Current?.Record(BoardEvent.BoardMissing);
             boardProblem = "当前区没开棋盘，请停止测试";
             return;
         }
-        if (!state.LegalActions.Any(o => o.Kind == ClientActionKind.Mulligan)) return;
         boardRequested = true;
         attachedPeer = peer;
         openingPublished = false;
         boardProblem = "";
         RefreshButtons();
         BoardLog.Current?.Record(BoardEvent.AttachRequested);
-        try { await peer.AttachBoardAsync(pin, token); }
+        try
+        {
+            // A resumed seat gets its own signed stream from the opening of the same match, not
+            // the pre-disconnect stream whose challenge and sequence the new connection never saw.
+            link.Board.ResetStream();
+            await peer.AttachBoardAsync(pin, token);
+        }
         catch (Exception e) when (e is InvalidOperationException or InvalidDataException)
         {
             if (peer != client) return;
             BoardLog.Current?.Record(BoardEvent.AttachFailed, error: e);
             boardRequested = false;
-            boardProblem = "棋盘未关联，请核对受邀版本";
-            Note(boardProblem);
+            attachedPeer = null;
+            boardProblem = "棋盘暂未就绪，按 F11 重新同步";
+            Note("棋盘暂未就绪。可按 F11 重新同步，就绪后自动尝试进入。");
         }
     }
 
@@ -60,7 +67,7 @@ internal sealed partial class SeatForm
         var cancel = Button("取消");
         cancel.DialogResult = DialogResult.Cancel;
         var content = Column(Label("向运营人员单独索取本次启动的棋盘公钥。请勿填写管理密钥。", true),
-            Label("接入后请在增强副本主页按 F10。断线时可回到桌面窗口继续。"), entry, Row(accept, cancel));
+            Label("接入后可在游戏内按 F10。未能进入或掉线时按 F11 继续。"), entry, Row(accept, cancel));
         prompt.Controls.Add(content);
         prompt.AcceptButton = accept;
         prompt.CancelButton = cancel;
@@ -91,21 +98,40 @@ internal sealed partial class SeatForm
             if (frame.Sequence == 1)
             {
                 openingPublished = true;
+                boardProblem = "";
                 BoardLog.Current?.Record(BoardEvent.VerifiedOpening);
-                Note("棋盘公钥已核对。请在增强副本主页按 F10 进入，F8 查看牌序。");
+                Note(frame.Version == 0
+                    ? "棋盘公钥已核对。游戏内按 F10 进入，F8 查看牌序。"
+                    : "已恢复进行中的对局。游戏内按 F11 继续，F8 查看牌序。");
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             BoardLog.Current?.Record(BoardEvent.BoardProblem, error: e);
-            EndBoard();
-            Note(InvitedBoard ? "本机棋盘通道不可用，请保留错误信息。" : "本机棋盘通道不可用。可在此窗口继续对战。");
+            if (InvitedBoard && link != null)
+            {
+                // Keep the link alive for another signed stream; the old stream cannot continue.
+                boardRequested = false;
+                attachedPeer = null;
+                openingPublished = false;
+                boardProblem = "棋盘正在重新同步，请稍后按 F10";
+                try { link.Board.ResetStream(); } catch (Exception reset) when (reset is IOException or UnauthorizedAccessException) { }
+                try { SeatChannel.RequestBoardReattach(link.Location, Guid.NewGuid()); }
+                catch (Exception reset) when (reset is IOException or UnauthorizedAccessException or InvalidDataException) { }
+                Note("棋盘正在重新同步。请稍后按 F10 重新进入。");
+            }
+            else
+            {
+                EndBoard();
+                Note("本机棋盘通道不可用。可在此窗口继续对战。");
+            }
         }
     }
 
     private void EndBoard()
     {
         boardRequested = false;
+        attachedPeer = null;
         openingPublished = false;
         if (InvitedBoard)
         {
@@ -113,7 +139,7 @@ internal sealed partial class SeatForm
             try { link?.Board.DetachBoard(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             { BoardLog.Current?.Record(BoardEvent.GameLinkFailed, error: e); }
-            boardProblem = "棋盘连接已中断，请停止操作";
+            boardProblem = "棋盘连接已中断，正在重新连接；恢复后可按 F10 重新进入";
             return;
         }
         linkGame.Checked = false;

@@ -62,12 +62,44 @@ internal sealed partial class BoardSetupForm
                 ArenaSend("info","已导出全部个人套牌。请把备份保存在本机。");
                 return;
             }
+            if (action == "book-export-selected")
+            {
+                // Selected export keeps the caller's order and validates every id before the dialog.
+                string[] selected=fields.Skip(1).ToArray();
+                if (selected.Length==0){ArenaSend("info","请先选择要导出的套牌。");return;}
+                if (selected.Length>PersonalDecks.Limit){ArenaSend("info","一次最多导出 "+PersonalDecks.Limit+" 套牌。");return;}
+                string content;
+                try { content=await Task.Run(()=>library.ExportText(selected)); }
+                catch (InvalidDataException) { ArenaSend("info","所选套牌已不存在，请刷新牌库后重试。");return; }
+                using var box=new SaveFileDialog {Title="导出所选个人套牌",Filter="UTF-8 文本 (*.txt)|*.txt",
+                    FileName="FreeHearthstone-Decks-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".txt",AddExtension=true,OverwritePrompt=true};
+                if (box.ShowDialog(DialogOwner)!=DialogResult.OK)return;
+                // FileMode.CreateNew leaves a pre-existing backup intact even after a stale dialog.
+                await Task.Run(()=>PersonalDecks.SaveText(box.FileName,content));
+                log.Record(BoardEvent.LibraryExported);
+                ArenaSend("info","已导出所选个人套牌。请把备份保存在本机。");
+                return;
+            }
             if (action == "book-rename" && fields.Length==3)
                 library.Rename(id,fields[2]);
             else if (action == "book-archive")
             {
                 library.Archive(id);
                 ArenaSend("info","已归档。可在牌库目录的 archive 文件夹中重新导入。");
+            }
+            else if (action == "book-delete")
+            {
+                // Batch delete is recoverable: each deck moves to archive/ in one all-or-nothing
+                // call, then the refreshed list below lets the UI fall back to the first remaining row.
+                int removed=library.DeleteMany(fields.Skip(1));
+                ArenaSend("info","已移除 "+removed+" 套牌，可在牌库目录的 archive 文件夹中重新导入。");
+            }
+            else if (action == "book-move")
+            {
+                // A malformed direction or field count is rejected by the outer handler; nothing changes.
+                if (fields.Length!=4)throw new InvalidDataException("bad_move");
+                bool after=fields[3] switch {"before"=>false,"after"=>true,_=>throw new InvalidDataException("bad_direction")};
+                library.Move(id,fields[2],after);
             }
             else if (action == "book-folder")
             {

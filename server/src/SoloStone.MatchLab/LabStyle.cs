@@ -80,7 +80,7 @@ internal sealed record ModeChoice(string Id, string Name, string Ruleset)
     public override string ToString() => Name;
     public static readonly ModeChoice[] Modes =
     [
-        new("standard_casual", "标准普通", SoloStone.Server.Core.RulesetIdentity.Standard),
+        new("standard_casual", "普通匹配", SoloStone.Server.Core.RulesetIdentity.Standard),
         new("standard_ranked", "标准天梯", SoloStone.Server.Core.RulesetIdentity.Standard),
         new("wild_ranked", "狂野天梯", SoloStone.Server.Core.RulesetIdentity.Wild),
         new("classic_casual", "经典 2014", SoloStone.Server.Core.RulesetIdentity.Classic)

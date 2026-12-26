@@ -26,6 +26,7 @@ internal sealed class GatewayLogin
     }
     private string ticket = "";
     internal string Host => host;
+    internal string ResumeScope => LinkedResumeStore.Scope(host, Direct ? (guest ? "guest" : "host") : "gateway", BoardPin);
     internal bool Rejected { get; private set; }
 
     internal byte[]? BoardPin { get; private set; }

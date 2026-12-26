@@ -60,31 +60,35 @@ Pop-Location
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.17' -Revision $revision -ServerList $env:FH_PRESETS
-python -X utf8 tools/verify_free_client.py "$env:FH_STAGE/windows-x64"
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.18' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
 ```
 
 该脚本重新构建规则、插件、监护程序、桌面、CLI、Unicode 兼容加载器、卡名索引、主机桥接和本机工具。所有中间文件必须留在隔离环境。应用包只取 `windows-x64` 的明确发行文件，再加玩家说明、Skill、原创题目和许可。在打包节点验证源码、基线、组件版本与 SHA-256。对 ZIP 做成员白名单和二次解压验证。不要分发工作目录、管理后台、玩家凭证或含参考库的中间输出。
 
-## 重现单文件免安装版
+`-Distribution` 将本次打包索引和服务端准入逐行核对，用固定版本官方资料检查独立印刷和等效印刷的卡面属性，然后执行程序包自检、助手接口、17 条反馈套牌和谜题回归。文档、示例和许可直接取自指定提交。随后 `Build-FreeLaunchers.ps1` 用同一份 ZIP 生成两个入口，逐一完成实际解压和自检。`delivery` 中包含以下文件。
 
-`platform-v0.9.0-preview.17` 的原 ZIP 和签名清单保持不变。构建入口的源码见本分支 `installer/FreeHearthstone.Portable`。使用本次 Release 原始的 `FreeHearthstone-Windows-x64.zip`、`BUILD.json` 和 `windows-x64.txt`，将 `FH_RELEASE` 指向存放三者的目录，`FH_STAGE` 指向源码目录以外的新目录。请先核对发布来源和清单摘要。
+| 文件 | 发布用途 |
+| --- | --- |
+| `FreeHearthstone-Portable.exe` | 普通玩家首选。单文件直接启动，保留随包的站点配置、工具和许可 |
+| `FreeHearthstone-Setup.exe` | 选择安装方式、创建快捷方式或指定解压位置 |
+| `FreeHearthstone-Windows-x64.zip` | 完整目录，也是原签名更新通道唯一使用的程序包 |
+| `BUILD.json` 和 `SHA256SUMS.txt` | 前者记录 ZIP 成员，后者记录 ZIP 和两个 EXE 的摘要 |
 
-```powershell
-$receipt = Get-Content "$env:FH_RELEASE/BUILD.json" -Raw | ConvertFrom-Json
-& ./installer/Build-FreePortable.ps1 -Archive "$env:FH_RELEASE/FreeHearthstone-Windows-x64.zip" -Version '0.9.0-preview.17' -ExpectedSha256 $receipt.sha256 -SignedFeed "$env:FH_RELEASE/windows-x64.txt" -Output $env:FH_STAGE
-dotnet run --project installer/SoloStone.ClientSetup.Tests -c Release -- --distribution
-```
+发行时两站都上传三个程序包，在 Release 顶部先列出单文件入口，标明三者任选其一。匿名回读并逐一核对字节数和 SHA-256。任何一个程序未完成校验都不能作为本版完整交付。构建过程不签发更新清单、不推送、不部署。
 
-脚本单独运行 `FreeHearthstone-Portable.exe --self-test`，校验原签名清单、内嵌 ZIP、程序版本、解压结果以及原启动器的组件自检。实际入口在 `%LOCALAPPDATA%\FreeHearthstone\Portable` 下按 ZIP 摘要隔离缓存，复用前检查内容，异常缓存另存后再恢复。它不创建快捷方式、不修改用户的安装偏好。站点配置、工具和许可来自同一 ZIP。切勿把私有中间产物或开发目录当作附件。
+给已有公开版补充入口时，从对应的公开源码分支构建。使用 `installer/Build-FreePortable.ps1 -Archive <原始ZIP> -Version <原版本> -ExpectedSha256 <原摘要> -SignedFeed <该版windows-x64.txt> -Output <新目录>`，入口会额外核验内嵌的签名清单。保留原标签、ZIP 和原有校验附件，在发行说明中单独写明新增 EXE 的 SHA-256 和入口源码提交。更新清单签名与外层 EXE 的 Windows 代码签名分开核对。
 
-发行时将单文件 EXE 添加到对应版本的 Release。保留已发布的 ZIP、签名清单、`SHA256SUMS.txt` 和 `BUILD.json`。在发行说明开头明确推荐单文件 EXE，附其独立 SHA-256 和对应的入口源码。签名覆盖 ZIP 更新清单，外层 EXE 没有 Windows 代码签名。
+### 全量单卡功能回归
+
+候选版的 `-Distribution` 会在私有构建目录单独编译 `NativeMatchTests.dll`，再用 `python -X utf8 -B tools/verify_native_printings.py <本次测试程序集> <固定版本简体卡表> <新报告目录> --jobs 4` 按 DBF 排序分组。每个印刷使用独立功能夹具，验证原生选项、实际出牌记录、选择续接和读档。以每组预期的完整 ID 顺序检查缺失、错序和重复。任一失败、跳过或空报告都会中止出包。覆盖表记录汇总，测试程序集、原始卡表和分组日志留在本机。此测试不操作玩家游戏，不比较胜率。组合效果、真实鼠标预测和动画仍需专项验收。
+
+在持有本机经典目录的 Windows 验收机上，可同时指定 `-ClassicCache <经典卡表文件>`。程序在独立进程读取该表，以固定版本 ID、DBF 和卡牌类型逐项核对已收藏范围的出牌结果。包内只放汇总数字。本机经典目录及测试报告明细不进入发行包，未提供该参数时不计入经典验收。
 
 ## 验签与镜像
 
 版本清单为仓库主线的 `updates/windows-x64.txt`。五行 ASCII，均以 LF 结束。前三项分别是平台标识 `FreeHearthstone/windows-x64/1`、发布标签、ZIP 字节数。第四行为小写 SHA-256，第五行是对前四行含换行字节的 RSA-3072 SHA-256 PKCS#1 签名，使用 Base64。应用程序内只有验签公钥。发行密钥单独保存，不打包、不上传。
 
-程序只从两个固定发布仓获取清单，不接受房间、玩家或任意服务器下发的更新 URL。数字版本比较排除降级，稳定版不追预览版，两个站同版本摘要冲突时拒绝。下载由玩家主动选择，写入新文件并核对长度与摘要后再提交，不会自动执行。若运营自己的分支，必须先根据自有发行身份替换两个仓库、验签公钥及站点跳转白名单，切勿冒用原发行身份。
+程序只从两个固定发布仓获取清单，不接受房间、玩家或任意服务器下发的更新 URL。数字版本比较排除降级，稳定版不追预览版，两个站同版本摘要冲突时拒绝。自动检查只查询版本。玩家主动选择下载并更新后，程序校验、解压并按已选方式切换，详见[更新与回退](../UPDATES.md)。若运营自己的分支，必须先根据自有发行身份替换两个仓库、验签公钥及站点跳转白名单，切勿冒用原发行身份。
 
 ## 服务器和主机
 

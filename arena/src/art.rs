@@ -308,19 +308,18 @@ fn emblem(mut g: Shape, x: f32, y: f32, scale: f32, colors: (u32, u32, u32)) -> 
     );
     g
 }
-pub fn badge(stars: i64, rank: i64) -> El {
+/// The ranked ladder shows MMR, never a star balance. Medals still mark the three podium places;
+/// everyone else gets the cool steel crest beside their live rating.
+pub fn mmr_badge(rating: i64, rank: i64) -> El {
     let colors = if rank <= 3 {
         medal(rank)
-    } else if stars > 5 {
-        (0xdaaaef, 0x9a57e8, 0x442976)
     } else {
         (0x85dffc, 0x439ac0, 0x15305c)
     };
     bar()
-        .gap(3.)
+        .gap(4.)
         .child(canvas(emblem(Shape::new(), 22., 19., 0.193, colors)).size(44., 38.))
-        .child(glyph("star", GOLD))
-        .child(t(stars.to_string(), 16., 700., GOLD))
+        .child(t(rating.to_string(), 16., 720., GOLD))
 }
 pub fn engraving(width: f32, height: f32) -> El {
     let mut g = Shape::new();

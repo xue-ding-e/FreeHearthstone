@@ -138,6 +138,13 @@ internal static partial class MatchRuntimeChecks
         internal static string SeatName(int seat) => "Player " + seat;
         private static void RestoreAudio() { }
     }
+    // The in-game puzzle mode is not exercised by this harness; ClientBridge.RecoverSpecialMatchStart names it.
+    private static class NativePuzzleMode
+    {
+        internal static bool OwnsMatch(NativeMatch match) => false;
+        internal static void RecoverStartFailure(NativeMatch match, Exception error) { }
+        internal static void Leave(NativeMatch match) { }
+    }
     private sealed class Logger { internal void LogError(string message) { } }
     private static class LocalLadder { internal static void RewardPresentationComplete() { } }
     private static class NativeModesMenu { internal static int Requests; internal static void Open() => Requests++; }

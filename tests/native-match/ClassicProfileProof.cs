@@ -27,7 +27,7 @@ internal static partial class Program
         var collectible = pool.Select(id => (Id: id, Rarity: Rarity.FREE))
             .Concat(new[] { "EX1_561", "EX1_012", "EX1_298", "EX1_016", "NEW1_030", "EX1_110" }
                 .Select(id => (Id: id, Rarity: Rarity.LEGENDARY)))
-            .Concat(new[] { "EX1_005", "EX1_564", "NEW1_021", "EX1_002" }.Select(id => (Id: id, Rarity: Rarity.EPIC)))
+            .Concat(new[] { "EX1_005", "EX1_564", "NEW1_021", "EX1_105" }.Select(id => (Id: id, Rarity: Rarity.EPIC)))
             .Concat(new[] { "NEW1_019", "EX1_284", "NEW1_020", "EX1_055" }.Select(id => (Id: id, Rarity: Rarity.RARE)))
             .Concat(new[] { "EX1_029", "EX1_008", "EX1_096", "EX1_011" }.Select(id => (Id: id, Rarity: Rarity.COMMON)))
             .ToArray();

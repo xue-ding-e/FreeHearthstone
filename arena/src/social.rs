@@ -6,13 +6,26 @@ use crate::{
 };
 use rune::{El, ScrollSpec, col, el, row};
 const DESC: [&str; 3] = [
-    "自由切磋，战绩单列",
-    "使用标准卡池，单独计星",
-    "开放狂野卡池，单独计星",
+    "标准卡池 · 普通匹配不计入排名",
+    "标准卡池 · 按 MMR 匹配并计排名",
+    "狂野卡池 · 按 MMR 匹配并计排名",
 ];
 pub fn choose(s: &mut State, i: usize) {
-    if !s.invite().is_empty() || s.in_game() || flag(&s.desk, "queued") {
+    if s.in_game() || flag(&s.desk, "queued") {
         s.notice("已锁定本局模式，结束后可以切换。");
+        return;
+    }
+    if !s.invite().is_empty() {
+        // A pending invitation carries its mode. The friend on the other side may already be
+        // looking at it, so switching modes would need a withdraw + new invite; the deck picker
+        // stays usable instead, and the invitation stays valid.
+        s.notice(if s.invite_incoming() {
+            "先接受或拒绝当前约战；模式随邀请确定，套牌可以更换。"
+        } else if s.invite_assigned() {
+            "本次匹配的模式已确定；确认后进入棋盘，结束后可重新选择。"
+        } else {
+            "约战等待中不能更换模式；可以更换套牌，或撤回约战后重选模式。"
+        });
         return;
     }
     if s.online() {
@@ -162,6 +175,41 @@ fn deck_list(s: &State, width: f32, height: f32) -> El {
             .child(section("套牌选择", "DECKS"))
             .child(search(s, (width * 0.37).max(184.), "套牌名称 / 职业")),
     );
+    if !s.invite().is_empty() {
+        // A pending invitation no longer hides or freezes the deck picker: the waiting sender can
+        // switch decks (the server revises the pending challenge), a recipient picks a deck before
+        // accepting, and only a confirmed quick-match seat is locked until the match ends.
+        let (tip, accent) = if s.invite_incoming() {
+            (
+                if s.invite_assigned() {
+                    "匹配成功：先选好套牌，再到右侧确认准备。"
+                } else {
+                    "收到约战：先选好套牌，再到右侧接受约战。"
+                },
+                AMBER,
+            )
+        } else if s.invite_assigned() {
+            ("已确认，等待对方；本局套牌已锁定。", MUTED)
+        } else {
+            (
+                "约战等待中：点击其他套牌即可更换，对方确认时按最新套牌开局。",
+                GOLD,
+            )
+        };
+        content = content.child(
+            bar()
+                .key("deck-invite-tip")
+                .w_full()
+                .h(32.)
+                .px(10.)
+                .radius(4.)
+                .gap(8.)
+                .fill(c(0x4a2c19))
+                .border(1., c(0x8a5a34))
+                .child(glyph("info", accent))
+                .child(t(tip, 12.5, 580., accent).grow(1.).min_w(0.)),
+        );
+    }
     let mut list = col()
         .grow(1.)
         .min_h(0.)
@@ -169,6 +217,7 @@ fn deck_list(s: &State, width: f32, height: f32) -> El {
         .key(format!("decks-{}", s.current_game_mode))
         .scroll(ScrollSpec::default());
     let filter = s.query.text.trim().to_lowercase();
+    let waiting = s.invite_waiting();
     let mut count = 0;
     for d in arr(&s.desk, "decks") {
         let (hero, name) = (txt(d, "hero"), txt(d, "name"));
@@ -206,13 +255,21 @@ fn deck_list(s: &State, width: f32, height: f32) -> El {
                     .min_w(0.),
             )
             .child(t(
-                if selected { "已使用" } else { "选用" },
+                if selected {
+                    if waiting { "使用中" } else { "已使用" }
+                } else if waiting {
+                    "换这套"
+                } else {
+                    "选用"
+                },
                 13.,
                 600.,
                 color,
             ))
             .on_press(move |s: &mut State| {
-                if flag(&s.desk, "available") {
+                if !s.deck_adjustable() {
+                    s.notice("已确认匹配，本局套牌已锁定，等待对方。")
+                } else if flag(&s.desk, "available") {
                     send(&format!("deck\t{mode}\t{i}"))
                 } else {
                     s.notice("请等待当前操作完成后再选择。")
@@ -243,6 +300,7 @@ fn deck_list(s: &State, width: f32, height: f32) -> El {
                 .child(muted("也可以在游戏主页按 F6，使用个人收藏中的套牌。")),
         );
     }
+    let list = crate::scroll::attach(list);
     content = content.child(list).child(rule()).child(
         active(bar().key("hide-presets").w_full().h(25.).justify_between())
             .child(muted("个人套牌保存在本机"))
@@ -254,96 +312,242 @@ fn deck_list(s: &State, width: f32, height: f32) -> El {
     );
     content
 }
+/// Accept the current invitation, or confirm readiness for an assigned quick match, with the deck
+/// currently selected in the deck picker. The linked assistant validates and submits the actual
+/// deck; nothing is sent while another request is in flight or no deck is chosen.
+pub fn accept_invite(s: &mut State) {
+    if s.invite().is_empty() {
+        return;
+    }
+    if s.current_pick().is_none() {
+        s.notice("请先选用一套牌，再接受约战。");
+        return;
+    }
+    if !flag(&s.desk, "available") {
+        s.notice("请等待当前操作完成后再确认。");
+        return;
+    }
+    let offer = s.invite().to_owned();
+    send(&format!("answer\t{offer}\tyes"));
+    s.notice(if s.invite_assigned() {
+        "已确认，等待对方准备…"
+    } else {
+        "已接受约战，正在进入对局…"
+    });
+}
+
+/// Withdraw an outgoing invitation, decline an incoming one, or cancel a confirmed quick-match
+/// seat. One click: the pending panel is the confirmation and the assistant reports the outcome.
+pub fn cancel_invite(s: &mut State) {
+    let offer = s.invite().to_owned();
+    if offer.is_empty() {
+        return;
+    }
+    send(&format!("answer\t{offer}\tno"));
+    s.notice(if s.invite_incoming() {
+        "已拒绝约战邀请。"
+    } else if s.invite_assigned() {
+        "正在取消匹配确认…"
+    } else {
+        "正在撤回约战邀请…"
+    });
+}
+
 fn summary(s: &State, width: f32, height: f32) -> El {
-    let picked = s.current_pick().map(|d| txt(d, "name"));
+    let picked = s.current_pick().map(|d| txt(d, "name").to_owned());
+    let mode_index = s.selected_mode.unwrap_or(s.current_game_mode);
+    let pending = !s.invite().is_empty();
+    // A pending invitation adds a state badge, opponent and explanation; keep the narrow summary
+    // compact at the minimum window height so every action stays on screen.
+    let dense = pending && height < 500.;
+    let pad = if dense {
+        16.
+    } else if height < 418. {
+        18.
+    } else {
+        22.
+    };
+    let gap = if dense {
+        5.
+    } else if height < 418. {
+        9.
+    } else {
+        13.
+    };
     let mut card = panel()
+        .key("play-summary")
         .size(width, height)
-        .padding(if height < 418. { 18. } else { 22. })
-        .gap(if height < 418. { 9. } else { 13. })
+        .padding(pad)
+        .gap(gap)
         .child(section("本次约战", ""))
         .child(rule())
         .child(muted("对战模式"))
-        .child(t(
-            MODES[s.selected_mode.unwrap_or(s.current_game_mode)].1,
-            19.,
-            660.,
-            INK,
-        ))
+        .child(t(MODES[mode_index].1, 19., 660., INK))
+        .child(muted(if mode_index == 0 {
+            "普通匹配 · 独立隐藏分 · 不计入排名"
+        } else {
+            "MMR 天梯 · 每局更新 · 无段位保护"
+        }))
         .child(muted("当前套牌"))
         .child(t(
-            picked.unwrap_or("尚未选择"),
+            picked.clone().unwrap_or_else(|| "尚未选择".into()),
             16.,
             610.,
             if picked.is_some() { AMBER } else { MUTED },
-        ))
-        .child(fill());
+        ));
     if !s.online() {
-        card = card.child(big_button(s, width - 46.));
+        return card.child(fill()).child(big_button(s, width - 2. * pad));
+    }
+    let assigned = s.invite_assigned();
+    let incoming = s.invite_incoming();
+    let self_ready = s.self_ready();
+    if flag(&s.desk, "queued") {
+        card = card
+            .child(fill())
+            .child(t("正在寻找同模式对手", 15., 620., AMBER))
+            .child(muted("按 MMR 由近到远寻找，最长等待 3 分钟，匹配后需确认。"))
+            .child(
+                key("取消匹配", "queue-stop", false, |s| {
+                    send(&format!("queue\t{}\tleave", txt(&s.desk, "mode")))
+                })
+                .w_full(),
+            );
+    } else if pending {
+        // The pending state is a first-class panel: who we are waiting for / who invited us, which
+        // mode is fixed, which deck will be submitted, and what can still change.
+        let opponent = txt(&s.desk, "opponent");
+        let opponent = if opponent.is_empty() {
+            "好友"
+        } else {
+            opponent
+        };
+        let (badge, detail, accent) = if assigned {
+            if self_ready {
+                (
+                    "已确认 · 等待对方",
+                    "已锁定当前套牌；对方确认后自动进入棋盘。",
+                    GOLD,
+                )
+            } else {
+                (
+                    "匹配成功 · 请确认",
+                    "确认后使用当前套牌；确认前仍可更换。",
+                    AMBER,
+                )
+            }
+        } else if incoming {
+            (
+                "收到好友约战",
+                "在左侧选好套牌后接受；接受时提交当前选择。",
+                AMBER,
+            )
+        } else {
+            (
+                "等待好友回应",
+                "可随时更换套牌；对方确认时按最新套牌开局。",
+                GOLD,
+            )
+        };
+        card = card
+            .child(rule())
+            .child(
+                bar()
+                    .gap(8.)
+                    .w_full()
+                    .child(dot(accent))
+                    .child(t(badge, 15., 680., accent))
+                    .child(fill())
+                    .child(t(clock(num(&s.desk, "invite_expires")), 12., 540., MUTED)),
+            )
+            .child(
+                bar()
+                    .gap(9.)
+                    .w_full()
+                    .child(sigil(opponent, 26.))
+                    .child(t(opponent, 16., 640., INK).grow(1.).min_w(0.)),
+            )
+            .child(paragraph(detail, 12.5, MUTED))
+            .child(fill());
+        let (primary, secondary) = if assigned && self_ready {
+            (key("查看约战", "view-invite", false, |s| s.jump(Page::Friends)),
+             key("取消准备", "withdraw-invite", false, cancel_invite))
+        } else if assigned {
+            (key("确认准备", "accept-invite", true, accept_invite),
+             key("取消匹配", "decline-invite", false, cancel_invite))
+        } else if incoming {
+            (key("接受约战", "accept-invite", true, accept_invite),
+             key("拒绝邀请", "decline-invite", false, cancel_invite))
+        } else {
+            (key("查看约战", "view-invite", true, |s| s.jump(Page::Friends)),
+             key("撤回邀请", "withdraw-invite", false, cancel_invite))
+        };
+        card = card.child(
+            bar().w_full().gap(8.)
+                .child(primary.grow(1.).min_w(0.).px(9.))
+                .child(secondary.grow(1.).min_w(0.).px(9.)),
+        );
+    } else if !txt(&s.desk, "profile").is_empty() {
+        card = card
+            .child(fill())
+            .child(
+                key("邀请好友", "select-rival", true, |s| {
+                    s.jump(Page::Friends)
+                })
+                .w_full(),
+            )
+            .child(
+                key("恢复默认规则", "default-rule", false, |_| {
+                    send("rules\tdefault")
+                })
+                .w_full(),
+            )
+            .child(muted(if flag(&s.desk, "counts_for_rank") {
+                "好友约战 · 本局计分"
+            } else {
+                "好友约战 · 本局不计分"
+            }));
     } else {
-        if flag(&s.desk, "queued") {
-            card = card
-                .child(t("正在寻找同模式对手", 15., 620., AMBER))
-                .child(muted("最长等待 3 分钟，匹配后需确认。"))
-                .child(
-                    key("取消匹配", "queue-stop", false, |s| {
-                        send(&format!("queue\t{}\tleave", txt(&s.desk, "mode")))
-                    })
-                    .w_full(),
-                );
-        } else if !s.invite().is_empty() {
-            card = card.child(
-                key("查看约战", "view-invite", true, |s| {
+        card = card
+            .child(fill())
+            .child(
+                key("快速匹配", "queue-start", true, |s| {
+                    if s.current_pick().is_none() {
+                        s.notice("请先在左侧选用一套牌");
+                        return;
+                    }
+                    if flag(&s.desk, "available") {
+                        send(&format!("queue\t{}\tjoin", txt(&s.desk, "mode")));
+                    }
+                })
+                .w_full(),
+            )
+            .child(
+                key("邀请好友", "select-rival", false, |s| {
                     s.jump(Page::Friends)
                 })
                 .w_full(),
             );
-        } else if !txt(&s.desk, "profile").is_empty() {
-            card = card
-                .child(
-                    key("邀请好友", "select-rival", true, |s| {
-                        s.jump(Page::Friends)
-                    })
-                    .w_full(),
-                )
-                .child(
-                    key("恢复默认规则", "default-rule", false, |_| {
-                        send("rules\tdefault")
-                    })
-                    .w_full(),
-                )
-                .child(muted(if flag(&s.desk, "counts_for_rank") {
-                    "好友约战 · 本局计分"
-                } else {
-                    "好友约战 · 本局不计分"
-                }));
-        } else {
-            card = card
-                .child(
-                    key("快速匹配", "queue-start", true, |s| {
-                        if s.current_pick().is_none() {
-                            s.notice("请先在左侧选用一套牌");
-                            return;
-                        }
-                        if flag(&s.desk, "available") {
-                            send(&format!("queue\t{}\tjoin", txt(&s.desk, "mode")));
-                        }
-                    })
-                    .w_full(),
-                )
-                .child(
-                    key("邀请好友", "select-rival", false, |s| {
-                        s.jump(Page::Friends)
-                    })
-                    .w_full(),
-                );
-        }
-        card = card.child(key("返回游戏", "play-game", false, |_| send("game")).w_full());
     }
-    card
+    card.child(key("返回游戏", "play-game", false, |_| send("game")).w_full())
 }
 fn room_options(s: &State) -> El {
     if !s.online() {
         return muted("可预选模式，登录后生效");
+    }
+    if !s.invite().is_empty() {
+        // Mode and rules belong to the pending invitation; the deck remains editable except for a
+        // confirmed quick-match seat.
+        return muted(if s.invite_incoming() {
+            if s.invite_assigned() {
+                "匹配成功 · 确认后使用当前套牌"
+            } else {
+                "收到约战 · 模式已同步，可先更换套牌"
+            }
+        } else if s.invite_assigned() {
+            "已确认 · 等待对方，本局套牌已锁定"
+        } else {
+            "约战等待中 · 模式已锁定，套牌可更换"
+        });
     }
     let mode = txt(&s.desk, "mode");
     let profiles: Vec<_> = arr(&s.summary, "profiles")
@@ -351,7 +555,7 @@ fn room_options(s: &State) -> El {
         .filter(|p| arr(p, "modes").iter().any(|m| m.as_str() == Some(mode)))
         .collect();
     let selected = txt(&s.desk, "profile");
-    if profiles.is_empty() || !s.invite().is_empty() || flag(&s.desk, "queued") {
+    if profiles.is_empty() || flag(&s.desk, "queued") {
         return muted(if selected.is_empty() {
             "套牌及模式与当前联机会话同步"
         } else {
@@ -493,7 +697,7 @@ fn battle(s: &State, w: f32, h: f32) -> El {
                     reason_text(txt(&s.desk, "reason"))
                 )
             } else if s.stage() == "ready" {
-                "返回游戏，在主页按 F10 进入棋盘。".into()
+                "返回游戏，按 F10 进入棋盘。未能进场可按 F11 继续。".into()
             } else {
                 "游戏运行期间对战平台保持连接。".into()
             },
@@ -617,6 +821,7 @@ pub fn friends(s: &State, w: f32, h: f32) -> El {
             .on_press(move |s: &mut State| s.chosen = pick.clone()),
         );
     }
+    let list = crate::scroll::attach(list);
     let mut actions = panel().size(side, ht).padding(23.).gap(14.);
     if flag(&s.desk, "queued") {
         actions = actions
@@ -635,66 +840,144 @@ pub fn friends(s: &State, w: f32, h: f32) -> El {
             .child(fill())
             .child(key("查看本局", "current", true, |s| s.jump(Page::Play)));
     } else if !s.invite().is_empty() {
-        let new = flag(&s.desk, "incoming");
-        let assigned = flag(&s.desk, "assigned");
-        actions = actions
-            .child(section(
-                if assigned {
-                    if new { "匹配成功" } else { "已准备" }
-                } else if new {
-                    "收到好友约战"
-                } else {
-                    "已发出约战"
-                },
-                "INVITE",
-            ))
-            .child(t(txt(&s.desk, "opponent"), 22., 660., GOLD))
-            .child(muted(mode_name(txt(&s.desk, "mode"))))
-            .child(rule());
-        if new {
-            actions = actions
-                .child(t(
-                    s.current_pick().map_or("请先选择套牌", |v| txt(v, "name")),
-                    16.,
-                    570.,
-                    INK,
-                ))
-                .child(key("选用套牌", "pick-reply", false, |s| {
-                    s.jump(Page::Play)
-                }))
-                .child(fill())
-                .child(
-                    key(
-                        if assigned {
-                            "确认准备"
-                        } else {
-                            "接受约战"
-                        },
-                        "accept",
-                        true,
-                        |s| {
-                            if s.current_pick().is_none() {
-                                s.jump(Page::Play);
-                                s.notice("先为本次邀请选一套牌");
-                                return;
-                            }
-                            s.modal = Modal::Answer(s.invite().into(), true)
-                        },
-                    )
-                    .w_full(),
-                );
+        // Pending invitation panel. The waiting sender keeps a usable deck picker (both here and on
+        // the Play page) and the server revises the pending challenge; the recipient chooses a deck
+        // before accepting. One click accepts or withdraws/declines, and the panel always states
+        // who is involved, which mode is fixed, which deck will be used and until when it is valid.
+        let incoming = s.invite_incoming();
+        let assigned = s.invite_assigned();
+        let adjustable = s.deck_adjustable();
+        let opponent = txt(&s.desk, "opponent");
+        let opponent = if opponent.is_empty() {
+            "好友"
         } else {
-            actions = actions.child(muted("等待对方确认后进入棋盘")).child(fill());
-        }
-        actions = actions.child(
-            key(
-                if new { "拒绝邀请" } else { "撤回邀请" },
-                "decline",
-                false,
-                |s| s.modal = Modal::Answer(s.invite().into(), false),
+            opponent
+        };
+        let picked = s.current_pick().map(|d| txt(d, "name").to_owned());
+        let (title, over, accent, subtitle, detail) = if assigned {
+            if incoming {
+                (
+                    "匹配成功 · 请确认",
+                    "QUICK MATCH",
+                    AMBER,
+                    "已匹配到这位对手",
+                    "确认后使用当前套牌进入棋局；确认之前仍可更换套牌。",
+                )
+            } else {
+                (
+                    "已确认 · 等待对方",
+                    "QUICK MATCH",
+                    GOLD,
+                    "已匹配到这位对手",
+                    "已锁定当前套牌；对方确认后自动进入棋盘。",
+                )
+            }
+        } else if incoming {
+            (
+                "收到好友约战",
+                "INVITE",
+                AMBER,
+                "邀请你进行一场对战",
+                "接受时提交当前选中的套牌；也可以先更换套牌或直接拒绝。",
             )
-            .w_full(),
-        );
+        } else {
+            (
+                "等待好友回应",
+                "INVITE SENT",
+                GOLD,
+                "已收到你的约战邀请",
+                "等待期间可以更换套牌，确认时按最新套牌开局；也可以随时撤回。",
+            )
+        };
+        let expires = num(&s.desk, "invite_expires");
+        actions = actions
+            .child(section(title, over))
+            .child(
+                bar()
+                    .gap(12.)
+                    .w_full()
+                    .child(sigil(opponent, 46.))
+                    .child(
+                        col()
+                            .grow(1.)
+                            .min_w(0.)
+                            .gap(3.)
+                            .child(t(opponent, 21., 660., GOLD))
+                            .child(muted(subtitle)),
+                    ),
+            )
+            .child(rule())
+            .child(
+                bar()
+                    .w_full()
+                    .gap(8.)
+                    .child(glyph("swords", accent))
+                    .child(t(mode_name(txt(&s.desk, "mode")), 15., 620., INK))
+                    .child(fill())
+                    .child(if expires > 0 {
+                        t(format!("有效至 {}", clock(expires)), 12.5, 520., MUTED)
+                    } else {
+                        el().w(0.)
+                    }),
+            );
+        let mut deck_card = col()
+            .key("pending-deck")
+            .w_full()
+            .gap(6.)
+            .padding(12.)
+            .radius(6.)
+            .fill(c(0x4a2c19))
+            .border(1., c(0x8a5a34))
+            .child(
+                bar()
+                    .w_full()
+                    .justify_between()
+                    .child(muted("本次使用的套牌"))
+                    .child(t(
+                        if adjustable { "可更换  ▸" } else { "已锁定" },
+                        12.5,
+                        640.,
+                        if adjustable { AMBER } else { MUTED },
+                    )),
+            )
+            .child(
+                bar()
+                    .gap(9.)
+                    .w_full()
+                    .child(sigil(picked.as_deref().unwrap_or("?"), 26.))
+                    .child(
+                        t(
+                            picked.clone().unwrap_or_else(|| "尚未选择套牌".into()),
+                            17.,
+                            640.,
+                            if picked.is_some() { AMBER } else { RED },
+                        )
+                        .grow(1.)
+                        .min_w(0.),
+                    ),
+            );
+        if adjustable {
+            deck_card = active(deck_card).on_press(|s: &mut State| s.jump(Page::Play));
+        }
+        actions = actions
+            .child(deck_card)
+            .child(paragraph(detail, 12.5, 0xebcda1))
+            .child(fill());
+        if assigned && incoming {
+            actions = actions
+                .child(key("确认准备", "accept", true, accept_invite).w_full())
+                .child(key("取消匹配", "decline", false, cancel_invite).w_full());
+        } else if assigned {
+            actions = actions.child(key("取消准备", "decline", false, cancel_invite).w_full());
+        } else if incoming {
+            actions = actions
+                .child(key("接受约战", "accept", true, accept_invite).w_full())
+                .child(key("拒绝邀请", "decline", false, cancel_invite).w_full());
+        } else {
+            actions = actions
+                .child(key("更换套牌", "change-deck", true, |s| s.jump(Page::Play)).w_full())
+                .child(key("撤回邀请", "decline", false, cancel_invite).w_full());
+        }
     } else if let Some(p) = person {
         let id = txt(p, "id").to_owned();
         let key_id = id.clone();
@@ -791,7 +1074,7 @@ pub fn friends(s: &State, w: f32, h: f32) -> El {
         .child(el().w(10.))
         .child(search(s, 222., "昵称 / 玩家编号"))
         .child(
-            active(el().size(38., 34.).center().key("reload-friends"))
+            active(el().size(38., 34.).center().key("reload-friends").label("刷新好友列表"))
                 .child(glyph("refresh", MUTED))
                 .on_press(|s: &mut State| {
                     if s.online() {
@@ -813,43 +1096,105 @@ pub fn friends(s: &State, w: f32, h: f32) -> El {
             .child(actions),
     )
 }
+/// Command sent when the current confirmation dialog (`Modal::Challenge` or `Modal::Answer`) is
+/// confirmed. Shared by the dialog buttons and the Enter default in `shortcuts`.
+pub fn modal_command(s: &State) -> Option<String> {
+    match &s.modal {
+        Modal::Challenge(id, _name, mode, i) => Some(format!(
+            "invite\t{id}\t{mode}\t{i}\t{}",
+            if txt(&s.desk, "profile").is_empty() {
+                "default"
+            } else {
+                txt(&s.desk, "profile")
+            }
+        )),
+        Modal::Answer(offer, accept) => Some(format!(
+            "answer\t{offer}\t{}",
+            if *accept { "yes" } else { "no" }
+        )),
+        _ => None,
+    }
+}
 pub fn answer(body: El, s: &State) -> El {
-    let (title, cmd) = match &s.modal {
-        Modal::Challenge(id, name, mode, i) => (
-            format!("邀请 {name} 进行{}？", mode_name(mode)),
-            format!(
-                "invite\t{id}\t{mode}\t{i}\t{}",
-                if txt(&s.desk, "profile").is_empty() {
-                    "default"
-                } else {
-                    txt(&s.desk, "profile")
-                }
-            ),
-        ),
-        Modal::Answer(offer, accept) => (
+    let challenge = matches!(s.modal, Modal::Challenge(..));
+    let title = match &s.modal {
+        Modal::Challenge(_id, name, mode, _i) => format!("向 {name} 发出{}约战？", mode_name(mode)),
+        Modal::Answer(_, accept) => {
             if *accept {
                 format!("接受 {} 的邀请并开局？", txt(&s.desk, "opponent"))
             } else {
                 "确认结束本次约战邀请？".into()
-            },
-            format!("answer\t{offer}\t{}", if *accept { "yes" } else { "no" }),
-        ),
+            }
+        }
         _ => return body,
     };
-    body.child(t(title, 17., 640., INK))
-        .child(t(txt(&s.desk, "policy_title"), 15., 630., GOLD))
-        .child(muted(
-            s.current_pick().map_or("等待对方确认", |p| txt(p, "name")),
-        ))
-        .child(
+    let picked = s.current_pick().map(|d| txt(d, "name").to_owned());
+    let profile = txt(&s.desk, "policy_title").to_owned();
+    let mut body = body.child(t(title, 18., 660., INK));
+    if challenge {
+        // The initial confirmation shows exactly what will be sent (friend, mode, rules and deck)
+        // and states that the deck can still be replaced while waiting for the reply.
+        let mode = match &s.modal {
+            Modal::Challenge(_, _, mode, _) => mode_name(mode),
+            _ => "",
+        };
+        let policy_row = if profile.is_empty() {
+            el().h(0.)
+        } else {
             bar()
-                .gap(12.)
-                .child(key("取消", "cancel-offer", false, |s| {
-                    s.modal = Modal::None
-                }))
-                .child(key("确认", "confirm-offer", true, move |s| {
-                    send(&cmd);
+                .w_full()
+                .justify_between()
+                .child(muted("好友房规"))
+                .child(t(profile.clone(), 14., 560., GOLD))
+        };
+        body = body
+            .child(rule())
+            .child(
+                bar()
+                    .w_full()
+                    .justify_between()
+                    .child(muted("对战模式"))
+                    .child(t(mode, 15., 640., INK)),
+            )
+            .child(
+                bar()
+                    .w_full()
+                    .justify_between()
+                    .child(muted("本次套牌"))
+                    .child(t(
+                        picked.clone().unwrap_or_else(|| "尚未选择".into()),
+                        15.,
+                        640.,
+                        if picked.is_some() { AMBER } else { RED },
+                    )),
+            )
+            .child(policy_row)
+            .child(paragraph(
+                "发送后在等待回应期间仍可更换套牌，对方确认时以最新套牌开局；也可以随时撤回。",
+                12.5,
+                MUTED,
+            ));
+    } else {
+        body = body
+            .child(t(profile, 15., 630., GOLD))
+            .child(muted(picked.unwrap_or_else(|| "等待对方确认".into())));
+    }
+    body.child(
+        bar()
+            .gap(12.)
+            .child(key("取消", "cancel-offer", false, |s| {
+                s.modal = Modal::None
+            }))
+            .child(key(
+                if challenge { "发送约战" } else { "确认" },
+                "confirm-offer",
+                true,
+                |s| {
+                    if let Some(cmd) = modal_command(s) {
+                        send(&cmd);
+                    }
                     s.modal = Modal::None;
-                })),
-        )
+                },
+            )),
+    )
 }

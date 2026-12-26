@@ -29,6 +29,16 @@ internal sealed partial class SeatForm
     private bool Receiving => self != null && invitation != null &&
         (invitation.Assigned ? !invitation.SelfReady : invitation.To.Id == self.Id);
     private PlayerCardDto? Rival => invitation == null ? null : invitation.From.Id == self?.Id ? invitation.To : invitation.From;
+    // Outgoing direct invitation deck tracking. The server keeps the deck submitted with the
+    // invitation until the recipient accepts; changing the selection while waiting sends
+    // `revise_challenge`, and a newer selection made while a revision is in flight is queued.
+    private PresetDto? inviteDeck, inviteDeckPending;
+    private bool inviteDeckDirty;
+    // The sender of a direct invitation may keep changing the deck while waiting for the answer.
+    // Assigned quick-match offers and already confirmed seats lock the submitted deck.
+    private bool SenderWaiting => self != null && invitation is { Assigned: false } offer &&
+        offer.From.Id == self.Id && !Receiving;
+    private bool DeckAdjustable => invitation == null || Receiving || SenderWaiting;
     private string InvitationLabel => invitation?.Assigned == true ?
         (invitation.SelfReady ? "已准备 · 等待对方" : invitation.OtherReady ? "平台约战 · 对方已准备" : "平台约战 · 请确认")
         : Receiving ? "收到约战" : "等待接受";
@@ -173,6 +183,12 @@ internal sealed partial class SeatForm
             practice.Checked || !players.Any(p => p.Id == targetId && !p.Busy) || Mode.Id != loaded) return;
         var selected = Drafting ? new PresetDto("", "", "", []) : (deck.SelectedItem as DeckItem)?.Deck;
         if (selected == null) return;
+        if (pending != null) return;
+        // Remember the exact deck this invitation carries; it stays the server's pending deck until
+        // a revision is acknowledged.
+        inviteDeck = selected;
+        inviteDeckPending = null;
+        inviteDeckDirty = false;
         var rules = joining ? null : editor.Read();
         if (ArenaActive && SelectedProfile is { } custom)
             rules = (rules ?? new RoomRulesDto()) with { Profile=custom.Id, RequestedRevision=custom.Revision };
@@ -189,6 +205,80 @@ internal sealed partial class SeatForm
             : new ChallengeAnswerDto(invitation.Id, true, selected!.HeroId, selected.Cards, selected.Sideboards) { PortraitId = selected.PortraitId });
     }
 
+    private static bool SameDeck(PresetDto? a, PresetDto? b) =>
+        a != null && b != null && a.HeroId == b.HeroId && a.Cards.SequenceEqual(b.Cards) &&
+        (a.Sideboards == null ? b.Sideboards == null : b.Sideboards != null && a.Sideboards.Count == b.Sideboards.Count &&
+            a.Sideboards.All(row => b.Sideboards.TryGetValue(row.Key, out var other) && row.Value.SequenceEqual(other)));
+
+    // Called after the selected deck changes (`deck` / `personal` command or the native UseDeck
+    // intent). While the sender waits for a direct invitation's answer the replacement is sent to
+    // the server; while the invitation itself is still in flight the change is applied afterwards.
+    private async Task AfterDeckChanged()
+    {
+        if (SenderWaiting) await ReviseInvitation();
+        else if (invitation == null && pending != null) inviteDeckDirty = true;
+    }
+
+    private async Task ReviseInvitation()
+    {
+        if (!SenderWaiting || invitation == null || Drafting || Mode == null || Mode.Id != loaded ||
+            Mode.Id != invitation.Mode) return;
+        var selected = (deck.SelectedItem as DeckItem)?.Deck;
+        if (selected == null) return;
+        // A selection made while a previous revision is in flight is always queued: it may have
+        // returned to the deck the server held before that revision, which the acknowledgement is
+        // about to replace. Only a request sent with nothing pending can be skipped as a no-op.
+        if (pending != null || !connected || client == null) { inviteDeckDirty = true; return; }
+        if (SameDeck(selected, inviteDeck)) { inviteDeckDirty = false; return; }
+        inviteDeckDirty = false;
+        inviteDeckPending = selected;
+        await Submit(ReviseChallenge, new ChallengeRevisionDto(invitation.Id, selected.HeroId, selected.Cards, selected.Sideboards)
+            { PortraitId = selected.PortraitId });
+        if (pending == null && inviteDeckPending != null)
+        {
+            // Submit refused without sending (the connection or invitation changed between the
+            // checks above); a processed acknowledgement has already cleared inviteDeckPending.
+            inviteDeckPending = null;
+            inviteDeckDirty = true;
+        }
+    }
+
+    // The revision acknowledgement is the resent `challenge_notice` carrying our request id. When
+    // the request ends without one (an older host answers `unknown_message_type`, the offer expired
+    // or the recipient accepted first) restore the deck the server still holds so the desktop never
+    // displays a deck that the started match will not use.
+    private void ReconcileInviteDeck()
+    {
+        if (invitation == null)
+        {
+            inviteDeckPending = null;
+            inviteDeckDirty = false;
+            if (saved != null) inviteDeck = null;
+            return;
+        }
+        if (inviteDeckPending == null || pending != null || !SenderWaiting) return;
+        inviteDeckPending = null;
+        inviteDeckDirty = false;
+        var fallback = inviteDeck;
+        Feedback("未能更换约战套牌，已恢复为发出约战时的套牌；对方确认时按该套牌开局。");
+        if (fallback == null || Mode == null || loaded != Mode.Id || invitation.Mode != Mode.Id) return;
+        if (fallback.Id == "linked")
+        {
+            foreach (var old in deck.Items.Cast<DeckItem>().Where(item => item.Deck.Id == "linked").ToArray())
+                deck.Items.Remove(old);
+            var linked = new DeckItem(fallback);
+            deck.Items.Insert(0, linked);
+            deck.SelectedIndex = 0;
+            picked = linked.Deck;
+            transientDeck = (loaded, fallback, Guid.Empty);
+            return;
+        }
+        var row = deck.Items.Cast<DeckItem>().FirstOrDefault(item => item.Deck.Id == fallback.Id && SameDeck(item.Deck, fallback));
+        if (row == null) return;
+        deck.SelectedIndex = deck.Items.IndexOf(row);
+        picked = row.Deck;
+    }
+
     private void ResetFriends()
     {
         initiallyOnline = false;
@@ -201,6 +291,9 @@ internal sealed partial class SeatForm
         self = null;
         nonceRequest = loginRequest = null;
         invitation = null;
+        inviteDeck = null;
+        inviteDeckPending = null;
+        inviteDeckDirty = false;
         players = [];
         PopulateFriends();
     }
@@ -255,6 +348,10 @@ internal sealed partial class SeatForm
                     (self.Id != notice.To.Id && self.Id != notice.From.Id) || !Guid.TryParseExact(notice.Id, "N", out _) ||
                     notice.Rules == null) throw new InvalidDataException("invalid_invitation");
                 bool newInvite = invitation?.Id != notice.Id;
+                // A same-id notice is either a revision acknowledgement for the waiting sender or
+                // the recipient learning that the sender changed the pending deck.
+                bool ackRevision = !newInvite && msg.RequestId != null && inviteDeckPending != null && pending == msg.RequestId;
+                bool revisedByOther = !newInvite && !ackRevision && invitation != null && Receiving && !notice.Assigned;
                 invitation = notice;
                 if (newInvite) BoardLog.Current?.Record(Receiving ? BoardEvent.InviteReceived : BoardEvent.InviteSent);
                 this.notice.Text = "";
@@ -271,6 +368,23 @@ internal sealed partial class SeatForm
                     policy.Text = Policy(notice.Rules);
                     await FetchDecks();
                 }
+                else if (newInvite)
+                {
+                    inviteDeck ??= (deck.SelectedItem as DeckItem)?.Deck;
+                    inviteDeckPending = null;
+                    if (inviteDeckDirty && SenderWaiting) { inviteDeckDirty = false; await ReviseInvitation(); }
+                }
+                else if (ackRevision)
+                {
+                    inviteDeck = inviteDeckPending;
+                    inviteDeckPending = null;
+                    Feedback("已更新约战套牌，对方确认后将以最新套牌开局。");
+                    if (inviteDeckDirty && SenderWaiting) { inviteDeckDirty = false; await ReviseInvitation(); }
+                }
+                else if (revisedByOther)
+                {
+                    Feedback("对方更新了约战套牌，接受时将按最新套牌开局。");
+                }
                 break;
             case ChallengeEnded:
                 var end = msg.Read<ChallengeEndDto>();
@@ -279,6 +393,9 @@ internal sealed partial class SeatForm
                 invitation = null;
                 pending = null;
                 pairedDeck = null;
+                inviteDeck = null;
+                inviteDeckPending = null;
+                inviteDeckDirty = false;
                 if (ArenaActive) Feedback(end.Reason switch { "expired" => "约战已过期。","declined" => "邀请已拒绝。",
                     "cancelled" => "约战已取消。", "disconnected" => "对方已离线。",
                     "policy_changed" => "房规已更新，本次邀请已取消。请重新确认房规再邀请。", _ => "本次邀请已结束。" });
