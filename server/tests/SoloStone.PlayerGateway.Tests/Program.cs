@@ -204,6 +204,65 @@ try
         Console.WriteLine("PASS public page, old links, both 301 destinations, zero package bytes, unknown destinations and play authentication");
     }
     finally { await redirects.StopAsync(); }
+
+    const string current = "platform-v0.9.0-preview.18";
+    var portable = new string('b', 64);
+    var setup = new string('c', 64);
+    string SettingsFor(string? portableHash, string? setupHash) => JsonSerializer.Serialize(new
+    {
+        settings.host, settings.port, settings.realm_address, settings.realm_port, settings.ticket_file,
+        release_tag = current, release_digest = releaseSettings.release_digest,
+        portable_digest = portableHash, setup_digest = setupHash
+    });
+    foreach (var invalid in new[] { SettingsFor("bad", setup), SettingsFor(portable, null), SettingsFor(null, setup) })
+    {
+        File.WriteAllText(config, invalid);
+        try { await using var unexpected = PlayerGateway.Create(config); throw new Exception("incomplete distribution"); }
+        catch (InvalidDataException e) when (e.Message == "invalid_windows_release") { }
+    }
+    File.WriteAllText(config, SettingsFor(portable, setup));
+    await using var currentApp = PlayerGateway.Create(config);
+    await currentApp.StartAsync(ct);
+    try
+    {
+        using var web = new HttpClient(new HttpClientHandler { AllowAutoRedirect=false, UseCookies=false, UseProxy=false })
+            { BaseAddress = new($"http://127.0.0.1:{port}") };
+        web.DefaultRequestHeaders.Host = settings.host;
+        web.DefaultRequestHeaders.Add("X-Forwarded-Proto","https");
+        web.DefaultRequestHeaders.Add("X-Hou-Client","127.0.0.1");
+        string html = await web.GetStringAsync("/hs/", ct);
+        Check(html.Contains("0.9.0-preview.18") && html.Contains(portable) && html.Contains(setup) &&
+              html.Contains(releaseSettings.release_digest) && !html.Contains(ticket) && !html.Contains("{SHA256}") &&
+              html.Contains("FreeHearthstone-Portable.exe") && html.Contains("离线游玩"), "Windows quick start");
+        const string one = "FreeHearthstone-Portable.exe", wizard = "FreeHearthstone-Setup.exe",
+            zipName = "FreeHearthstone-Windows-x64.zip";
+        var links = new Dictionary<string,string> {
+            ["?file=portable"] = one, ["?file=portable&mirror=github"] = one,
+            ["?file=setup"] = wizard, ["?file=setup&mirror=github"] = wizard,
+            ["?mirror=cnb"] = zipName, ["?mirror=github"] = zipName };
+        foreach (string query in links.Keys)
+            Check(WebUtility.HtmlDecode(html).Contains("href=\"/hs/download" + query + "\""), "missing link " + query);
+        links[""] = one;
+        links["?bundle=1"] = zipName;
+        foreach (var (query, file) in links)
+        foreach (var method in new[]{ HttpMethod.Get, HttpMethod.Head })
+        {
+            using var req = new HttpRequestMessage(method, "/hs/download" + query);
+            using var response = await web.SendAsync(req, ct);
+            string prefix = query.EndsWith("=github", StringComparison.Ordinal)
+                ? "https://github.com/xue-ding-e/FreeHearthstone/releases/download/"
+                : "https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/";
+            Check((int)response.StatusCode == 302 && response.Headers.Location?.AbsoluteUri == prefix + current + "/" + file &&
+                !response.Headers.Contains("Set-Cookie") && response.Headers.CacheControl?.NoStore == true &&
+                (await response.Content.ReadAsByteArrayAsync(ct)).Length == 0, "release link " + query);
+        }
+        foreach (var query in new[]{"?file=other","?file=setup&file=portable","?file=setup&mirror=other",
+            "?file=portable&mirror=github&url=elsewhere","?file=portable&code=x","?file=setup%26mirror=github"})
+            Check((int)(await web.GetAsync("/hs/download"+query,ct)).StatusCode==403,"reject invalid parameters");
+        Check((int)(await web.GetAsync("/hs/play",ct)).StatusCode==401,"public downloads keep private game access");
+        Console.WriteLine("PASS portable, installer and ZIP links, both mirrors, exact targets, no auth forwarding");
+    }
+    finally { await currentApp.StopAsync(); }
 }
 finally
 {

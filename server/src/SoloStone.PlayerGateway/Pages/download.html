@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>FreeHearthstone · Windows 下载</title>
+<style>
+:root{color-scheme:dark;font:16px/1.65 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;color:#f9f2df;background:#101723;--gold:#f4c779;--muted:#c3cdd8;--line:#354354}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 82% 10%,#23486088,transparent 53%),radial-gradient(ellipse at 8% 80%,#69421c33,transparent 48%);padding:clamp(16px,4vw,48px)}
+main{max-width:900px;margin:auto}
+header,section,.format,footer,.brand,.cta{display:flex;align-items:center}
+header,footer,.format{justify-content:space-between;flex-wrap:wrap;gap:10px}
+.brand{font-size:clamp(19px,4vw,24px);font-weight:700;gap:11px;letter-spacing:-.03em}
+.gem{width:35px;height:42px}
+.version{font:14px/1.5 Consolas,monospace;color:var(--gold)}
+section{position:relative;isolation:isolate;flex-wrap:wrap;gap:32px;margin:26px 0 30px;padding:clamp(22px,4.8vw,48px);border-radius:20px;border:1px solid #8c744c;background:linear-gradient(117deg,#212b37 20%,#18293a 90%);box-shadow:0 22px 60px #0003,inset 0 1px #ffe19b26}
+.hero{flex:1.3 1 310px;min-width:0}
+.eyebrow{display:flex;align-items:center;gap:10px;color:var(--gold);font-size:14px;letter-spacing:.06em}
+.eyebrow:before{content:"";width:28px;height:1px;background:var(--gold)}
+h1,h2,p{margin:0}
+h1{font-size:clamp(29px,5vw,44px);line-height:1.25;margin:13px 0;font-weight:750;letter-spacing:-.035em}
+h2{font-size:19px;margin:0 0 10px}
+p,small,footer{color:var(--muted)}
+small{font-size:14px;display:block}
+a{color:#f6d18c;text-underline-offset:4px}
+a:hover{color:white}
+a:focus-visible,summary:focus-visible{outline:3px solid #82d4ff;outline-offset:4px}
+.cta{justify-content:center;gap:12px;border:1px solid #ffe8aa;border-radius:10px;padding:15px;background:linear-gradient(#ffdb8e,#eeb55a);box-shadow:0 3px #9f702d,0 8px 24px #0003;color:#291f15;font-size:19px;font-weight:700;text-decoration:none;margin:24px 0 16px}
+.cta:hover{background:#ffe5ac;color:#221806}
+.cta svg{width:23px;height:23px}
+.alternate{text-align:center;font-size:14px}
+.steps{flex:1 1 260px;min-width:0;border-radius:13px;background:#0e19277a;padding:23px}
+ol{padding:0;margin:0;list-style:none;counter-reset:step}
+li{counter-increment:step;padding:0 0 0 32px;margin-top:16px;position:relative;font-size:15px}
+li:before{content:counter(step);position:absolute;top:2px;left:0;width:21px;line-height:21px;text-align:center;border:1px solid #a88c5b;border-radius:50%;color:var(--gold);font-size:12px;font-weight:bold}
+code{font:14px/1.55 Consolas,monospace;color:#ffdc94;overflow-wrap:anywhere}
+.format,.more,details{border-top:1px solid var(--line);padding:16px 0}
+.links{display:flex;gap:24px;font-size:15px;flex-wrap:wrap}
+summary{cursor:pointer;color:#f4d394}
+details p,details code{display:block;margin-top:10px}
+footer{font-size:13px;border-top:1px solid var(--line);padding:20px 0}
+footer a{margin-right:14px;color:#cbd9e5}
+@media(max-width:620px){section{gap:22px;margin:18px 0 24px}.steps{padding:17px}.links{gap:18px}.links a{padding:6px 0}.cta{margin-top:20px}small{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><svg class="gem" viewBox="0 0 32 36" aria-hidden="true"><path fill="#ffce69" d="M16 0L22 11L32 18L22 25L16 36L10 25L0 18L10 11Z"/><path fill="#1458a0" d="M16 5L20 14L27 18L20 22L16 30L12 22L5 18L12 14Z"/><path fill="#7fe7ff" d="M16 7L16 19L7 18L13 15Z"/><path fill="white" d="M16 12L20 18L16 23L12 18Z"/></svg>FreeHearthstone</div>
+  <span class="version">{VERSION}</span>
+</header>
+<section>
+  <div class="hero">
+    <div class="eyebrow">Windows 10 / 11 · 64 位</div>
+    <h1>下载后，双击就能打开</h1>
+    <p>推荐单文件免安装版。自带预设站点，无需解压。离线游玩和好友直连无需玩家码。</p>
+    <a class="cta" href="/hs/download?file=portable"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>下载免安装版 · CNB 国内</a>
+    <p class="alternate"><a href="/hs/download?file=portable&amp;mirror=github">GitHub 海外下载</a>　两个站点任选一个</p>
+  </div>
+  <div class="steps">
+    <h2>第一次玩</h2>
+    <ol>
+      <li>双击 <code>FreeHearthstone-Portable.exe</code>。想先试试平台，可以直接打开「谜题」。</li>
+      <li>进入游戏需自备匹配版本的《炉石传说》。退出游戏和战网，选择「离线游玩」。</li>
+      <li>点「准备并进入游戏」，确认原版目录和副本位置，预留 15 GiB 空间。原版目录保持只读。</li>
+    </ol>
+  </div>
+</section>
+<h2>其他下载方式</h2>
+<div class="format">
+  <div><strong>安装向导</strong><small>创建桌面和开始菜单快捷方式，也可选择解压位置。</small></div>
+  <nav class="links" aria-label="安装向导"><a href="/hs/download?file=setup">CNB 国内</a><a href="/hs/download?file=setup&amp;mirror=github">GitHub 海外</a></nav>
+</div>
+<div class="format">
+  <div><strong>完整 ZIP</strong><small>适合自行管理目录、命令行或示例。完整解压后打开 FreeHearthstone.exe。</small></div>
+  <nav class="links" aria-label="完整压缩包"><a href="/hs/download?mirror=cnb">CNB 国内</a><a href="/hs/download?mirror=github">GitHub 海外</a></nav>
+</div>
+<details>
+  <summary>已有旧版，怎么更新？</summary>
+  <p>先正常退出旧平台和游戏。从 .17 或更早版本升级，直接下载上面的单文件版并打开。自 .18 起，在「版本与更新」选择下载站，程序会校验、解压并在空闲时切换版本。更新游戏副本时请选择「备份并更新」。保留原有存档和套牌。</p>
+</details>
+<details>
+  <summary>游戏版本、联机和首次准备</summary>
+  <p>本次验证的游戏版本为 37.2.0.258741。平台不包含游戏本体。未自动找到时，可在准备窗口选择原版 Hearthstone.exe。副本位置需为本机 NTFS 盘上的英文路径。</p>
+  <p>双方使用相同版本。受邀服需要管理员单独提供的玩家码。请勿向任何人提供战网密码。</p>
+  <p><a href="https://cnb.cool/xue-ding-e/FreeHearthstone/-/blob/main/docs/free/PLAY.md">完整玩家指引</a>　<a href="https://github.com/xue-ding-e/FreeHearthstone/blob/main/docs/free/PLAY.md">GitHub 指引</a></p>
+</details>
+<details>
+  <summary>校验下载文件的 SHA-256</summary>
+  <code>FreeHearthstone-Portable.exe<br>{PORTABLE_SHA256}</code>
+  <code>FreeHearthstone-Setup.exe<br>{SETUP_SHA256}</code>
+  <code>FreeHearthstone-Windows-x64.zip<br>{SHA256}</code>
+</details>
+<footer><span>独立开源社区项目，与暴雪娱乐没有隶属关系。</span><span><a href="https://cnb.cool/xue-ding-e/FreeHearthstone">CNB 源码</a><a href="https://github.com/xue-ding-e/FreeHearthstone">GitHub 源码</a></span></footer>
+</main>
+</body>
+</html>

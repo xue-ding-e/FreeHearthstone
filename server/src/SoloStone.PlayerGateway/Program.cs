@@ -7,7 +7,7 @@ using System.Threading.RateLimiting;
 using SoloStone.Server.Protocol;
 
 // A private-network service, only reachable through the two loopback ends of an administrator-managed tunnel.
-// It serves one verified player executable and optionally the same file with two guides.
+// The public page redirects only to verified releases on the project's two mirrors.
 // No management, key, game, personal save or replay directory is exposed.
 if (args.Length != 0) throw new ArgumentException("This service is configured through HOU_GATEWAY_CONFIG.");
 var configFile = Environment.GetEnvironmentVariable("HOU_GATEWAY_CONFIG");
@@ -24,9 +24,14 @@ public static class PlayerGateway
             ?? throw new InvalidDataException("invalid_gateway");
         var gateway = WebSocketMatchTransport.Site(cfg.Host);
         bool publicRelease=cfg.ReleaseTag!=null;
+        bool singleFile = cfg.PortableDigest != null || cfg.SetupDigest != null;
+        static bool Digest(string? value) =>
+            System.Text.RegularExpressions.Regex.IsMatch(value ?? "", @"\A[a-f0-9]{64}\z");
+        if (singleFile && (!publicRelease || !Digest(cfg.PortableDigest) || !Digest(cfg.SetupDigest)))
+            throw new InvalidDataException("invalid_windows_release");
         if (publicRelease && (!System.Text.RegularExpressions.Regex.IsMatch(cfg.ReleaseTag!,
             @"\Aplatform-v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-preview\.[0-9]{1,6})?\z") ||
-            !System.Text.RegularExpressions.Regex.IsMatch(cfg.ReleaseDigest??"", @"\A[a-f0-9]{64}\z")))
+            !Digest(cfg.ReleaseDigest)))
             throw new InvalidDataException("invalid_release_identity");
         if (gateway.Host != cfg.Host || cfg.Port is < 1024 or > 65535 ||
             cfg.DownloadKibPerSecond is < 0 or > 102400 or (> 0 and < 64) ||
@@ -84,6 +89,30 @@ public static class PlayerGateway
         static bool WantsKit(HttpRequest request) =>
             request.Path == "/hs/download" && request.QueryString.Value == "?bundle=1" &&
             (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method));
+        string? ReleaseLink(HttpRequest req)
+        {
+            if (!publicRelease || req.Path != "/hs/download" ||
+                !(HttpMethods.IsGet(req.Method) || HttpMethods.IsHead(req.Method))) return null;
+            const string domestic = "https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/";
+            const string overseas = "https://github.com/xue-ding-e/FreeHearthstone/releases/download/";
+            const string zip = "FreeHearthstone-Windows-x64.zip";
+            const string portable = "FreeHearthstone-Portable.exe";
+            const string setup = "FreeHearthstone-Setup.exe";
+            // The previous bundle and mirror links remain ZIP downloads. Match the raw query
+            // exactly to reject duplicate parameters, alternate destinations and URL forwarding.
+            var (source, asset) = req.QueryString.Value switch
+            {
+                null or "" => (domestic, singleFile ? portable : zip),
+                "?bundle=1" or "?mirror=cnb" => (domestic, zip),
+                "?mirror=github" => (overseas, zip),
+                "?file=portable" when singleFile => (domestic, portable),
+                "?file=portable&mirror=github" when singleFile => (overseas, portable),
+                "?file=setup" when singleFile => (domestic, setup),
+                "?file=setup&mirror=github" when singleFile => (overseas, setup),
+                _ => (null, null)
+            };
+            return source == null ? null : source + cfg.ReleaseTag + "/" + asset;
+        }
         var sessions = new Sessions();
         var players = new SemaphoreSlim(64, 64);
         var downloads = new SemaphoreSlim(6, 6);
@@ -121,9 +150,7 @@ public static class PlayerGateway
             if (ctx.Connection.RemoteIpAddress == null || !IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress) ||
                 req.Host.Value != cfg.Host || req.Headers["X-Forwarded-Proto"] != "https" ||
                 !IPAddress.TryParse(req.Headers["X-Hou-Client"], out _) ||
-                req.QueryString.HasValue && !((kit != null || publicRelease) && WantsKit(req)) &&
-                    !(publicRelease && req.Path=="/hs/download" && req.QueryString.Value is "?mirror=github" or "?mirror=cnb" &&
-                      (HttpMethods.IsGet(req.Method)||HttpMethods.IsHead(req.Method))))
+                req.QueryString.HasValue && !(kit != null && WantsKit(req)) && ReleaseLink(req) == null)
             { ctx.Response.StatusCode = 403; return; }
             if (req.Headers.Origin.Count > 0 && req.Headers.Origin.ToString() != "https://" + cfg.Host)
             {
@@ -164,8 +191,10 @@ public static class PlayerGateway
         }
 
         bool Authorized(HttpContext c) => sessions.Contains(c.Request.Headers["X-Hou-Session"].ToString());
-        var downloadPage=publicRelease ? Page("public")
+        var downloadPage=publicRelease ? Page(singleFile ? "download" : "public")
             .Replace("{VERSION}",cfg.ReleaseTag!.Substring("platform-v".Length))
+            .Replace("{PORTABLE_SHA256}",cfg.PortableDigest)
+            .Replace("{SETUP_SHA256}",cfg.SetupDigest)
             .Replace("{SHA256}",cfg.ReleaseDigest) : "";
         var login = Page("login");
         var home = Page("player").Replace("{SHA256}", cfg.PlayerDigest)
@@ -193,13 +222,12 @@ public static class PlayerGateway
             if (publicRelease)
             {
                 // Fixed publishers only. No caller-provided destinations, token or query forwarding.
-                var upstream=c.Request.QueryString.Value=="?mirror=github"
-                    ? "https://github.com/xue-ding-e/FreeHearthstone/releases/download/"
-                    : "https://cnb.cool/xue-ding-e/freehearthstone/-/releases/download/";
+                var destination = ReleaseLink(c.Request);
+                if (destination == null) { c.Response.StatusCode = 403; return; }
                 c.Response.Headers["Referrer-Policy"]="no-referrer";
                 c.Response.Headers.CacheControl="no-store, max-age=0";
-                c.Response.StatusCode=StatusCodes.Status301MovedPermanently;
-                c.Response.Headers.Location=upstream+cfg.ReleaseTag+"/FreeHearthstone-Windows-x64.zip";
+                c.Response.StatusCode=singleFile ? StatusCodes.Status302Found : StatusCodes.Status301MovedPermanently;
+                c.Response.Headers.Location=destination;
                 c.Response.ContentLength=0;
                 return;
             }
@@ -290,7 +318,8 @@ public static class PlayerGateway
 }
 
 internal sealed record Settings(string Host, int Port, string RealmAddress, int RealmPort, string TicketFile, string PlayerFile="", string PlayerDigest="",
-    int DownloadKibPerSecond = 0, string? KitFile = null, string? KitDigest = null, string? ReleaseTag=null, string? ReleaseDigest=null);
+    int DownloadKibPerSecond = 0, string? KitFile = null, string? KitDigest = null, string? ReleaseTag=null, string? ReleaseDigest=null,
+    string? PortableDigest=null, string? SetupDigest=null);
 
 internal sealed class Sessions
 {
