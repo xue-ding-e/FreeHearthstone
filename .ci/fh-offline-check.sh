@@ -18,6 +18,14 @@ exec /tmp/py/bin/python3.11 "$@"
 PYTHON
 chmod 700 /tmp/py/bin/python3
 export MONO_PATH=/opt/mono/usr/lib/mono/4.5 MONO_GAC_PREFIX=/opt/mono/usr MONO_CFG_DIR=/opt/mono/etc
+# The distribution Mono binary resolves $mono_libdir to its package prefix under /usr.
+# Resolve the DLL map in this job's tmpfs, keeping the host and approved inputs read-only.
+mkdir -p /tmp/mono-etc
+cp -a /opt/mono/etc/mono /tmp/mono-etc/
+sed 's|\$mono_libdir|/opt/mono/usr/lib|g' /opt/mono/etc/mono/config > /tmp/mono-etc/mono/config
+test -f /opt/mono/usr/lib/libmono-native.so
+grep -q 'target="/opt/mono/usr/lib/libmono-native.so"' /tmp/mono-etc/mono/config
+export MONO_CFG_DIR=/tmp/mono-etc
 export LD_LIBRARY_PATH=/opt/mono/usr/lib
 export PATH=/tmp/py/bin:/opt/mono/usr/bin:$PATH
 # Optional ABI-matched loader for the approved offline Mono package. This is scoped to
