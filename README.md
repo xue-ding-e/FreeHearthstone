@@ -4,14 +4,16 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 
 ## 下载与启动
 
-**普通玩家只下载 `FreeHearthstone-Portable.exe`，双击就能打开平台。** 两个站点任选一个。请先正常退出旧平台。
+**Windows 版 0.9.0-preview.18 已开放下载。普通玩家只需下载 `FreeHearthstone-Portable.exe`，双击即可。** 退出旧平台后再启动。
 
-| 下载站 | 适合谁 |
+| 单文件免安装版 | 发行说明和其他格式 |
 | --- | --- |
-| [CNB 国内下载](https://cnb.cool/xue-ding-e/freehearthstone/-/releases) | 国内用户建议先选这里 |
-| [GitHub 海外下载](https://github.com/xue-ding-e/FreeHearthstone/releases) | 在海外或使用 GitHub 更方便的玩家 |
+| [**CNB 国内直接下载**](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.18/FreeHearthstone-Portable.exe) | [CNB 全部版本](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases) |
+| [**GitHub 海外直接下载**](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.18/FreeHearthstone-Portable.exe) | [GitHub 全部版本](https://github.com/xue-ding-e/FreeHearthstone/releases) |
 
-在所选版本的 Release 附件中选一个包即可。
+新电脑第一次使用默认离线。可直接打开平台「谜题」练习。要进入游戏，请先在本机准备匹配的《炉石传说》，退出游戏和战网，点击「准备并进入游戏」。确认原版目录和独立副本位置，副本盘建议预留 15 GiB。联机双方请使用同一版本。
+
+也可在 Release 附件中任选一个包。
 
 | 文件 | 用法 |
 | --- | --- |
@@ -19,7 +21,7 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 | FreeHearthstone-Setup.exe | 想创建快捷方式或指定解压位置时选安装向导 |
 | FreeHearthstone-Windows-x64.zip | 想自行管理文件、使用命令行或查看示例时选完整包。解压到新目录，双击 `FreeHearthstone.exe` |
 
-Source code 是开发用源码。自动检查只查询签名版本清单，可在「工具 → 版本与更新」关闭。下载与切换均由玩家选择。
+从 .17 及更早版本升级，请先下载一次新版单文件 EXE，正常退出旧平台后双击。旧版的更新器只会下载 ZIP。自 .18 起，点「版本与更新」选择站点后会自动校验、解压并切换。自动检查只查签名清单，下载由玩家选择。Source code 为开发用源码。
 
 ### 想玩哪一种
 
@@ -35,9 +37,16 @@ Source code 是开发用源码。自动检查只查询签名版本清单，可�
 
 ## 版本边界
 
-当前 Windows 参考构建为 37.2.0.258741。游戏主页按 F7 查看全卡与外观设置。预览版 0.9.0-preview.17 的狂野收藏有 6,541 个普通构筑编号，4,184 个进入对战候选池。可用随包的 `deck_diagnose` 逐张检查暂缺的规则。支持范围按具体卡牌和规则版本核验。已能保存一段代码不保证其中的卡全部能进入对战。所有公开安装包必须保留牌表及用户数据的完整性检查。若出现问题，请先在「工具」页导出脱敏排障包。不要公开上传游戏文件、玩家码、个人存档或未脱敏日志。
+本版验证的 Windows 游戏构建为 37.2.0.258741。6,544 个独立构筑印刷、617 个等效历史印刷进入狂野规则候选，具体能否参战还取决于职业、格式、主副牌、开局和房规。逐张测试不能覆盖所有卡牌组合、鼠标操作与显示效果。请用 `deck_diagnose` 检查整套牌。遇到问题可在「工具」页导出脱敏排障包。不要上传原版游戏、玩家码、存档或原始日志。
 
 本版中「吸血药膏」保留 1 费，默认使当前武器获得持续吸血。普通换武器不会继承，「弑君」按保留附魔的规则处理。详见[玩家指引](docs/free/PLAY.md)。
+
+## 本版新增
+
+- 牌库支持多选、拖放排序、批量导出和可恢复删除。
+- 匹配包含普通模式与标准、狂野两条天梯。约战等待时可修改套牌，对局仍保留时可重新连接。
+- 游戏内可用 F7 调整当前存档，F12 打开谜题。桌面练习仍可单独使用。
+- 本仓公开开发改动和玩家发行包。每个发行版本只维护一套程序，下载站提供同一份内容。
 
 ## 代码与来源
 

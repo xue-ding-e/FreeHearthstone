@@ -76,11 +76,21 @@ $revision = git rev-parse HEAD
 
 发行时两站都上传三个程序包，在 Release 顶部先列出单文件入口，标明三者任选其一。匿名回读并逐一核对字节数和 SHA-256。任何一个程序未完成校验都不能作为本版完整交付。构建过程不签发更新清单、不推送、不部署。
 
-给已有公开版补充入口时，从对应的公开源码分支构建。使用 `installer/Build-FreePortable.ps1 -Archive <原始ZIP> -Version <原版本> -ExpectedSha256 <原摘要> -SignedFeed <该版windows-x64.txt> -Output <新目录>`，入口会额外核验内嵌的签名清单。保留原标签、ZIP 和原有校验附件，在发行说明中单独写明新增 EXE 的 SHA-256 和入口源码提交。更新清单签名与外层 EXE 的 Windows 代码签名分开核对。
+### 签发和发布
+
+在已获授权、持有原发布身份的 Windows 电脑上，从刚才构建的同一干净公开提交执行下列命令。`FH_PUBLISH` 指向新的工作目录，`FH_SIGNING_KEY` 只用于选择本机已有的不可导出签名身份。不要向他人发送密钥或把签名身份写进项目。
+
+```powershell
+& ./installer/Complete-FreeRelease.ps1 -InputDelivery "$env:FH_STAGE/delivery" -Output $env:FH_PUBLISH -SigningKeyName $env:FH_SIGNING_KEY
+```
+
+脚本逐项回读 ZIP 和清单，校验发布身份，生成签名版本清单，再以同一 ZIP 和凭据重建两个入口。只发布 `FH_PUBLISH/delivery` 中核验过的两个 EXE、ZIP、BUILD.json、SHA256SUMS.txt 和 windows-x64.txt。两站使用同一内容，公开仓保留开发阶段的线性提交。签名覆盖 ZIP 更新清单，外层 Windows 代码签名另行核对。
+
+站点配置中用 `release_tag`、`release_digest`、`portable_digest` 和 `setup_digest` 记录标签及三项 SHA-256。主按钮默认下载单文件版，页面另有完整 ZIP 和安装向导。没有后两项时，保留旧版 ZIP 页面。
 
 ### 全量单卡功能回归
 
-候选版的 `-Distribution` 会在私有构建目录单独编译 `NativeMatchTests.dll`，再用 `python -X utf8 -B tools/verify_native_printings.py <本次测试程序集> <固定版本简体卡表> <新报告目录> --jobs 4` 按 DBF 排序分组。每个印刷使用独立功能夹具，验证原生选项、实际出牌记录、选择续接和读档。以每组预期的完整 ID 顺序检查缺失、错序和重复。任一失败、跳过或空报告都会中止出包。覆盖表记录汇总，测试程序集、原始卡表和分组日志留在本机。此测试不操作玩家游戏，不比较胜率。组合效果、真实鼠标预测和动画仍需专项验收。
+发行构建的 `-Distribution` 会在私有构建目录单独编译 `NativeMatchTests.dll`，再用 `python -X utf8 -B tools/verify_native_printings.py <本次测试程序集> <固定版本简体卡表> <新报告目录> --jobs 4` 按 DBF 排序分组。每个印刷使用独立功能夹具，验证原生选项、实际出牌记录、选择续接和读档。以每组预期的完整 ID 顺序检查缺失、错序和重复。任一失败、跳过或空报告都会中止出包。覆盖表记录汇总，测试程序集、原始卡表和分组日志留在本机。此测试不操作玩家游戏，不比较胜率。组合效果、真实鼠标预测和动画仍需专项验收。
 
 在持有本机经典目录的 Windows 验收机上，可同时指定 `-ClassicCache <经典卡表文件>`。程序在独立进程读取该表，以固定版本 ID、DBF 和卡牌类型逐项核对已收藏范围的出牌结果。包内只放汇总数字。本机经典目录及测试报告明细不进入发行包，未提供该参数时不计入经典验收。
 
@@ -94,7 +104,7 @@ $revision = git rev-parse HEAD
 
 普通部署使用 `SoloStone.Server.Host` 及 `SoloStone.Platform`，参见 [运维说明](../SERVER-OPERATIONS.md)。启用游戏内投影的运营者在自己的可信环境内构建 `server/native/SoloStone.NativePlatform`，并自行提供合法的本地参考程序集。加密主机模式只在玩家显式选择时临时启动，两个席位用不同的会话能力，临时 TLS 证书和棋盘验签身份由本次邀请绑定，主机退出即失效。
 
-公共站点采用 `release_tag` 与 `release_digest` 指定已发布版本。下载路由只重定向，`/hs/play` 单独鉴权。更新顺序是双站上传、匿名回读、签署清单、发布清单、切换网关、分别检查 301 和受邀 WSS。若资源不可用，保持旧版本并回退路由。旧版的本地文件模式保留作兼容。
+双站发布后核对六个附件。签名清单写入公开仓 `updates/windows-x64.txt` 前，确认两个站点的 ZIP 均与清单一致。切换网关和规则服务之前备份配置、程序指针与服务端状态，核验无活动对局。新版本页面用不缓存的 302 跳转至固定发布站。旧版入口继续支持下载 ZIP，受邀游戏连接单独鉴权。
 
 ## 开发接口
 
