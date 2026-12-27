@@ -1,5 +1,31 @@
 # FreeHearthstone 公开发行记录
 
+## FreeHearthstone 0.9.0-preview.20 · Windows x64
+
+普通玩家请下载 [CNB 单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) 或 [GitHub 单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe)，退出旧平台后双击启动。
+
+需要安装向导可选 [CNB](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe) 或 [GitHub](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe)。完整目录和命令行工具可选 [CNB ZIP](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip) 或 [GitHub ZIP](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip)。
+
+联机各方请使用同一版本。程序不含游戏本体，首次启动默认离线，受邀站点仍需单独获得登录权限。
+
+### 记住受邀服登录信息
+
+- 在受邀服登录窗口勾选「在本机记住此服昵称和测试码」。玩家身份确认通过后，Windows 会按当前用户加密保存这两项信息。下次主动进入同一服务器，游戏就绪后自动尝试一次。
+- 打开「连接方式 → 对战服 → 清除登录记录」即可忘记当前服务器。测试码被拒绝后重新输入。断网、超时和服务器繁忙时保留记录。
+- 记录按服务器地址、端口和棋盘公钥隔离。离线模式、好友主机临时邀请和本地备份不包含这些登录信息。在共用电脑上请勿勾选。
+- 新增自建网关的可选账号认证接口与账号文件生成工具，默认关闭。现有受邀服继续验证原玩家码，无需注册或输入战网密码。
+
+[玩家登录说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.20/docs/free/PLAY.md) · [自建服务器开发说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.20/docs/free/GATEWAY-ACCESS.md)
+
+| 文件 | 字节 | SHA-256 |
+|---|---:|---|
+| FreeHearthstone-Portable.exe | 111446016 | 31010114476ed4a8b46ed8222a7c86dcd16f01fa24bf343683599ad8a0f936bf |
+| FreeHearthstone-Setup.exe | 111467008 | be8648c9873288cf9f0599c4f5934107f94d1e3d2456dec67bb95b103a6d4b6c |
+| FreeHearthstone-Windows-x64.zip | 111357468 | 8cbf0d4b7d85490ef49742e717e8ec1dca8a4905e90e84f010ae8211c5671236 |
+| SHA256SUMS.txt | 285 | b6edcfef2d3fff8f63a5b4a096d7e96fa09d97b68d685b8761343c763e07c2aa |
+| BUILD.json | 5169 | 9ebff5fd119096f26a12bf18a8e4f725e58d2f0f6f66fcd057a91d9902db6bae |
+| windows-x64.txt | 645 | f9a3190c6d1c49a0075e14a7ac517d1c3423fb27d264bcc7bfdf19f0592223b7 |
+
 ## FreeHearthstone 0.9.0-preview.19 · Windows x64
 
 **第一次使用，只下 FreeHearthstone-Portable.exe。** 选一个站点，下载后双击即可打开平台，不用手动解压。
