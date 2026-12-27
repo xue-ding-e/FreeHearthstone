@@ -61,6 +61,7 @@ fn released_invites_and_live_update_prompts_do_not_interfere() {
     s.ticket = SecretInput::new(format!("FH1.{}", "a".repeat(196)));
     s.login();
     assert!(s.ticket.is_empty() && !s.pending_login);
+    assert_eq!(sent().last().unwrap().split('\t').count(), 3, "direct invite must keep the helper protocol");
     s.event("peer-ready\t1", &mut tx);
     s.event("offline\tclosed", &mut tx);
     assert!(!s.settings.guest_ready && !s.live);
@@ -2000,4 +2001,82 @@ fn release_pipeline_chooses_mode_and_only_applies_a_staged_release() {
     clear_sent();
     press(&mut r, "update-rollback");
     assert_eq!(sent().first().map(String::as_str), Some("release-rollback"));
+}
+
+#[test]
+fn remembered_login_requires_consent_and_is_scoped_to_the_saved_gateway() {
+    for (w, h) in [(1060., 684.), (1360., 838.), (1700., 960.)] {
+        let mut r = rt(false, w, h);
+        r.update(|s, tx| {
+            s.event("connection\tgateway\thub.example\thub.example\t0\thub.example,alt.example", tx);
+            s.event("game\tready", tx);
+            s.event("login\t{\"rejected\":false}", tx);
+            s.who = TextEdit::new("测试玩家");
+            s.ticket = SecretInput::new("b".repeat(24));
+        });
+        frame(&mut r);
+        let checkbox = el(&r, "remember-login");
+        assert_eq!(checkbox.role, "checkbox");
+        assert!(box_inside(checkbox.rect, el(&r, "dialog-body").rect));
+        visible_button(&r, "submit-login", w, h);
+        assert!(!r.state.remember_access);
+        clear_sent();
+        press(&mut r, "remember-login");
+        assert!(r.state.remember_access && sent().is_empty());
+        texts_fit(&r, "dialog-body", &["在本机记住此服昵称和测试码", "加密保存，下次进入此服自动连接。共用电脑请勿勾选。"]);
+        press(&mut r, "submit-login");
+        assert!(r.state.ticket.is_empty() && !r.state.remember_access);
+        let cmd = sent();
+        assert_eq!(cmd.len(), 1);
+        assert_eq!(cmd[0].split('\t').count(), 4);
+        assert!(cmd[0].ends_with("\t1"));
+        r.update(|s, tx| {
+            s.settings.label = format!("{}.{}.{}.{}:18443", "w".repeat(63), "x".repeat(63), "y".repeat(63), "z".repeat(61));
+            s.event("login\t{\"rejected\":true}", tx)
+        });
+        frame(&mut r);
+        assert!(!r.state.remember_access && r.state.ticket.is_empty() && r.state.hint.contains("未通过"));
+        assert!(box_inside(el(&r, "dialog-body").rect, [0., 0., w, h]));
+        let shown: String = texts_within(&r, "login-site-full").iter()
+            .filter_map(|item| item.text.as_deref()).collect();
+        assert_eq!(shown, r.state.settings.label);
+        visible_button(&r, "submit-login", w, h);
+        press(&mut r,"remember-login");
+        press(&mut r,"dismiss");
+        assert!(!r.state.remember_access);
+        r.update(|s, tx| {
+            s.event("offline\tclosed",tx);
+            s.event("connection\tgateway\thub.example\thub.example\t0\thub.example,alt.example,third.example,fourth.example\t\t\t0\thub.example\t\t1", tx);
+            crate::settings::open(s);
+        });
+        frame(&mut r);
+        assert!(r.state.who.text.is_empty() && r.state.settings.remembered_access);
+        assert!(box_inside(el(&r,"dialog-body").rect, [0.,0.,w,h]));
+        visible_button(&r, "credential-forget", w, h);
+        visible_button(&r, "site-save", w, h);
+        clear_sent();
+        press(&mut r, "credential-forget");
+        visible_button(&r, "forget-confirm", w, h);
+        press(&mut r, "forget-cancel");
+        assert!(sent().is_empty());
+        press(&mut r, "preset-use-1");
+        assert!(r.find("credential-forget").is_none(), "the pending new address must not describe the current profile");
+        press(&mut r, "preset-use-0");
+        press(&mut r, "credential-forget");
+        press(&mut r, "forget-confirm");
+        assert_eq!(sent(), vec!["credential-forget\thub.example".to_string()]);
+        r.update(|s, tx| s.event("connection\tgateway\thub.example\thub.example\t0\thub.example", tx));
+        frame(&mut r);
+        assert!(r.find("credential-forget").is_none());
+        r.update(|s, tx| {
+            s.remember_access = true;
+            s.who = TextEdit::new("旧服昵称");
+            s.ticket = SecretInput::new("a".repeat(24));
+            s.event("connection\tjoin\t192.0.2.1:17890\t主机", tx);
+            s.event("login\t{}", tx);
+        });
+        frame(&mut r);
+        assert!(r.find("remember-login").is_none());
+        assert!(r.state.ticket.is_empty() && r.state.who.text.is_empty() && !r.state.remember_access);
+    }
 }

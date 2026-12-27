@@ -228,6 +228,20 @@ internal static class UiCheck
     private static int Main(string[] args)
     {
         if (args is ["--referee-live",var lab])return RefereeWindow(lab);
+        if (args is ["--test-gateway-login"])
+        {
+            // Disposable pipe peer for installer QA. Uses the production prompt and
+            // post-identity notification, with no game, contacts, network or real user.
+            const string testSession = "login-check";
+            Environment.SetEnvironmentVariable("HOU_ARENA_SESSION",testSession);
+            ArenaWire.Accept(testSession);
+            if (!ArenaWire.Attached) return 3;
+            var login = new GatewayLogin("login.example",linked:true);
+            if (login.BoardPin == null || !login.Prompt() || login.PlayerName != "联调玩家") return 4;
+            login.ConfirmIdentity();
+            login.ConfirmIdentity();
+            return 0;
+        }
         if (args is ["--test-arena-streams"])
         {
             const string testSession = "isolated-stdio";

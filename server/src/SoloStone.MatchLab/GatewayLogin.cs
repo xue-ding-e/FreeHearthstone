@@ -5,7 +5,7 @@ using static SoloStone.MatchLab.LabStyle;
 
 namespace SoloStone.MatchLab;
 
-// The test credential lives only in the player process. No command-line code, local profile or game hook.
+// The launcher owns opt-in persistence. This helper accepts only a three-field private pipe message.
 internal sealed class GatewayLogin
 {
     private readonly string host;
@@ -25,6 +25,16 @@ internal sealed class GatewayLogin
         InitialMode="standard_casual";
     }
     private string ticket = "";
+    private bool awaitingConfirmation;
+
+    // The parent has a pending opt-in only for this invocation of the login form.
+    // Do not repeat its confirmation on refresh, on later matches or after a disconnect.
+    internal void ConfirmIdentity()
+    {
+        if (!awaitingConfirmation || !ArenaWire.Attached || Direct || Rejected) return;
+        awaitingConfirmation = false;
+        ArenaWire.Send("gateway-confirmed", new { });
+    }
     internal string Host => host;
     internal string ResumeScope => LinkedResumeStore.Scope(host, Direct ? (guest ? "guest" : "host") : "gateway", BoardPin);
     internal bool Rejected { get; private set; }
@@ -106,6 +116,7 @@ internal sealed class GatewayLogin
                 PlayerName = nick.Trim();
                 InitialMode = "standard_casual";
                 ticket = secret;
+                awaitingConfirmation = true;
                 Rejected = false;
                 BoardLog.Current?.Record(BoardEvent.LoginSubmitted);
                 return true;
@@ -187,12 +198,13 @@ internal sealed class GatewayLogin
             }
         }
         try { return await WebSocketMatchTransport.ConnectAsync(host, ticket, rulesets, token, PlayerIdentity.AssignmentClient); }
-        catch (InvalidDataException error)
+        catch (GatewayAccessDeniedException error)
         {
             BoardLog.Current?.Record(BoardEvent.ConnectDenied, error: error);
             Rejected = true;
             ticket = "";
-            throw;
+            awaitingConfirmation = false;
+            throw new InvalidDataException("测试码未通过，请重新输入。", error);
         }
     }
 }

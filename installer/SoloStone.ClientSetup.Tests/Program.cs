@@ -4,6 +4,11 @@ using System.Reflection.PortableExecutable;
 using System.Text;
 using SoloStone.ClientSetup;
 
+if (args is ["--verify-gateway-login", var helper])
+{
+    await GatewayMemoryChecks.VerifyPipe(helper);
+    return;
+}
 if (args is ["--inspect-update-feed"])
 {
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));

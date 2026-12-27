@@ -31,6 +31,7 @@ internal sealed partial class BoardSetupForm
         }
     }
     private bool uiReady, waitingLogin;
+    private readonly GatewayLoginMemory gatewayMemory = new(ConnectionProfiles.Home);
     private string? guestInvite;
     // Guest direct mode: the invite this launcher already passed to a running helper is kept in
     // memory only (never written to disk, logs or the Arena channel). When the game/helper
@@ -384,6 +385,7 @@ internal sealed partial class BoardSetupForm
         Shown += (_, _) => { if (arena != null) Hide(); };
         FormClosed += (_, _) =>
         {
+            gatewayMemory.Reset();
             ReleaseRoom(false);
             CloseWorkshop();
             automation?.Cancel();
@@ -423,6 +425,9 @@ internal sealed partial class BoardSetupForm
             throw new BootFailure(244, "游戏已在登录前退出。");
         var helper = new Process { StartInfo = info, EnableRaisingEvents = true };
         var finished = observer.Ended;
+        gatewayMemory.Reset();
+        var site = profiles.Selected;
+        bool invited = QuickPlay.PublicArena && site.Mode == "gateway";
         helper.OutputDataReceived += (_, e) =>
         {
             if (e.Data is not { Length: > 7 and <= 1048576 } line || !line.StartsWith("@arena\t",StringComparison.Ordinal)) return;
@@ -436,22 +441,50 @@ internal sealed partial class BoardSetupForm
                         json.EndsWith("}",StringComparison.Ordinal) && !json.Any(char.IsControl)?json:null;
                     return;
                 }
+                if (invited && line == "@arena\tgateway-confirmed\t{}")
+                {
+                    string notice = gatewayMemory.Confirm(site);
+                    if (notice.Length != 0) { PublishConnections(); ArenaSend("info", notice); }
+                    return;
+                }
+                if (invited && line == "@arena\tproblem\t{\"denied\":true}" && playerChannel != null)
+                {
+                    string warning = gatewayMemory.Denied(site);
+                    PublishConnections();
+                    if (warning.Length != 0) ArenaSend("info", warning);
+                    // The helper has one stdio reader. Reuse its retry command to open
+                    // a fresh manual prompt. A rejected code is never retried automatically.
+                    WriteLine(playerChannel, "retry");
+                    return;
+                }
                 if (line.StartsWith("@arena\tlogin\t",StringComparison.Ordinal))
                 {
+                    bool rejected = line.IndexOf("\"rejected\":true", StringComparison.Ordinal) >= 0;
                     if (profiles.Selected.Mode == "host" && roomNickname != null && RoomAlive &&
-                        roomAddress == profiles.Selected.Address && line.IndexOf("\"rejected\":true", StringComparison.Ordinal) < 0)
+                        roomAddress == profiles.Selected.Address && !rejected)
                     {
                         _ = ConnectHost(roomNickname,teamRoom);
                         return;
                     }
                     if (profiles.Selected.Mode == "join" && guestJoinConnect != null &&
                         guestJoinAddress == profiles.Selected.Address &&
-                        line.IndexOf("\"rejected\":true", StringComparison.Ordinal) < 0 && playerChannel != null)
+                        !rejected && playerChannel != null)
                     {
                         // Same host endpoint and an already accepted invite: reconnect silently;
                         // the MatchLab helper's own persisted ticket resumes the previous match.
                         WriteLine(playerChannel, guestJoinConnect);
                         return;
+                    }
+                    if (invited && playerChannel != null)
+                    {
+                        var saved = gatewayMemory.Offer(site, rejected, out string warning);
+                        if (warning.Length != 0) ArenaSend("info", warning);
+                        if (saved != null)
+                        {
+                            waitingLogin = false;
+                            WriteLine(playerChannel, saved);
+                            return;
+                        }
                     }
                     waitingLogin = true;
                     if (arena is { HasExited: false }) { arena.Refresh(); ActivateWindow(arena.MainWindowHandle); }
@@ -463,6 +496,7 @@ internal sealed partial class BoardSetupForm
         helper.Exited += (_, _) => Dispatch(() =>
         {
             if (linkedPlayer != helper) return;
+            gatewayMemory.Reset();
             playerView=null;
             guestInvite=null;
             ArenaSend("peer-ready","0");
@@ -485,6 +519,7 @@ internal sealed partial class BoardSetupForm
             finished.Register(() => Dispatch(() =>
             {
                 if (boundGame != observer) return;
+                gatewayMemory.Reset();
                 log.Record(BoardEvent.GameWatchExited);
                 boundGame = null;
                 playerView=null;
@@ -527,7 +562,7 @@ internal sealed partial class BoardSetupForm
                 await BackupCommand(args);
                 return;
             }
-            if (args[0]=="automation" || args[0]=="connection" || args[0]=="preset" ||
+            if (args[0]=="automation" || args[0]=="connection" || args[0]=="preset" || args[0]=="credential-forget" ||
                 args[0].StartsWith("preset-", StringComparison.Ordinal) || args[0].StartsWith("release-", StringComparison.Ordinal))
             {
                 await DistributionCommand(args);
@@ -553,22 +588,43 @@ internal sealed partial class BoardSetupForm
                     consent?.TrySetResult(args.Length != 2 ? null : args[1] switch { "yes" => true, "no" => false, _ => (bool?)null });
                     return;
                 case "connect":
-                    if (waitingLogin && args.Length == 3 && args[1].Length is > 0 and <= 24 &&
-                        (profiles.Selected.Mode switch { "host" => args[2] is "host" or "team-host", "join" => args[2].Length==200, _=>args[2].Length==24 }))
+                    if (!waitingLogin || playerChannel == null || linkedPlayer is not { HasExited: false } ||
+                        boundGame == null || boundGame.Ended.IsCancellationRequested) return;
+                    if (QuickPlay.PublicArena && profiles.Selected.Mode == "gateway")
                     {
-                        if (profiles.Selected.Mode == "host")
+                        string? submitted = gatewayMemory.Submit(profiles.Selected, args, out string warning);
+                        if (warning.Length != 0) ArenaSend("info", warning);
+                        if (submitted == null)
                         {
-                            await ConnectHost(args[1],args[2]=="team-host");
+                            ArenaSend("login", "{\"invalid\":true}");
                             return;
                         }
-                        if (profiles.Selected.Mode == "join" && IsCapability(args[2]))
-                        {
-                            guestJoinConnect = line;
-                            guestJoinAddress = profiles.Selected.Address;
-                        }
                         waitingLogin = false;
-                        WriteLine(playerChannel,line);
+                        WriteLine(playerChannel, submitted);
+                        return;
                     }
+                    if (args.Length != 3 || !GatewayLoginMemory.ValidName(args[1]))
+                    {
+                        ArenaSend("login", "{\"invalid\":true}");
+                        return;
+                    }
+                    if (profiles.Selected.Mode == "host" && args[2] is "host" or "team-host")
+                    {
+                        await ConnectHost(args[1],args[2]=="team-host");
+                        return;
+                    }
+                    if (profiles.Selected.Mode == "join" && IsCapability(args[2]))
+                    {
+                        guestJoinConnect = line;
+                        guestJoinAddress = profiles.Selected.Address;
+                    }
+                    else if (QuickPlay.PublicArena || args[2].Length != 24)
+                    {
+                        ArenaSend("login", "{\"rejected\":true}");
+                        return;
+                    }
+                    waitingLogin = false;
+                    WriteLine(playerChannel, line);
                     return;
                 case "peer-copy":
                     if (profiles.Selected.Mode=="host" && guestInvite!=null && boundGame is { } game &&

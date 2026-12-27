@@ -301,7 +301,28 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         }
         crate::backup::event(s, &["backup-preview-done"]);
     }),
+    ("login-remember", |s| {
+        home_gateway(s);
+        s.pending_login = true;
+        s.live = true;
+        s.remember_access = true;
+        s.modal = Modal::Login;
+    }),
+    ("gateway-saved", |s| {
+        home_gateway(s);
+        s.settings.presets.extend(["cup.example".into(), "friends.example:18443".into(), "test.example".into()]);
+        s.settings.builtin.push("hub.example".into());
+        s.settings.remembered_access = true;
+        crate::settings::open(s);
+    }),
+    ("gateway-forget", |s| {
+        home_gateway(s);
+        s.settings.remembered_access = true;
+        crate::settings::open(s);
+        s.settings.confirm_forget = true;
+    }),
     ("login", |s| {
+        home_gateway(s);
         s.pending_login = true;
         s.live = true;
         s.ready = true;
@@ -326,7 +347,7 @@ const COPY_ROOT: &str = r"C:\ProgramData\SoloStoneBoard-0123456789abcdef0123\Sol
 /// A chosen base still gets the per-account SoloStoneBoard-<hash>\SoloStoneMods layout.
 pub(crate) const CUSTOM_COPY_ROOT: &str =
     r"D:\FreeHearthstone\SoloStoneBoard-0123456789abcdef0123\SoloStoneMods";
-const VERSION: &str = "0.9.0-preview.18";
+const VERSION: &str = "0.9.0-preview.20";
 const SESSION_LOG: &str = "FreeHearthstone-20261225-000000-0000000000.txt";
 /// Shared starting point for preview states: a prepared launcher that has answers for `config`.
 fn base(s: &mut State) {

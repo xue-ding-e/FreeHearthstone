@@ -1394,6 +1394,21 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     // page; dialogs own input while open. Keyboard history/refresh/search keys live in shortcuts.rs.
     root.on_button(crate::shortcuts::button)
 }
+// Show the complete destination before sending a code. Explicit breaks also
+// handle a single long DNS label which a word wrapper cannot split.
+fn login_destination(s: &State) -> El {
+    let label = &s.settings.label;
+    if s.settings.kind != "gateway" || label.len() <= 36 {
+        return muted(format!("游戏已就绪   ·   {label}"));
+    }
+    let mut site = col().key("login-site-full").w_full().gap(1.);
+    let characters: Vec<_> = label.chars().collect();
+    for chunk in characters.chunks(32) {
+        site = site.child(muted(chunk.iter().collect::<String>()));
+    }
+    site
+}
+
 fn dialog(s: &State, w: f32, h: f32) -> El {
     let overlay = el()
         .key("dialog")
@@ -1408,6 +1423,8 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
         (660., 22., 10.)
     } else if prepare {
         (580., 24., 12.)
+    } else if s.modal == Modal::Login && s.settings.label.len() > 36 {
+        (496., 22., 12.)
     } else if s.modal == Modal::Connection {
         (652., 22., 11.)
     } else if matches!(s.modal, Modal::Release | Modal::Update) {
@@ -1466,6 +1483,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
                     }
                     s.modal = Modal::None;
                     s.ticket.clear_and_hide();
+                    s.remember_access = false;
                 }),
         );
     }
@@ -1482,7 +1500,7 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
         Modal::Connection => body=crate::settings::connection(body,s),
         Modal::Login => {
             body = body
-                .child(muted(format!("游戏已通过启动检查   ·   {}",s.settings.label)))
+                .child(login_destination(s))
                 .child(
                     col()
                         .gap(8.)
@@ -1534,9 +1552,28 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
                                 .radius(4.),
                         )
                 })
+                .child(if s.settings.kind == "gateway" {
+                    let checked = s.remember_access;
+                    let mut mark = el().size(21., 21.).center().radius(5.)
+                        .border(1.5, c(if checked { AMBER } else { 0x8a6749 }))
+                        .fill(c(if checked { 0x57381d } else { 0x2b180f }));
+                    if checked {
+                        mark = mark.child(glyph("check", AMBER));
+                    }
+                    let label = "在本机记住此服昵称和测试码";
+                    active(bar().gap(9.).px(5.).h(34.).radius(5.))
+                        .key("remember-login")
+                        .label(label)
+                        .role("checkbox")
+                        .a11y_selected(checked)
+                        .child(mark)
+                        .child(t(label, 14., 600., if checked { GOLD } else { INK }))
+                        .on_press(|s: &mut State| s.remember_access = !s.remember_access)
+                } else { el() })
                 .child(t(
                     if s.hint.is_empty() {
-                        match s.settings.kind.as_str() { "host"=>"对局中游戏中断时，请保留平台，240 秒内可重连。","join"=>"仅接受认识的好友发来的邀请。",_=>"无需战网账号。测试码仅在本次连接中使用。" }
+                        match s.settings.kind.as_str() { "host"=>"对局中游戏中断时，请保留平台，240 秒内可重连。","join"=>"仅接受认识的好友发来的邀请。","gateway" if s.remember_access => "加密保存，下次进入此服自动连接。共用电脑请勿勾选。",
+                            _ => "仅用于本次连接，无需战网账号。" }
                     } else {
                         &s.hint
                     },

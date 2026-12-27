@@ -214,6 +214,7 @@ pub struct State {
     pub assistant_gone: bool,
     pub who: TextEdit,
     pub ticket: SecretInput,
+    pub remember_access: bool,
     pub query: TextEdit,
     pub hint: String,
     pub session_log: String,
@@ -266,6 +267,7 @@ impl Default for State {
             assistant_gone: false,
             who: TextEdit::new(""),
             ticket: SecretInput::default(),
+            remember_access: false,
             query: TextEdit::new(""),
             hint: String::new(),
             session_log: String::new(),
@@ -638,7 +640,12 @@ impl State {
             } else if key.len() != 24 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return false;
             }
-            send(&format!("connect\t{name}\t{key}"));
+            // Saving is a launcher-only choice. Host and guest messages keep their original shape.
+            if self.settings.kind == "gateway" && self.remember_access {
+                send(&format!("connect\t{name}\t{key}\t1"));
+            } else {
+                send(&format!("connect\t{name}\t{key}"));
+            }
             true
         });
         if !valid {
@@ -651,6 +658,7 @@ impl State {
             return;
         }
         self.ticket.clear_and_hide();
+        self.remember_access = false;
         self.modal = Modal::None;
         self.pending_login = false;
         self.reconnect = false;
@@ -747,6 +755,8 @@ impl State {
                 self.desk = Value::Null;
                 self.modal = Modal::None;
                 self.ticket.clear_and_hide();
+                self.who = TextEdit::new("");
+                self.remember_access = false;
                 self.notice(field(1));
             }
             "assistant-exit" => {
@@ -754,10 +764,15 @@ impl State {
                 self.pending_login = false;
                 self.modal = Modal::None;
                 self.ticket.clear_and_hide();
+                self.remember_access = false;
                 self.notice(field(1));
             }
             "login" => {
-                self.hint = if field(1).contains("true") {
+                self.remember_access = false;
+                self.ticket.clear_and_hide();
+                self.hint = if field(1).contains("\"invalid\":true") {
+                    "请检查昵称和测试码，昵称不能含隐藏的格式字符"
+                } else if field(1).contains("\"rejected\":true") {
                     if self.settings.kind == "join" {
                         "邀请未通过，请重新粘贴"
                     } else {

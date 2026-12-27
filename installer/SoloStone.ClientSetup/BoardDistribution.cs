@@ -48,7 +48,8 @@ internal sealed partial class BoardSetupForm
         }));
         ArenaSend("connection",choice.Mode,choice.Address,choice.Label,profiles.Automation?"1":"0",
             string.Join(",",profiles.Presets.Select(x=>x.Address)),profiles.Notice,
-            statuses,probing?"1":"0",string.Join(",",profiles.Builtin),presetAck);
+            statuses,probing?"1":"0",string.Join(",",profiles.Builtin),presetAck,
+            gatewayMemory.Exists(choice) ? "1" : "0");
     }
     private bool StagedFor(SignedUpdates? release)
     {
@@ -406,16 +407,27 @@ internal sealed partial class BoardSetupForm
                     ArenaSend("info","已保存预设站点 "+added.Address+"。");
                     return;
                 case "preset-remove" when args.Length==2:
+                    var removed = profiles.Presets.FirstOrDefault(p => p.Address == ConnectionChoice.Site(args[1]));
                     profiles.RemovePreset(args[1].Trim());
+                    bool erased = removed == null || gatewayMemory.Forget(removed);
                     probeResults.Remove(ConnectionChoice.Site(args[1].Trim()));
                     presetAck=ConnectionChoice.Site(args[1].Trim()); PublishConnections(); presetAck="";
-                    ArenaSend("info","已删除预设站点 "+ConnectionChoice.Site(args[1].Trim())+"。");
+                    ArenaSend("info",erased ? "已删除预设站点 "+ConnectionChoice.Site(args[1])+" 及其本机登录记录。" :
+                        "已删除预设站点，但无法清除本机登录记录。请检查本机权限。");
                     return;
                 case "preset-reset":
                     profiles.RestoreBuiltinPresets();
                     probeResults.Clear();
                     presetAck="*"; PublishConnections(); presetAck="";
                     ArenaSend("info","已恢复内置预设站点。");
+                    return;
+                case "credential-forget" when args.Length == 2:
+                    if (profiles.Selected.Mode != "gateway" || profiles.Selected.Address != args[1])
+                        throw new InvalidDataException("所选服务器已变更，请重新打开连接设置。");
+                    bool cleared = gatewayMemory.Forget(profiles.Selected);
+                    PublishConnections();
+                    ArenaSend("info",cleared ? "已清除该服务器的登录记录，下次进入时请重新输入。" :
+                        "清除登录记录失败，请检查本机权限。");
                     return;
                 case "release-check": await CheckRelease(true); return;
                 case "release-auto" when args.Length==2 && args[1] is "1" or "0":

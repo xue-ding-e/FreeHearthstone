@@ -27,6 +27,7 @@
     <Compile Include="../SoloStone.ClientSetup/ReleaseNotice.cs" Link="ReleaseNotice.cs" />
     <Compile Include="../SoloStone.ClientSetup/SignedUpdates.cs" Link="SignedUpdates.cs" />
     <Compile Include="../SoloStone.ClientSetup/ConnectionProfiles.cs" Link="ConnectionProfiles.cs" />
+    <Compile Include="../SoloStone.ClientSetup/GatewayLoginMemory.cs" Link="GatewayLoginMemory.cs" />
     <Compile Include="../SoloStone.ClientSetup/SiteProbe.cs" Link="SiteProbe.cs" />
     <Compile Include="../SoloStone.ClientSetup/UpdateInstall.cs" Link="UpdateInstall.cs" />
     <Compile Include="../SoloStone.ClientSetup/InstalledCopy.cs" Link="InstalledCopy.cs" />

@@ -332,6 +332,7 @@ internal sealed partial class SeatForm
                     if (roster.Self.Name != nickname.Text.Trim()) throw new InvalidDataException("unexpected_player_name");
                     self = roster.Self;
                     BoardLog.Current?.Record(BoardEvent.IdentityOnline);
+                    if (ArenaActive) gateway?.ConfirmIdentity();
                     StoreContacts();
                 }
                 if (self == null) return;

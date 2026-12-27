@@ -141,6 +141,7 @@ pub fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         if s.modal == Modal::Login {
             s.ticket.clear_and_hide();
+            s.remember_access = false;
         }
         s.modal = Modal::None;
         s.season_menu = false;

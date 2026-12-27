@@ -116,6 +116,7 @@ static class BackupChecks
             string outDir = Path.Combine(temp, "out");
             Directory.CreateDirectory(outDir);
             string full = Path.Combine(outDir, "full.fhb");
+            Write(Path.Combine(local, "FreeHearthstone", "GatewayAccess", "private.dat"), "excluded");
             store.Export(full, LocalBackup.Keys);
             Check(File.Exists(full) && new FileInfo(full).Length > 100, "backup archive not created");
             Check(!Directory.EnumerateFiles(outDir, "*.tmp").Any(), "export left a temporary file");
@@ -123,6 +124,7 @@ static class BackupChecks
             using (var zip = new ZipArchive(input, ZipArchiveMode.Read))
             {
                 var names = zip.Entries.Select(entry => entry.FullName).ToArray();
+                Check(!names.Any(file => file.Contains("GatewayAccess", StringComparison.OrdinalIgnoreCase)), "login record in backup");
                 Check(names.Contains("manifest.json") && names.Contains("payload/platform/FreeHearthstone/preferences.v1.json"), "known payload missing");
                 Check(names.Contains("payload/saves/saves/unlocked/profile.xml"), "save payload path not preserved");
                 Check(names.Contains("payload/host-rules/SoloStoneMatchLab/host-rules.json"), "host rules missing");

@@ -40,6 +40,7 @@ static class DistributionTests
                 Reject(()=>ConnectionChoice.Site(bad));
             Check(settings.Choice("gateway","WSS://examPle.org:443/hs/play","").Pin==pin);
             Check(settings.Choice("gateway","https://test.example:18443",pin).Address=="test.example:18443");
+            GatewayMemoryChecks.Run(home, settings, pin);
             foreach(var bad in new[]{"1:2","0.0.0.0:4567","192.0.2.1:0","192.0.2.1:65536","224.0.0.1:83","169.254.2.1:53"})
                 Reject(()=>settings.Choice("join",bad,""));
             settings.Save(settings.Choice("join","203.0.113.1:17890",""),false,true);

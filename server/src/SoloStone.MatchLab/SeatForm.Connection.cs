@@ -298,6 +298,7 @@ internal sealed partial class SeatForm : Form
                 resumeFailed = false;
                 resumeAttempts = 0;
                 PersistResume(saved);
+                if (resumed && ArenaActive) gateway?.ConfirmIdentity();
                 if (!joining && created && !practice.Checked) Invite?.Invoke(saved.MatchId, saved.Mode);
                 BoardLog.Current?.Record(fromTicket ? BoardEvent.ResumeRecovered : resumed ? BoardEvent.Recovered : BoardEvent.MatchReady);
                 if (resumed) Note("已恢复连接，以下为主机确认的最新状态。");

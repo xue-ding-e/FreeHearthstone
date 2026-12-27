@@ -34,6 +34,8 @@ pub struct Settings {
     pub preset_addr: TextEdit,
     pub preset_pin: TextEdit,
     pub preset_adding: bool,
+    pub remembered_access: bool,
+    pub confirm_forget: bool,
     // Update pipeline: the chosen install mode, whether a verified release is staged for it, and
     // the previous version kept for an explicit rollback.
     pub mode: String,
@@ -65,6 +67,8 @@ impl Default for Settings {
             preset_addr: TextEdit::new(""),
             preset_pin: TextEdit::new(""),
             preset_adding: false,
+            remembered_access: false,
+            confirm_forget: false,
             mode: "portable".into(),
             staged: false,
             previous: String::new(),
@@ -83,6 +87,7 @@ pub fn open_mode(s: &mut State, mode: &str) {
 fn open_as(s: &mut State, mode: &str) {
     let opts = &mut s.settings;
     opts.choice = mode.into();
+    opts.confirm_forget = false;
     opts.preset_adding = false;
     let value = if mode == opts.kind {
         opts.address.as_str()
@@ -147,6 +152,12 @@ pub fn event(s: &mut State, p: &[&str]) {
             }
         }
         "connection" => {
+            if opts.kind != f(1) || opts.address != f(2) {
+                s.who = TextEdit::new("");
+                s.ticket.clear_and_hide();
+                s.remember_access = false;
+            }
+            opts.confirm_forget = false;
             opts.kind = f(1).into();
             opts.address = f(2).into();
             opts.label = f(3).into();
@@ -184,6 +195,7 @@ pub fn event(s: &mut State, p: &[&str]) {
                 opts.preset_pin = TextEdit::new("");
                 opts.error.clear();
             }
+            opts.remembered_access = opts.kind == "gateway" && f(11) == "1";
             if !f(6).is_empty() {
                 s.notice(f(6));
             }
@@ -240,7 +252,7 @@ fn editor(s: &State, pin: bool) -> El {
         .label(label)
         .placeholder(
             if pin {
-                "预设站点留空即可"
+                "棋盘公钥（预设站点可留空，切勿填写私钥）"
             } else if s.settings.choice == "gateway" {
                 "域名或 HTTPS 地址"
             } else {
@@ -436,6 +448,7 @@ fn presets_section(mut body: El, s: &State) -> El {
             .gap(6.)
             .child(
                 key("选用", &format!("preset-use-{index}"), false, move |s| {
+                    s.settings.confirm_forget = false;
                     s.settings.entry = TextEdit::new(&use_address);
                     s.settings.pin = TextEdit::new("");
                     s.settings.error.clear();
@@ -495,6 +508,7 @@ pub fn connection(mut body: El, s: &State) -> El {
                 move |s| {
                     let opt = &mut s.settings;
                     opt.choice = mode.into();
+                    opt.confirm_forget = false;
                     opt.preset_adding = false;
                     opt.pin = TextEdit::new("");
                     opt.error.clear();
@@ -535,9 +549,43 @@ pub fn connection(mut body: El, s: &State) -> El {
         }
         body = body.child(editor(s, false));
         if opts.choice == "gateway" {
-            body = body
-                .child(muted("自建服务器请向管理员索取棋盘公钥，切勿填写私钥。"))
-                .child(editor(s, true));
+            let current = opts.remembered_access
+                && opts.entry.text.trim() == opts.address
+                && opts.pin.text.is_empty();
+            let mut hint = bar().w_full().gap(8.);
+            if current {
+                hint = hint.child(muted(if opts.confirm_forget {
+                    "下次进入此服需要重新填写昵称和测试码。"
+                } else {
+                    "已在本机记住此服昵称和测试码"
+                })).child(fill());
+                if opts.confirm_forget {
+                    hint = hint
+                        .child(key("保留记录", "forget-cancel", false, |s| {
+                            s.settings.confirm_forget = false;
+                        }).h(32.).px(11.))
+                        .child(key("确认清除", "forget-confirm", true, |s| {
+                            let site = &s.settings.address;
+                            if s.settings.remembered_access && s.settings.entry.text.trim() == site
+                                && s.settings.pin.text.is_empty() && !site.chars().any(char::is_control)
+                            {
+                                send(&format!("credential-forget\t{site}"));
+                                s.settings.confirm_forget = false;
+                            }
+                        }).h(32.).px(11.));
+                } else {
+                    hint = hint.child(key("清除登录记录", "credential-forget", false, |s| {
+                        s.settings.confirm_forget = true;
+                    }).h(32.).px(13.));
+                }
+            } else {
+                hint = hint.child(muted("自建服务器请向管理员索取棋盘公钥，切勿填写私钥。"));
+            }
+            body = if current {
+                body.child(editor(s, true)).child(hint)
+            } else {
+                body.child(hint).child(editor(s, true))
+            };
         } else {
             body = body.child(paragraph(
                 if opts.choice == "host" {
