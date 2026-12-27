@@ -211,9 +211,10 @@ internal sealed partial class MatchRegistry
         }
     }
 
-    private void CheckOrdinaryAdmission(Peer peer, string? playerId)
+    private void CheckOrdinaryAdmission(Peer peer, string? playerId, MatchRoom? resume = null)
     {
-        if (Reserved(peer)) throw new MatchException("challenge_pending");
+        if (Reserved(peer) && (resume?.Series == null || peer.Identity==null ||
+            resume.Series != ActiveEvent(peer.Identity.Id)?.Id)) throw new MatchException("challenge_pending");
         if (playerId?.StartsWith(PlayerIdentity.Prefix, StringComparison.OrdinalIgnoreCase) == true
             && playerId != peer.Identity?.Id) throw new MatchException("identity_required");
     }

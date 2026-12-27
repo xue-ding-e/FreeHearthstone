@@ -9,104 +9,115 @@ fn navigation(s: &State, width: f32) -> El {
         .h(58.)
         .px(if small { 12. } else { 20. })
         .fill(c(0x29160e));
-    for (id, arrow, enabled) in [
-        ("back", "back", !s.back.is_empty()),
-        ("forward", "next", !s.forward.is_empty()),
-    ] {
-        navbar = navbar.child(
-            active(
-                el().key(id)
-                    .label(if id == "back" { "后退" } else { "前进" })
-                    .size(30., 32.)
-                    .center()
-                    .radius(5.),
-            )
-            .child(glyph(arrow, if enabled { INK } else { 0x84634a }))
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-                tx.instant();
-                if id == "back" {
-                    s.go_back()
-                } else {
-                    s.go_next()
-                }
-            }),
-        );
-    }
-    navbar = navbar
-        .child(
-            bar().gap(10.).px(12.).window_drag().child(logo()).child(
-                col()
-                    .gap(0.)
-                    .child(t(
-                        "FreeHearthstone",
-                        if small { 15. } else { 18. },
-                        810.,
-                        GOLD,
-                    ))
-                    .child(t("对 战 平 台", 10., 650., 0xdab787)),
-            ),
-        )
-        .child(el().grow(1.).h_full().window_drag());
-    for page in Page::ALL {
-        let selected = page == s.page;
-        let w = if small { 57. } else { 73. };
-        let mut cell = el()
-            .key(format!("nav-{}", page.name()))
-            .label(page.name())
-            .role("tab")
-            .size(w, 58.)
-            .focusable(true)
-            .center()
-            .hover_fill(c(0x55321d))
-            .on_press(move |s: &mut State, tx: &mut Tx| {
-                tx.instant();
-                s.jump(page)
-            });
-        if selected {
-            cell = cell.gradient(c(0x472518), c(0x744222)).child(
-                el().absolute(7., 55.)
-                    .size(w - 14., 3.)
-                    .fill(c(AMBER))
-                    .shadow(0., 9., c(AMBER).alpha(0.65)),
+    if !s.events.isolated {
+        for (id, arrow, enabled) in [
+            ("back", "back", !s.back.is_empty()),
+            ("forward", "next", !s.forward.is_empty()),
+        ] {
+            navbar = navbar.child(
+                active(
+                    el().key(id)
+                        .label(if id == "back" { "后退" } else { "前进" })
+                        .size(30., 32.)
+                        .center()
+                        .radius(5.),
+                )
+                .child(glyph(arrow, if enabled { INK } else { 0x84634a }))
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    tx.instant();
+                    if id == "back" {
+                        s.go_back()
+                    } else {
+                        s.go_next()
+                    }
+                }),
             );
         }
-        navbar = navbar.child(cell.child(t(
-            page.name(),
-            18.,
-            if selected { 750. } else { 480. },
-            if selected { AMBER } else { 0xebcda1 },
-        )));
-    }
-    navbar = navbar.child(el().grow(1.).h_full().window_drag());
-    let fg = if s.online() {
-        AMBER
-    } else if s.live || s.busy {
-        GOLD
+        navbar = navbar
+            .child(
+                bar().gap(10.).px(12.).window_drag().child(logo()).child(
+                    col()
+                        .gap(0.)
+                        .child(t(
+                            "FreeHearthstone",
+                            if small { 15. } else { 18. },
+                            810.,
+                            GOLD,
+                        ))
+                        .child(t("对 战 平 台", 10., 650., 0xdab787)),
+                ),
+            )
+            .child(el().grow(1.).h_full().window_drag());
+        for page in Page::ALL.into_iter().chain([Page::Events]) {
+            let selected = page == s.page;
+            let w = if small { 51. } else { 65. };
+            let mut cell = el()
+                .key(format!("nav-{}", page.name()))
+                .label(page.name())
+                .role("tab")
+                .size(w, 58.)
+                .focusable(true)
+                .center()
+                .hover_fill(c(0x55321d))
+                .on_press(move |s: &mut State, tx: &mut Tx| {
+                    tx.instant();
+                    s.jump(page)
+                });
+            if selected {
+                cell = cell.gradient(c(0x472518), c(0x744222)).child(
+                    el().absolute(7., 55.)
+                        .size(w - 14., 3.)
+                        .fill(c(AMBER))
+                        .shadow(0., 9., c(AMBER).alpha(0.65)),
+                );
+            }
+            navbar = navbar.child(cell.child(t(
+                page.name(),
+                18.,
+                if selected { 750. } else { 480. },
+                if selected { AMBER } else { 0xebcda1 },
+            )));
+        }
+        navbar = navbar.child(el().grow(1.).h_full().window_drag());
+        let fg = if s.online() {
+            AMBER
+        } else if s.live || s.busy {
+            GOLD
+        } else {
+            MUTED
+        };
+        navbar = navbar.child(
+            active(bar().gap(8.).h(32.).px(11.).radius(4.).key("account"))
+                .child(dot(fg))
+                .child(t(
+                    if s.online() && !s.me().is_empty() {
+                        s.me().chars().take(7).collect::<String>()
+                    } else {
+                        s.running_label().to_string()
+                    },
+                    13.,
+                    600.,
+                    fg,
+                ))
+                .on_press(|s: &mut State| {
+                    if s.pending_login {
+                        s.modal = Modal::Login
+                    } else {
+                        s.jump(Page::Friends)
+                    }
+                }),
+        );
     } else {
-        MUTED
-    };
-    navbar = navbar.child(
-        active(bar().gap(8.).h(32.).px(11.).radius(4.).key("account"))
-            .child(dot(fg))
-            .child(t(
-                if s.online() && !s.me().is_empty() {
-                    s.me().chars().take(7).collect::<String>()
-                } else {
-                    s.running_label().to_string()
-                },
-                13.,
-                600.,
-                fg,
-            ))
-            .on_press(|s: &mut State| {
-                if s.pending_login {
-                    s.modal = Modal::Login
-                } else {
-                    s.jump(Page::Friends)
-                }
-            }),
-    );
+        navbar = navbar
+            .child(logo())
+            .child(t("FreeHearthstone   /   线下裁判台", 19., 760., GOLD))
+            .child(el().grow(1.).h_full().window_drag())
+            .child(muted("离线模式     "));
+    }
     for id in ["help", "min", "max", "close"] {
+        if id == "help" && s.events.isolated {
+            continue;
+        }
         navbar = navbar.child(
             el().size(if small { 32. } else { 39. }, 40.)
                 .center()
@@ -1264,6 +1275,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = (cx.window_width(), cx.window_height());
     let body_height = h - 58. - 39.;
     let body = match s.page {
+        Page::Events => crate::events::page(s, w, body_height),
         Page::Puzzles => crate::puzzles::page(s, w, body_height),
         Page::Tools => tools(s, w, body_height),
         Page::Home => home(s, w, body_height),
@@ -1334,6 +1346,20 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             0xc2aa92,
         ))
         .child(t(&s.settings.version, 11., 700., 0xcfb8a1));
+    if s.events.isolated {
+        footer = bar()
+            .w_full()
+            .h(39.)
+            .px(25.)
+            .fill(c(0x27160e))
+            .gap(12.)
+            .child(dot(AMBER))
+            .child(muted(
+                "本机禁选  ·  选择后需确认锁定  ·  Ctrl+F 搜索  ·  回车筛选",
+            ))
+            .child(fill())
+            .child(muted("记录只保存在裁判指定的文件中"));
+    }
     let mut root = col()
         .size(w, h)
         .fill(c(BG))
@@ -1480,7 +1506,12 @@ fn dialog(s: &State, w: f32, h: f32) -> El {
                         ),
                 )
                 .child(if s.settings.kind=="host" {
-                    paragraph("确认后在所选地址开启加密主机。点「复制邀请」，仅将本次邀请私发给对手。",15.,GOLD)
+                    col().gap(8.).child(bar().gap(8.)
+                        .child(tab("双人主机","duel-host",!s.team_host,|s:&mut State|s.team_host=false))
+                        .child(tab("赛事主机","team-host",s.team_host,|s:&mut State|s.team_host=true)))
+                        .child(paragraph(if s.team_host {
+                            "最多五名访客，共用本次邀请。主机保留完整回放，请仅邀请可信人员。"
+                        }else{"确认后在所选地址开启加密主机。点「复制邀请」，仅将本次邀请私发给对手。"},14.,GOLD))
                 }else{
                     col()
                         .gap(8.)

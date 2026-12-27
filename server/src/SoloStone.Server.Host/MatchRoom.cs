@@ -36,8 +36,9 @@ internal sealed partial class MatchRoom
     internal string RulesetId => info.RulesetId;
     private long Version => game?.Version ?? 0;
 
-    public MatchRoom(CreateMatchRequestDto create, RulesetCatalog catalog, RoomRulesDto platform, int reconnect, IMatchLog? log, IBoardFactory? projection)
+    public MatchRoom(CreateMatchRequestDto create, RulesetCatalog catalog, RoomRulesDto platform, int reconnect, IMatchLog? log, IBoardFactory? projection, long? tournamentSeed = null)
     {
+        if (tournamentSeed.HasValue) seed = tournamentSeed.Value;
         this.catalog = catalog;
         this.log = log;
         this.projection = projection;
@@ -186,6 +187,8 @@ internal sealed partial class MatchRoom
             int index = Array.FindIndex(seats, seat => seat != null && seat.Token == attempt.ResumeToken);
             if (closed || index < 0 || seats[index]!.Peer != null || seats[index]!.Deadline is not DateTimeOffset until || until <= now)
                 throw new MatchException("resume_refused");
+            if (Series != null && peer.Identity != null && seats[index]!.Player.PlayerId != peer.Identity.Id)
+                throw new MatchException("resume_refused");
             // A finished room is kept resumable until its result retention expires (at least the
             // reconnect window), so a game that died on the result screen reopens the confirmed outcome.
             if (game?.Phase == MatchPhase.Finished && now >= expires) throw new MatchException("resume_refused");
@@ -207,6 +210,7 @@ internal sealed partial class MatchRoom
             peer.Send(ProtocolMessageTypes.DraftState, current, request);
             return;
         }
+        StartRecording();
         var snapshot = view ?? game.BuildSnapshot(peer.Seat);
         if (info.Rules.Tuning?.Clock is { } configured)
         {
@@ -293,6 +297,7 @@ internal sealed partial class MatchRoom
     private void Broadcast(Peer? actor, string? request, ActionResult result)
     {
         expires = DateTimeOffset.UtcNow + Retention(game!.Phase == MatchPhase.Finished, reconnect);
+        Record(result.Events);
         // Time can also advance a match when both peers are temporarily disconnected.
         if (info.Rules.Tuning?.Clock is { } limits && seats.All(s=>s?.Peer==null))
             clocks.Observe(game.BuildSnapshot(1),limits,clocks.Now);

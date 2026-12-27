@@ -123,6 +123,7 @@ pub enum Page {
     Home,
     Play,
     Puzzles,
+    Events,
     Library,
     Data,
     Rank,
@@ -150,6 +151,7 @@ impl Page {
             Self::Friends => "好友",
             Self::Tools => "工具",
             Self::Puzzles => "谜题",
+            Self::Events => "赛事",
         }
     }
 }
@@ -181,6 +183,7 @@ pub enum Modal {
 }
 pub struct State {
     pub puzzles: crate::puzzles::Workshop,
+    pub events: crate::events::Studio,
     pub settings: crate::settings::Settings,
     pub backup: crate::backup::Backup,
 
@@ -198,6 +201,7 @@ pub struct State {
     pub copy_root: String,
     pub copy_custom: bool,
     pub busy: bool,
+    pub team_host:bool,
     pub percent: i32,
     pub phase: String,
     pub detail: String,
@@ -232,6 +236,7 @@ impl Default for State {
         Self {
             book: crate::library::Book::default(),
             puzzles: Default::default(),
+            events: Default::default(),
             settings: Default::default(),
             backup: Default::default(),
 
@@ -248,6 +253,7 @@ impl Default for State {
             copy_root: String::new(),
             copy_custom: false,
             busy: false,
+            team_host:false,
             percent: 0,
             phase: String::new(),
             detail: String::new(),
@@ -297,6 +303,7 @@ fn valid_ui_command(message: &str) -> bool {
             }
             count > 0
         }
+        Some("event" | "referee") => message.len() <= 8192,
         _ => message.len() <= 730,
     }
 }
@@ -329,6 +336,10 @@ pub fn clear_sent() {
 pub fn setup(s: &mut State, wake: rune::Waker) {
     if !std::env::args().any(|x| x == "--board-ui") {
         return;
+    }
+    if std::env::args().any(|x| x == "--referee-only") {
+        s.events.referee_only();
+        s.page = Page::Events;
     }
     let (sender, reader) = sync_channel(40);
     s.input = Some(reader);
@@ -367,6 +378,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
             tx.wake_after(until.saturating_duration_since(Instant::now()));
         }
     }
+    if s.page == Page::Events && s.modal == Modal::None {
+        changed |= crate::events::poll(s, tx);
+    }
     if s.page == Page::Library && s.modal == Modal::None {
         changed |= s.book.drag_tick(now, tx);
     } else {
@@ -376,6 +390,9 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
 }
 impl State {
     pub fn jump(&mut self, page: Page) {
+        if self.events.isolated && page != Page::Events {
+            return;
+        }
         if page == self.page {
             self.modal = Modal::None;
             self.season_menu = false;
@@ -390,6 +407,9 @@ impl State {
     }
     pub fn route(&mut self, page: Page) {
         self.page = page;
+        if page == Page::Events {
+            crate::events::refresh(self);
+        }
         if page == Page::Puzzles {
             send("puzzle\tlist");
         }
@@ -606,7 +626,8 @@ impl State {
         let valid = self.ticket.expose_secret(|key| {
             let key = key.trim();
             if self.settings.kind == "host" {
-                send(&format!("connect\t{name}\thost"));
+                send(&format!("connect\t{name}\t{}",if self.team_host{"team-host"}else{"host"}));
+                self.team_host=false;
                 return true;
             }
             if self.settings.kind == "join" {
@@ -648,6 +669,8 @@ impl State {
         }
         match field(0) {
             "book-begin" | "book-row" | "book-end" | "book-detail" => self.book.ingest(&p),
+            "event-view" | "event-error" | "watch-view" | "referee-view" | "referee-error"
+            | "referee-busy" => crate::events::receive(self, field(0), field(1)),
             "puzzle-view" | "puzzle-error" | "puzzle-busy" => {
                 crate::puzzles::event(self, field(0), field(1))
             }
@@ -662,6 +685,7 @@ impl State {
                 "friends" => self.jump(Page::Friends),
                 "tools" => self.jump(Page::Tools),
                 "puzzles" => self.jump(Page::Puzzles),
+                "events" => self.jump(Page::Events),
                 _ => {}
             },
             "peer-ready" | "release" | "connection" | "connection-saved" | "connection-error" => {
@@ -713,6 +737,7 @@ impl State {
                 self.desk = Value::Null;
             }
             "offline" => {
+                self.events.offline();
                 self.settings.guest_ready = false;
                 self.live = false;
                 self.reconnect = false;
@@ -783,7 +808,12 @@ impl State {
                     self.jump(Page::Play);
                 }
                 if stage == "lobby" && old_stage == "finished" {
-                    self.jump(Page::Friends);
+                    if self.events.enrolled() {
+                        self.events.online_tab();
+                        self.jump(Page::Events);
+                    } else {
+                        self.jump(Page::Friends);
+                    }
                 }
                 if flag(&v, "online") {
                     self.reconnect = false;

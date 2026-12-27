@@ -56,7 +56,7 @@ internal sealed partial class MatchRegistry
         double Rating, double Deviation, bool Provisional, int Games);
     private readonly Dictionary<Peer,Waiter> waiting = [];
     private long queueOrder;
-    private bool Reserved(Peer peer) => offers.ContainsKey(peer) || waiting.ContainsKey(peer);
+    private bool Reserved(Peer peer) => offers.ContainsKey(peer) || waiting.ContainsKey(peer) || Enrolled(peer);
 
     private static QueueCandidate Candidate(Waiter waiter, DateTimeOffset now) =>
         new(waiter.Rating, waiter.Deviation, waiter.Provisional, Math.Max(0.0, (now - waiter.JoinedAt).TotalSeconds), waiter.Order);
@@ -175,7 +175,7 @@ internal sealed partial class MatchRegistry
         if (!Accepting) throw new MatchException("admissions_paused");
         if (q.Mode is not ("standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual"))
             throw new MatchException("unsupported_mode");
-        if (offers.ContainsKey(peer)) throw new MatchException("challenge_pending");
+        if (offers.ContainsKey(peer) || Enrolled(peer)) throw new MatchException("challenge_pending");
         if (waiting.TryGetValue(peer,out var previous))
         {
             if (previous.Mode != q.Mode) throw new MatchException("player_busy");

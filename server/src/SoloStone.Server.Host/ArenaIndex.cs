@@ -18,11 +18,11 @@ namespace SoloStone.Server.Host;
 // finish time up to the end of that Beijing month, while Wins/Losses/Ties/Streak and the active
 // player set only count games finished in that month. "all" is everything as of now. There is no
 // star ledger, no tier floor, no loss protection and no bonus stars: ranking is ordinal by MMR.
-internal sealed class ArenaIndex : IMatchLog
+internal sealed partial class ArenaIndex : IMatchLog
 {
     private sealed record Player(string Key, string Name, string Hero);
     private sealed record Played(Guid Match, long When, string Season, string Mode, Player A, Player B,
-        int? Winner, string Reason);
+        int? Winner, string Reason, SeriesStamp? Series = null);
     // Persistent per-(mode, player) Glicko-2 state plus the all-time games played in that mode.
     private sealed record Tally(Glicko2Rating Rating, int Games);
     private sealed class Row
@@ -94,8 +94,7 @@ internal sealed class ArenaIndex : IMatchLog
 
     private void Register(MatchHeader header, ReplayRecord row, DateTime finished)
     {
-        if (header.RoomRules?.Tuning?.CountsForRank == false ||
-            !Valid(header.First) || !Valid(header.Second) || header.First.PlayerId == header.Second.PlayerId ||
+        if (!Valid(header.First) || !Valid(header.Second) || header.First.PlayerId == header.Second.PlayerId ||
             row.EndReason is not ("disconnect" or "concede" or "game_over" or "timeout") ||
             row.WinnerSeat is not (null or 1 or 2) || row.Seq < 1 ||
             header.Mode is not (MatchMode.StandardCasual or MatchMode.StandardRanked or MatchMode.WildRanked or MatchMode.WildCasual or MatchMode.ClassicCasual)) return;
@@ -103,9 +102,11 @@ internal sealed class ArenaIndex : IMatchLog
         Player Public(PlayerSeatSetup p) => new(p.PlayerId, p.DisplayName, p.HeroId);
         var result = new Played(header.MatchId, when.ToUnixTimeMilliseconds(),
             when.ToOffset(TimeSpan.FromHours(8)).ToString("yyyy-MM", CultureInfo.InvariantCulture),
-            MatchModeCodec.Format(header.Mode), Public(header.First), Public(header.Second), row.WinnerSeat, row.EndReason);
+            MatchModeCodec.Format(header.Mode), Public(header.First), Public(header.Second), row.WinnerSeat, row.EndReason,header.RoomRules?.Tuning?.Series);
         lock (sync)
         {
+            if (journal!=null || result.Series!=null) archive.TryAdd(header.MatchId,result);
+            if (header.RoomRules?.Tuning?.CountsForRank == false) return;
             if (!games.TryAdd(header.MatchId, result)) return; // duplicate match id: first one wins
             revision++;
             cache.Clear();

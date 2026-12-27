@@ -53,6 +53,7 @@ internal static partial class NativeChallengeLobby
     private static void ResetMenu()
     {
         NativePlayerPanel.Dispose(ref panel);
+        eventClockLabel=null;
         section = Section.Main;
         offset = 0;
         legacyControls = openPicker = false;
@@ -68,6 +69,7 @@ internal static partial class NativeChallengeLobby
 
     private static void Back()
     {
+        if (frame?.Page == LobbyPage.Tournament && offset>0) {Page(Section.Main);return;}
         if (section == Section.Main) Hide();
         else Page(Section.Main);
     }
@@ -90,13 +92,19 @@ internal static partial class NativeChallengeLobby
         string key = string.Join(":", frame.Nonce, section, offset, player, deck, Applied, sent, hint);
         try
         {
-            if (panel != null && key == panelKey) { panel.Tick(); return; }
+            if (panel != null && key == panelKey)
+            {
+                if (frame.Page == LobbyPage.Tournament) UpdateEventClock();
+                panel.Tick();
+                return;
+            }
             NativePlayerPanel.Dispose(ref panel);
             panelKey = key;
             var title = section switch
             {
                 Section.Modes => "对战模式", Section.Friends => "选择好友", Section.Decks => "我的套牌",
-                _ => frame.Page == LobbyPage.Queued ? "正在匹配" : frame.Matched ? "匹配成功" :
+                _ => frame.Page == LobbyPage.Tournament ? frame.Mode :
+                    frame.Page == LobbyPage.Queued ? "正在匹配" : frame.Matched ? "匹配成功" :
                     frame.Invitation.Length > 0 ? (frame.Incoming ? "收到约战" : "等待好友") : "好友对战"
             };
             panel = NativePlayerPanel.Build(title, NativePlayerPanel.Position.Lobby, Back, FillMenu);
@@ -137,7 +145,24 @@ internal static partial class NativeChallengeLobby
             ui.ActionRow("previous", "上一页", () => Page(section, offset - Rows), offset > 0);
             ui.ActionRow("more", "下一页", () => Page(section, offset + Rows), offset < last);
         }
-        if (section == Section.Modes)
+        if (prompt.Page == LobbyPage.Tournament)
+        {
+            ui.Caption(Short(prompt.Self,26),true);
+            eventClockLabel = ui.LiveCaption(EventCaption());
+            if (hint.Length>0) ui.Caption(Short(hint,25));
+            if (prompt.Mode == "卡牌禁选")
+            {
+                if (SceneMgr.Get().GetMode() == SceneMgr.Mode.COLLECTIONMANAGER)
+                    Intent("event-page","从当前收藏页选择",EventCardsPress,enabled:ready);
+                Intent("event-search","收藏中搜索 · F6 返回",FindCardsPress,enabled:ready);
+            }
+            Paged(prompt.Targets.Length, i =>
+            {
+                Intent("event-"+i, Short(prompt.Targets[i],21),EventRowPress,i,ready);
+                ui.Preview(prompt.Pictures?.FirstOrDefault(x=>x.Row==i));
+            });
+        }
+        else if (section == Section.Modes)
         {
             ui.Caption("普通对局不计入排名");
             foreach (int n in new[] { 0, 1, 3, 2 })
@@ -155,7 +180,16 @@ internal static partial class NativeChallengeLobby
         else if (section == Section.Decks)
         {
             ui.Caption("选择后用于本次对战");
-            Paged(local.Length, i => Intent("deck-" + i, Short(local[i].Name), ChoosePress, i + 1, ready && prompt.CanUseDeck));
+            Paged(local.Length, i =>
+            {
+                var item=local[i];
+                Intent("deck-" + i, Short(item.Name), ChoosePress, i + 1, ready && prompt.CanUseDeck);
+                var skin=SabberStoneCore.Loader.ConstructedIds.Lookup(item.HeroSkin);
+                if(skin is {Portrait:true} && skin.Target==item.Hero)
+                    ui.Preview(new LobbyPicture(i,skin.Id,skin.Dbf,true));
+                else if(SabberStoneCore.Model.Cards.TryFromId(item.Hero,out var hero))
+                    ui.Preview(new LobbyPicture(i,hero.Id,hero.AssetId,true));
+            });
         }
         else if (prompt.Page != LobbyPage.Friends)
         {
@@ -186,6 +220,7 @@ internal static partial class NativeChallengeLobby
                     () => Page(Section.Friends, player / Rows * Rows), ready);
                 if (any) Intent("invite", "发起约战", ConfirmPress, enabled: ready && Applied);
                 if (prompt.CanQueue) Intent("queue", "快速匹配", QueuePress, enabled: ready && Applied);
+                Intent("competition","赛事与观战",EventPress,enabled:ready);
             }
             else
             {

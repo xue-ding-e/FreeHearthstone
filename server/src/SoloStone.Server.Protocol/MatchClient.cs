@@ -105,6 +105,20 @@ public sealed class MatchClient : IAsyncDisposable
             {
                 case ProtocolMessageTypes.HelloAck when Hello == null: break;
                 case ProtocolMessageTypes.Pong: break;
+                case ProtocolMessageTypes.Tournament when Ready == null:
+                    var competition = message.Read<TournamentView>();
+                    if (competition.Rooms is not { Length: <= 64 } || competition.Room?.Seats is { Length: > 4 } ||
+                        competition.Panel?.Choices is { Length: > 8192 } || competition.Panel?.Results is { Length: > 256 } ||
+                        competition.Slot is < 0 or > 4 || competition.Side is < 0 or > 2)
+                        throw new InvalidDataException("invalid_tournament");
+                    break;
+                case ProtocolMessageTypes.Watch when Ready == null:
+                    var watch = message.Read<WatchView>();
+                    if (watch.Items is not { Length: <= 100 } || watch.Count < 0 ||
+                        watch.Frame is { } f && (f.Index < 0 || f.Index >= watch.Count || f.One?.Public == null ||
+                        f.Two?.Public == null || f.Events == null || watch.Current == null))
+                        throw new InvalidDataException("invalid_watch");
+                    break;
                 case ProtocolMessageTypes.ArenaQueue when Ready == null:
                     var q = message.Read<QueueStateDto>();
                     if (q.Mode is not ("standard_casual" or "standard_ranked" or "wild_ranked" or "wild_casual" or "") ||

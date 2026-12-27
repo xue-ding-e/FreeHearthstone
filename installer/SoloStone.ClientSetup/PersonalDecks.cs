@@ -96,6 +96,8 @@ internal sealed class PersonalDecks
         if (string.IsNullOrEmpty(line) || !line.StartsWith(prefix, StringComparison.Ordinal) ||
             line.Length > prefix.Length + "book-export-selected".Length + Limit * 65 || line.IndexOfAny(new[] { '\r', '\n' }) >= 0)
             return false;
+        if (line.StartsWith(prefix+"event\t",StringComparison.Ordinal) || line.StartsWith(prefix+"referee\t",StringComparison.Ordinal))
+            return line.Length<=8196;
         if (!line.StartsWith(prefix + "book-delete\t", StringComparison.Ordinal) &&
             !line.StartsWith(prefix + "book-export-selected\t", StringComparison.Ordinal))
             return line.Length <= 768 && line != prefix + "book-delete" && line != prefix + "book-export-selected";

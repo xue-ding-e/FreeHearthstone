@@ -16,17 +16,14 @@ pub const HELP: [(&str, &str); 7] = [
         "F1 / Esc",
         "打开或关闭本帮助；Esc 关闭当前弹窗或取消未发送的确认。",
     ),
-    (
-        "F5",
-        "刷新当前页面：大厅与好友、本机牌库或谜题列表。",
-    ),
+    ("F5", "刷新当前页面：大厅与好友、本机牌库或谜题列表。"),
     (
         "Ctrl+F / F3",
-        "把光标移到当前页面的搜索框（对战、牌库、排行、好友）。",
+        "把光标移到当前页面的搜索框（对战、牌库、排行、好友、禁选）。",
     ),
     (
-        "Ctrl+1 … 8",
-        "切换页面：首页、对战、牌库、谜题、数据、排行、好友、工具。",
+        "Ctrl+1 … 9",
+        "切换页面：首页、对战、牌库、谜题、数据、排行、好友、工具、赛事。",
     ),
     (
         "Enter",
@@ -41,6 +38,7 @@ fn plain(mods: &Mods) -> bool {
 /// Page switched to by Ctrl+1 … Ctrl+8, in the navigation bar's order.
 pub fn page_for_digit(c: char) -> Option<Page> {
     match c {
+        '9' => Some(Page::Events),
         '1'..='8' => Some(Page::ALL[(c as u8 - b'1') as usize]),
         _ => None,
     }
@@ -107,6 +105,7 @@ fn refresh(s: &mut State) -> bool {
             model::send("book");
             s.notice("正在刷新本机牌库…");
         }
+        Page::Events => crate::events::refresh(s),
         Page::Puzzles => {
             model::send("puzzle\tlist");
             s.notice("正在刷新谜题列表…");
@@ -168,6 +167,9 @@ pub fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     // F1 toggles the shortcut/help dialog on top of the current page.
     if event.key == Key::Function(1) && plain(&mods) {
+        if s.events.isolated {
+            return true;
+        }
         if s.modal == Modal::Help {
             s.modal = Modal::None;
         } else if s.modal == Modal::None && !s.busy {
@@ -186,14 +188,16 @@ pub fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         if !can_navigate(s) {
             return true;
         }
-        if has_search(s) {
+        if s.page == Page::Events && s.events.searching() {
+            tx.focus("bp-search", true);
+        } else if has_search(s) {
             tx.focus("filter", true);
         } else {
             s.notice("当前页面没有搜索框。");
         }
         return true;
     }
-    // Ctrl+1 … Ctrl+8 jump between the eight top-level pages in navigation order.
+    // Existing shortcuts stay stable, Ctrl+9 opens the tournament page.
     if mods.cmd && !mods.alt && !mods.shift && !mods.logo {
         if let Key::Command(c) = &event.key {
             if let Some(page) = page_for_digit(*c) {
@@ -207,6 +211,10 @@ pub fn key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     // Enter confirms the default action of the focused context.
     if event.key == Key::Enter && plain(&mods) {
+        if s.page == Page::Events && s.modal == Modal::None && s.events.searching() {
+            s.events.search();
+            return true;
+        }
         if s.modal == Modal::Login {
             s.login();
             return true;

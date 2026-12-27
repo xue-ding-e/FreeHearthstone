@@ -100,6 +100,7 @@ public sealed class RoundGate
         phase=GatePhase.Confirm;
         deadline=End(now,format.Series.ConfirmSeconds);
     }
+    public PhaseRule? Current => draft?.Current;
     public GateView For(int side)
     {
         lock(gate)
@@ -170,6 +171,12 @@ public sealed class RoundGate
                 lineup.Select(row=>row.Deck.CanonicalId).Distinct().Count()!=lineup.Length ||
                 lineup.Select(row=>row.Deck.Key).Distinct().Count()!=lineup.Length)
                 throw new MatchException("invalid_lineup");
+            if (!Allows(draft?.For(side).Resolved??[],side,lineup,true)) throw new MatchException("draft_violation");
+            menus[side].Add(key,lineup.Select(row=>row with{Cards=row.Cards.ToArray(),Packs=row.Packs.ToArray()}).ToArray());
+        }
+    }
+    public static bool Allows(IEnumerable<PhaseResult> results,int side,LineupDeck[] lineup,bool complete)
+    {
             var tags=new Dictionary<Subject,HashSet<string>>
             {
                 [Subject.Deck]=lineup.Select(d=>d.Deck.Key).ToHashSet(StringComparer.Ordinal),
@@ -177,15 +184,14 @@ public sealed class RoundGate
                 [Subject.Card]=lineup.SelectMany(d=>d.Cards).ToHashSet(StringComparer.Ordinal),
                 [Subject.Pack]=lineup.SelectMany(d=>d.Packs).ToHashSet(StringComparer.Ordinal)
             };
-            foreach(var result in draft?.For(side).Resolved??[])
+            foreach(var result in results)
             {
                 var pool=tags[result.Rule.Subject];
                 if(result.Rule.Intent==Intent.Ban?result.Applied.Any(pool.Contains):
-                    (side==1?result.One:result.Two).Any(id=>!pool.Contains(id)))
-                    throw new MatchException("draft_violation");
+                    complete && (side==1?result.One:result.Two).Any(id=>!pool.Contains(id)))
+                    return false;
             }
-            menus[side].Add(key,lineup.Select(row=>row with{Cards=row.Cards.ToArray(),Packs=row.Packs.ToArray()}).ToArray());
-        }
+            return true;
     }
     public void SubmitLineup(int side,string key,DateTimeOffset now)
     {

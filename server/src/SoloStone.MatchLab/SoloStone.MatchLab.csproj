@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="SoloStone.LocalPlay" />
+    <InternalsVisibleTo Include="FreeHearthstone.Referee" />
     <!-- Only the private, site-specific board build carries a public verification pin. -->
     <AssemblyMetadata Include="BoardTestHost" Value="$(HOU_TESTER_HOST)" Condition="'$(HOU_TESTER_BOARD_KEY)' != ''" />
     <AssemblyMetadata Include="BoardTestKey" Value="$(HOU_TESTER_BOARD_KEY)" Condition="'$(HOU_TESTER_BOARD_KEY)' != ''" />

@@ -19,6 +19,7 @@ internal static class Program
             catch(Exception e) when(e is IOException or OperationCanceledException or System.Text.DecoderFallbackException){return 2;}
         }
         if(args is ["--peer-room",var address]) return LinkedPeer.HostRoom(address);
+        if(args is ["--peer-team-room",var teamAddress])return LinkedPeer.HostRoom(teamAddress,true);
         if(args is ["--peer",var role,var endpoint]) return LinkedPeer.Run(role,endpoint);
         if(args.Length!=0) return 64;
         ApplicationConfiguration.Initialize();

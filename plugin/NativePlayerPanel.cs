@@ -20,6 +20,14 @@ internal sealed class NativePlayerPanel : ButtonListMenu
     private float width;
     private int lastWidth, lastHeight;
     private string queued;
+    private NativeEventGallery gallery;
+
+    internal void Preview(SoloStone.MatchLink.LobbyPicture picture)
+    {
+        if (picture==null || buttons.Count==0) return;
+        gallery ??= new NativeEventGallery();
+        gallery.Bind(buttons[buttons.Count-1],picture);
+    }
 
     protected override void Awake()
     {
@@ -73,7 +81,8 @@ internal sealed class NativePlayerPanel : ButtonListMenu
         slices.Add((button.gameObject, false));
     }
 
-    internal void Caption(string text, bool accent = false)
+    internal void Caption(string text, bool accent = false) => LiveCaption(text,accent);
+    internal Component LiveCaption(string text, bool accent = false)
     {
         var template = ProfileFormKit.Label(m_menu.m_templateButton);
         if (template == null) throw new InvalidOperationException("Missing panel font");
@@ -91,6 +100,7 @@ internal sealed class NativePlayerPanel : ButtonListMenu
         ProfileFormKit.SetColor(label, accent ? new Color(1f,.81f,.34f) : new Color(1f,.96f,.84f));
         ProfileFormKit.SetText(label, Safe(text));
         slices.Add((wrapper, true));
+        return label;
     }
 
     public override void Show(bool playSound = true)
@@ -158,6 +168,7 @@ internal sealed class NativePlayerPanel : ButtonListMenu
     {
         if (!live) return false;
         if (lastWidth != Screen.width || lastHeight != Screen.height) PositionPanel();
+        gallery?.Tick(m_menu.gameObject,transform);
         var key = queued;
         queued = null;
         if (key == null) return false;
@@ -178,6 +189,8 @@ internal sealed class NativePlayerPanel : ButtonListMenu
     public override void Hide()
     {
         live = false;
+        gallery?.Dispose();
+        gallery=null;
         if (modal) { modal = false; base.Hide(); }
         else gameObject.SetActive(false);
     }

@@ -390,8 +390,10 @@ F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_isMagicItemDiscover	System.Boolean
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_isShopChoice	System.Boolean
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_preTaskList	PowerTaskList
 F	Assembly-CSharp	ChoiceCardMgr+ChoiceState	m_waitingToStart	System.Boolean
+F	Assembly-CSharp	CollectibleDisplay	m_cardActors	*
 F	Assembly-CSharp	CollectibleDisplay	m_setFilterTray	*
 F	Assembly-CSharp	CollectibleDisplay	m_setFilterTray	SetFilterTray
+F	Assembly-CSharp	CollectionCardActors	m_cardActors	*
 F	Assembly-CSharp	CollectionCardVisual	m_cardLock	CollectionCardLock
 F	Assembly-CSharp	CollectionDeck	BrawlLibraryItemId	System.Int32
 F	Assembly-CSharp	CollectionDeck	CardBackID	System.Nullable`1<System.Int32>
@@ -965,9 +967,11 @@ M	Assembly-CSharp	Actor	SetPortraitTexture	System.Void(UnityEngine.Texture)
 M	Assembly-CSharp	Actor	SetPortraitTextureOverride	System.Void(UnityEngine.Texture)
 M	Assembly-CSharp	Actor	SetPremium	System.Void(TAG_PREMIUM)
 M	Assembly-CSharp	Actor	UpdateAllComponents	System.Void(System.Boolean)
+M	Assembly-CSharp	Actor	UpdateMaterials	System.Void(CardDef)
 M	Assembly-CSharp	Actor	UpdatePortraitTexture	*
 M	Assembly-CSharp	Actor	UpdateTextComponents	System.Void()
 M	Assembly-CSharp	ActorNames	GetHandActor	System.String(EntityDef,TAG_PREMIUM)
+M	Assembly-CSharp	ActorNames	GetPlayActorByTags	System.String(EntityBase,TAG_PREMIUM)
 M	Assembly-CSharp	AdjustBuyingAmount	RefreshQuantity	()
 M	Assembly-CSharp	AdventureChooserTray	BackToGameModes	*
 M	Assembly-CSharp	AdventureConfig	CanPlayMode	*
@@ -3480,6 +3484,7 @@ M	UnityEngine.CoreModule	UnityEngine.Quaternion	op_Inequality	System.Boolean(Uni
 M	UnityEngine.CoreModule	UnityEngine.Quaternion	op_Multiply	UnityEngine.Quaternion(UnityEngine.Quaternion,UnityEngine.Quaternion)
 M	UnityEngine.CoreModule	UnityEngine.Quaternion	op_Multiply	UnityEngine.Vector3(UnityEngine.Quaternion,UnityEngine.Vector3)
 M	UnityEngine.CoreModule	UnityEngine.Rect	Contains	System.Boolean(UnityEngine.Vector2)
+M	UnityEngine.CoreModule	UnityEngine.Rect	Contains	System.Boolean(UnityEngine.Vector3)
 M	UnityEngine.CoreModule	UnityEngine.Rect	MinMaxRect	UnityEngine.Rect(System.Single,System.Single,System.Single,System.Single)
 M	UnityEngine.CoreModule	UnityEngine.Rect	get_center	UnityEngine.Vector2()
 M	UnityEngine.CoreModule	UnityEngine.Rect	get_height	System.Single()
@@ -4070,6 +4075,7 @@ T	Assembly-CSharp	ChoiceCardMgr+ChoiceState+ChoiceDisplayType
 T	Assembly-CSharp	CollectibleCard		
 T	Assembly-CSharp	CollectibleDisplay		
 T	Assembly-CSharp	CollectiblePageManager		
+T	Assembly-CSharp	CollectionCardActors		
 T	Assembly-CSharp	CollectionCardLock		
 T	Assembly-CSharp	CollectionCardVisual		
 T	Assembly-CSharp	CollectionCardVisual+LockType		

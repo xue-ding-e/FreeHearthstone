@@ -250,7 +250,6 @@ fn deck_list(s: &State, width: f32, height: f32) -> El {
                 })),
         );
         line = line
-            .child(sigil(hero, 30.))
             .child(t(hero, 13., 600., color).w(77.))
             .child(
                 t(name, 14., 570., if selected { AMBER } else { INK })

@@ -47,7 +47,9 @@ internal sealed class SeatLink : IDisposable
         }
         // Refreshes keep their nonce unless the underlying IDs, restrictions, selection or prompt changed.
         bool same = lobby != null && context == activeContext &&
-            next with { Nonce = lobby.Nonce, Targets = lobby.Targets } == lobby &&
+            next with { Nonce = lobby.Nonce, Targets = lobby.Targets, UntilUtcMs = lobby.UntilUtcMs, Pictures=lobby.Pictures } == lobby &&
+            (next.Pictures??[]).SequenceEqual(lobby.Pictures??[]) &&
+            Math.Abs((decimal)next.UntilUtcMs - lobby.UntilUtcMs) < 1500 &&
             next.Targets.SequenceEqual(lobby.Targets);
         if (!same || (DateTime.UtcNow - lobbyPulse).TotalSeconds >= 2)
         {

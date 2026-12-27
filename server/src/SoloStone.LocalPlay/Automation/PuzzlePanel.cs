@@ -1,11 +1,13 @@
 using FreeHearthstone.Community;
+using SoloStone.MatchLab;
+using SoloStone.Server.Rules;
 using SoloStone.Server.Core;
 using System.Text;
 using System.Text.Json;
 
 namespace FreeHearthstone.Automation;
 
-// This session has no transport or profile access. It can interpret text documents and emit
+// Local only. The optional F6 display is tied to an explicitly selected offline process. It can emit
 // options from the shared engine. Exported text is returned only on an explicit UI action.
 internal sealed class PuzzlePanel
 {
@@ -22,9 +24,27 @@ internal sealed class PuzzlePanel
         source=value;
         current=candidate;
     }
+    private readonly RefereePanel referee=new();
+    private readonly RefereeGame game=new();
     internal string Request(string command)
     {
         var args=command.Split('\t');
+        if(args[0]=="referee")
+        {
+            try
+            {
+                if(args is ["referee","game",var run,var birth] && referee.Current!=null)
+                {
+                    game.Attach(Guid.ParseExact(run,"N"),long.Parse(birth));
+                    return referee.Request(["view"]);
+                }
+                if(args is ["referee","detach"]) {game.Dispose();return "referee-detached\t1";}
+                if(args[1] is "new" or "format" or "load")game.Dispose();
+                return referee.Request(args[1..]);
+            }
+            catch(Exception e) when(e is not OutOfMemoryException)
+            {return "referee-error\t"+(e is MatchException problem?problem.Code:"invalid_draft_record");}
+        }
         switch(args)
         {
             case ["list"]:
@@ -83,9 +103,19 @@ internal sealed class PuzzlePanel
         using var reader=new StreamReader(Console.OpenStandardInput(),Text);
         using var writer=new StreamWriter(Console.OpenStandardOutput(),Text){AutoFlush=true,NewLine="\n"};
         var panel=new PuzzlePanel();
-        while(reader.ReadLine() is {Length:>0 and <=48000} line)
+        using var lifetime=panel.game;
+        while(true)
         {
-            try {writer.WriteLine(panel.Request(line));}
+            var next=Task.Run(reader.ReadLine);
+            while(!next.Wait(250))panel.game.Tick(panel.referee.Current);
+            if(next.Result is not {Length:>0 and <=1500000} line)break;
+            panel.game.Tick(panel.referee.Current);
+            try
+            {
+                if(line.Length>48000 && !line.StartsWith("referee\t",StringComparison.Ordinal))
+                    throw new MatchException("invalid_puzzle");
+                writer.WriteLine(panel.Request(line));
+            }
             catch(Exception e) when(e is not OutOfMemoryException){writer.WriteLine("error\t"+StdioApi.Reason(e));}
         }
         return 0;

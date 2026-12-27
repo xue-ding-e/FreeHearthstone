@@ -8,19 +8,22 @@ using SoloStone.Server.Protocol;
 
 namespace SoloStone.Server.Host;
 
-// A listen server with one local seat and one invited seat. Both use the very same encrypted
+// The default is one local seat and one invited seat. An explicitly opened team room
+// permits three other players and two viewers. All use the same encrypted
 // transport. A fresh invitation exists for this process only. No discovery or router changes.
 public sealed class PeerAdmission : IDisposable
 {
     private readonly X509Certificate2 certificate;
     private readonly byte[] host=RandomNumberGenerator.GetBytes(DirectInvite.SecretBytes);
     private readonly byte[] guest=RandomNumberGenerator.GetBytes(DirectInvite.SecretBytes);
-    private readonly SemaphoreSlim hostSeat=new(1,1),guestSeat=new(1,1);
+    private readonly SemaphoreSlim hostSeat=new(1,1),guestSeat;
     private readonly SemaphoreSlim handshake=new(6,6);
     public DirectInvite Local { get; }
     public DirectInvite Guest { get; }
-    public PeerAdmission(byte[] boardKey)
+    public PeerAdmission(byte[] boardKey, bool teamRoom=false)
     {
+        int visitors=teamRoom?5:1;
+        guestSeat=new(visitors,visitors);
         using var key=RSA.Create(2048);
         var req=new CertificateRequest("CN=freehearthstone.peer",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false,false,0,true));

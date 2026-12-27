@@ -424,7 +424,6 @@ pub fn view(s: &State, w: f32, h: f32) -> El {
         };
         row = row
             .child(checkbox(&id, &deck.title, marked))
-            .child(sigil(&deck.class, 38.))
             .child(
                 col()
                     .grow(1.)

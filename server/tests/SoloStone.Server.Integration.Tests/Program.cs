@@ -14,6 +14,8 @@ if (args is ["--seat", ..])
     return;
 }
 
+if (args.Length == 0 || args is ["--tournament"]) await TournamentChecks.Run();
+if (args is ["--tournament"]) return;
 if (args is ["--arena-policy"]) { await ArenaPolicyChecks.Run(); return; }
 if (args is ["--matchmaking"]) { await MatchmakingChecks.Run(); return; }
 if (args is ["--rejoin"]) { await RejoinChecks.Run(); return; }

@@ -133,6 +133,12 @@ public sealed partial class GameSession
     public static bool ValidId(string? id) => id is { Length: > 0 and <= 96 }
         && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
+    internal string VisiblePortrait(PlayerViewDto player)
+    {
+        var original = player.Seat==1 ? header!.First : header!.Second;
+        return player.Own.Hero.CardId == original.HeroId ? original.PortraitId ?? original.HeroId : player.Own.Hero.CardId;
+    }
+
     public StateSnapshotDto BuildSnapshot(int seat)
     {
         lock (gate) return frame.At(seat);

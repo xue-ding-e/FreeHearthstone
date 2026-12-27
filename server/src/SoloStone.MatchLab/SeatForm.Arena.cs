@@ -36,7 +36,9 @@ internal static class ArenaWire
             // Console pipes can perform synchronous reads on Windows, even through a
             // StreamReader. Never let the Forms loop wait for the next desktop command.
             string? line = await Task.Run(async () => await reader.ReadLineAsync(token).ConfigureAwait(false), token).ConfigureAwait(false);
-            return line is { Length: > 0 and <= 1200 } ? line.Split('\t') : null;
+            if(line is {Length:>0 and <=8192} && (line.Length<=1200 || line.StartsWith("event\t",StringComparison.Ordinal)))
+                return line.Split('\t');
+            return null;
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or DecoderFallbackException) { return null; }
     }
@@ -175,6 +177,11 @@ internal sealed partial class SeatForm
             }
             try
             {
+                if (request[0] is "event" or "watch")
+                {
+                    await EventAction(request);
+                    continue;
+                }
                 if (request is ["view-refresh"]) { arenaLast=null;PublishArena();continue; }
                 if (request is ["retry"] && !connected && session == null)
                 {

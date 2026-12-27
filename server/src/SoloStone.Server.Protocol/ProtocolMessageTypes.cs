@@ -8,6 +8,8 @@ public static class ProtocolMessageTypes
     public const string IdentifyPlayer = "identify_player";
     public const string PlayerRoster = "player_roster";
     public const string ArenaSummary = "arena_summary";
+    public const string Tournament = "tournament";
+    public const string Watch = "watch";
     public const string ArenaQueue = "arena_queue";
     public const string LeaveRoster = "leave_roster";
     public const string SendChallenge = "send_challenge";

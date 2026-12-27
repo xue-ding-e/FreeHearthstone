@@ -191,17 +191,18 @@ internal static class NativeCardHistory
 
     // A card model as the game builds its big card's extra card: the full definition, the hand actor, no collider (so the mouse still
     // finds the real cards), drawn on the hovered card's layer.
-    internal static GameObject Spawn(string cardId, int layer)
+    internal static GameObject Spawn(string cardId, int layer, bool heroPortrait = false, bool exact = false)
     {
         if (string.IsNullOrEmpty(cardId)) return null;
         var loader = NativeUIProbe.RewardAssetLoader;
         if (loader == null) return null;
         instantiate = instantiate ?? loader.GetType().GetMethods().First(m => m.Name == "InstantiatePrefab" && m.ReturnType == typeof(GameObject)
             && m.GetParameters().Length == 2 && m.GetParameters()[0].ParameterType.Name == "AssetReference" && m.GetParameters()[1].ParameterType.IsEnum);
-        using (var full = DefLoader.Get()?.GetFullDef(NativeMatch.TransportCardId(cardId)))
+        using (var full = DefLoader.Get()?.GetFullDef(exact ? cardId : NativeMatch.TransportCardId(cardId)))
         {
             if (full?.EntityDef == null) return null;
-            string path = ActorNames.GetHandActor(full.EntityDef, TAG_PREMIUM.NORMAL);
+            string path = heroPortrait ? ActorNames.GetPlayActorByTags(full.EntityDef, TAG_PREMIUM.NORMAL) :
+                ActorNames.GetHandActor(full.EntityDef, TAG_PREMIUM.NORMAL);
             var parameters = instantiate.GetParameters();
             var reference = parameters[0].ParameterType.GetMethod("op_Implicit", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public,
                 null, new[] { typeof(string) }, null).Invoke(null, new object[] { path });

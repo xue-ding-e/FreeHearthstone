@@ -45,7 +45,19 @@ public sealed class MatchJournal : IMatchLog
     private static byte[] Encode<T>(T value) =>
         Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, ProtocolJson.Options) + "\n");
 
-    public static GameSession Verify(string path, IRuleFactory rules, bool requireResult = true)
+    public static GameSession Verify(string path, IRuleFactory rules, bool requireResult = true) =>
+        VerifyCore(path, rules, requireResult, null);
+
+    // Keep every accepted transition (including the two version-zero mulligan states).
+    // Nothing is released if even the final journal record fails verification.
+    public static MatchTimeline VerifyTimeline(string path, IRuleFactory rules)
+    {
+        var tape = new MatchTimeline();
+        VerifyCore(path, rules, true, tape);
+        return tape;
+    }
+
+    private static GameSession VerifyCore(string path, IRuleFactory rules, bool requireResult, MatchTimeline? tape)
     {
         using var reader = new StreamReader(path, new UTF8Encoding(false, true));
         var header = JsonSerializer.Deserialize<MatchHeader>(reader.ReadLine() ?? throw new InvalidDataException("empty_replay"),
@@ -56,6 +68,7 @@ public sealed class MatchJournal : IMatchLog
         session.Join(header.Second);
         if (!Equal(header.OpeningProofs, session.BuildSnapshot(1).OpeningProofs))
             throw new InvalidDataException("opening_proof_mismatch");
+        tape?.Capture(session, [], 0);
         long seq = 0;
         long revision = header.OpeningProofs[^1].Revision;
         while (reader.ReadLine() is string line)
@@ -80,6 +93,7 @@ public sealed class MatchJournal : IMatchLog
                 || row.PublicHash != view.PublicHash || !Equal(row.NewProof, view.DeckProof!.Revision == revision ? null : view.DeckProof))
                 throw new InvalidDataException($"replay_mismatch_{seq}");
             revision = view.DeckProof.Revision;
+            tape?.Capture(session, result.Events, 0);
         }
         if (requireResult && session.Phase != MatchPhase.Finished) throw new InvalidDataException("incomplete_match");
         return session;

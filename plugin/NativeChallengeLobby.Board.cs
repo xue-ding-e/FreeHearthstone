@@ -18,7 +18,8 @@ internal static partial class NativeChallengeLobby
     private static Guid pointerFrame;
     private const int FormatPress = 1, DeckPress = 2, ApplyPress = 3, RivalPress = 4,
         ConfirmPress = 5, DeclinePress = 6, RefreshPress = 7, ClosePress = 8, BoardPress = 9,
-        QueuePress = 10, LeaveQueuePress = 11, DeckPagePress = 12, RivalPagePress = 13, ChoosePress = 14;
+        QueuePress = 10, LeaveQueuePress = 11, DeckPagePress = 12, RivalPagePress = 13, ChoosePress = 14,
+        EventPress = 15, EventRowPress = 16, EventCardsPress = 17, FindCardsPress = 18;
     private static bool browsing;
 
     internal static bool TakeEnterBoard()
@@ -130,6 +131,18 @@ internal static partial class NativeChallengeLobby
             return;
         }
         if (!frame.Ready || frame.Nonce == sent) return;
+        if (frame.Page == LobbyPage.Tournament)
+        {
+            if (command == EventRowPress) Send(directory,LobbyIntent.EventRow,index);
+            else if (command == EventCardsPress) ShowCollectionPage(directory);
+            else if (command == FindCardsPress)
+            {
+                Hide();
+                if (SceneMgr.Get().GetMode() != SceneMgr.Mode.COLLECTIONMANAGER)
+                    NativeUIProbe.Navigate(SceneMgr.Mode.COLLECTIONMANAGER);
+            }
+            return;
+        }
         if (frame.Page == LobbyPage.Queued)
         {
             if (command == LeaveQueuePress || Input.GetKeyDown(KeyCode.Backspace)) Send(directory, LobbyIntent.LeaveQueue);
@@ -142,6 +155,8 @@ internal static partial class NativeChallengeLobby
         }
         if (frame.Page != LobbyPage.Friends) return;
         bool invited = frame.Invitation.Length != 0;
+        if (!invited && (command == EventPress || Input.GetKeyDown(KeyCode.T)))
+        { Send(directory,LobbyIntent.Tournament); return; }
         if (confirm != Guid.Empty && now > confirmUntil) { confirm = Guid.Empty; hint = ""; }
         int mode = command == FormatPress ? index : Input.GetKeyDown(KeyCode.Alpha1) ? 0 :
             Input.GetKeyDown(KeyCode.Alpha2) ? 1 : Input.GetKeyDown(KeyCode.Alpha3) ? 2 :

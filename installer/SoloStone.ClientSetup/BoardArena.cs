@@ -46,7 +46,7 @@ internal sealed partial class BoardSetupForm
         { lease.Dispose(); return 1; }
         return 0;
     }
-    private readonly string[] playerCommands = { "mode", "deck", "invite", "answer", "favorite", "refresh", "stats", "retry", "queue", "again","rules" };
+    private readonly string[] playerCommands = { "mode", "deck", "invite", "answer", "favorite", "refresh", "stats", "retry", "queue", "again","rules","event","watch" };
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
@@ -441,7 +441,7 @@ internal sealed partial class BoardSetupForm
                     if (profiles.Selected.Mode == "host" && roomNickname != null && RoomAlive &&
                         roomAddress == profiles.Selected.Address && line.IndexOf("\"rejected\":true", StringComparison.Ordinal) < 0)
                     {
-                        _ = ConnectHost(roomNickname);
+                        _ = ConnectHost(roomNickname,teamRoom);
                         return;
                     }
                     if (profiles.Selected.Mode == "join" && guestJoinConnect != null &&
@@ -521,7 +521,7 @@ internal sealed partial class BoardSetupForm
             if (args.Length == 0 || args.Any(s => s.Any(char.IsControl))) return;
             if (applying && args[0] != "logs")
             { ArenaSend("info", "正在准备切换版本，请稍候。"); return; }
-            if(args[0]=="puzzle"){ await PuzzleCommand(args);return; }
+            if(args[0] is "puzzle" or "referee"){ await PuzzleCommand(args);return; }
             if(args[0]=="backup" || args[0].StartsWith("backup-", StringComparison.Ordinal))
             {
                 await BackupCommand(args);
@@ -554,11 +554,11 @@ internal sealed partial class BoardSetupForm
                     return;
                 case "connect":
                     if (waitingLogin && args.Length == 3 && args[1].Length is > 0 and <= 24 &&
-                        (profiles.Selected.Mode switch { "host" => args[2]=="host", "join" => args[2].Length==200, _=>args[2].Length==24 }))
+                        (profiles.Selected.Mode switch { "host" => args[2] is "host" or "team-host", "join" => args[2].Length==200, _=>args[2].Length==24 }))
                     {
                         if (profiles.Selected.Mode == "host")
                         {
-                            await ConnectHost(args[1]);
+                            await ConnectHost(args[1],args[2]=="team-host");
                             return;
                         }
                         if (profiles.Selected.Mode == "join" && IsCapability(args[2]))
@@ -575,7 +575,7 @@ internal sealed partial class BoardSetupForm
                         !game.Ended.IsCancellationRequested && linkedPlayer is { HasExited:false })
                     {
                         Clipboard.SetText(guestInvite);
-                        ArenaSend("info","本次邀请已复制。请仅私发给对手，另告知可达 IP 和端口。");
+                        ArenaSend("info",teamRoom?"比赛邀请已复制。最多五名访客，请仅私发给本次参赛与观赛人员。":"本次邀请已复制。请仅私发给对手，另告知可达 IP 和端口。");
                     }
                     return;
                 case "game":
@@ -602,6 +602,7 @@ internal sealed partial class BoardSetupForm
             if (playerCommands.Contains(args[0]))
             {
                 if (linkedPlayer != null && !waitingLogin) WriteLine(playerChannel,line);
+                else if(args[0] is "event" or "watch") ArenaSend("event-error","请先接入支持赛事的服务器。");
                 return;
             }
             if (operation != null || exporting) return;

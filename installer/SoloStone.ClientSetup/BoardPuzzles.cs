@@ -75,14 +75,39 @@ internal sealed partial class BoardSetupForm
     }
     private async Task PuzzleCommand(string[] args)
     {
-        if(workshopBusy || operation!=null) { ArenaSend("puzzle-error","请等待当前操作完成。");return; }
+        bool referee=args[0]=="referee";
+        string error=referee?"referee-error":"puzzle-error";
+        string busy=referee?"referee-busy":"puzzle-busy";
+        if(workshopBusy || operation!=null) { ArenaSend(error,"请等待当前操作完成。");return; }
         workshopBusy=true;
-        ArenaSend("puzzle-busy","1");
+        ArenaSend(busy,"1");
         try
         {
             if(args.Length<2)return;
-            string command=string.Join("\t",args.Skip(1));
-            if (args[1] is "file" or "paste")
+            string command=string.Join("\t",args.Skip(referee?0:1));
+            if(referee && args[1]=="game")
+            {
+                if(profiles.Selected.Mode!="offline" || linkedPlayer!=null || !ClientSetup.AlreadyPrepared)
+                {ArenaSend(error,"请先准备游戏并选择离线模式。");return;}
+                if(boundGame==null)
+                {
+                    startingPuzzle=true;
+                    try { await Run(false); }
+                    finally { startingPuzzle=false; }
+                }
+                var game=boundGame;
+                if(game==null || game.Ended.IsCancellationRequested){ArenaSend(error,"未找到已就绪的离线副本。");return;}
+                command="referee\tgame\t"+game.Run.ToString("N")+"\t"+game.Birth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ActivateWindow(game.MainWindow);
+            }
+            else if(referee && args[1] is "format" or "load")
+            {
+                using var file=new OpenFileDialog {Title=args[1]=="load"?"恢复裁判记录":"载入赛事格式",Filter="JSON|*.json"};
+                if(file.ShowDialog(DialogOwner)!=DialogResult.OK)return;
+                var raw=PersonalDecks.ReadText(file.FileName,args[1]=="load"?1048576:65536);
+                command+="\t"+Convert.ToBase64String(Encoding.UTF8.GetBytes(raw.Trim().TrimStart('\uFEFF')));
+            }
+            else if (!referee && args[1] is "file" or "paste")
             {
                 string raw;
                 if(args[1]=="file")
@@ -105,6 +130,7 @@ internal sealed partial class BoardSetupForm
                 token.ThrowIfCancellationRequested();
                 var start=new ProcessStartInfo(program,"--workshop"){ WorkingDirectory=Path.GetDirectoryName(program)! };
                 Pipes(start);
+                start.EnvironmentVariables[SoloStone.Diagnostics.BoardPaths.LocationVariable]="1";
                 workshop=Process.Start(start)??throw new InvalidOperationException();
                 workshop.ErrorDataReceived+=(_,_)=>{};
                 workshop.BeginErrorReadLine();
@@ -115,10 +141,30 @@ internal sealed partial class BoardSetupForm
             if(await Task.WhenAny(pending,Task.Delay(30000,windowLifetime.Token))!=pending)
             {CloseWorkshop();throw new TimeoutException();}
             string reply=await pending??throw new IOException();
-            if(reply.Length>600000)throw new InvalidDataException();
+            if(reply.Length>(referee?1500000:600000))throw new InvalidDataException();
             int index=reply.IndexOf('\t');
             if(index<1)throw new InvalidDataException();
             string data=reply.Substring(index+1);
+            if(referee)
+            {
+                if(args[1]=="detach" && reply=="referee-detached\t1")return;
+                if(reply.StartsWith("referee-save\t",StringComparison.Ordinal) && args[1]=="save")
+                {
+                    using var save=new SaveFileDialog{Title="保存裁判记录",Filter="JSON|*.json",
+                        FileName="FreeHearthstone-draft.json",OverwritePrompt=true};
+                    if(save.ShowDialog(DialogOwner)!=DialogResult.OK)return;
+                    string value=new UTF8Encoding(false,true).GetString(Convert.FromBase64String(data));
+                    await Task.Run(()=>PersonalDecks.SaveText(save.FileName,value));
+                    ArenaSend("info","裁判记录已保存。文件含双方选择与随机种子，请由裁判保管。");
+                }
+                else if(reply.StartsWith("referee-view\t",StringComparison.Ordinal))
+                {
+                    ArenaSend("referee-view",data);
+                    if(args[1]=="game")ArenaSend("info","请在游戏主页按 F6。使用原生收藏搜索后再按 F6，选择当前页卡牌。");
+                }
+                else ArenaSend(error,"未应用操作，请检查步骤、格式或记录版本。"+data);
+                return;
+            }
             switch(reply.Substring(0,index))
             {
                 case "view":ArenaSend("puzzle-view",data);break;
@@ -145,8 +191,8 @@ internal sealed partial class BoardSetupForm
             }
         }
         catch(Exception e) when(e is not OutOfMemoryException)
-        { if(!IsDisposed)ArenaSend("puzzle-error","谜题工具无法读取，请检查文件或重新打开题库。"); }
-        finally { workshopBusy=false;if(!IsDisposed)ArenaSend("puzzle-busy","0"); }
+        { if(!IsDisposed)ArenaSend(error,"本机工具未能完成操作，请检查文件与版本。"); }
+        finally { workshopBusy=false;if(!IsDisposed)ArenaSend(busy,"0"); }
     }
 }
 #endif

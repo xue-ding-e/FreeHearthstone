@@ -97,6 +97,20 @@ public static class FairPairing
         return new(mirror,mirror,true,"same_deck_mirror");
     }
 
+    // In an exchange series both teams consent to playing each other's
+    // submitted builds. This is independent of qualification for an evidence-based pool.
+    public static BalancedPair Exchange(SeriesPolicy plan, DeckCandidate[] locked, long seed, int block)
+    {
+        Check(plan);
+        if (plan.Source != LineupSource.JointPool || locked.Length < plan.SharedSelection ||
+            locked.Any(d => !d.Valid || !GameSession.ValidId(d.Key)) || block < 0)
+            throw new MatchException("invalid_lineup");
+        var pool = Draw.Take(seed, $"exchange/{block}", Enumerable.Range(0, locked.Length)
+            .Select(i => i.ToString(System.Globalization.CultureInfo.InvariantCulture)), plan.SharedSelection);
+        var pair = Draw.Take(seed, $"tables/{block}", pool, 2);
+        return new(locked[int.Parse(pair[0])].Key, locked[int.Parse(pair[1])].Key, false, "joint_exchange");
+    }
+
     // A block has four boards (eight games). Each board runs two simultaneous tables.
     // Seat one is Home on the first table only. The same scenario is viewed by opposite
     // teams. Seeds never repeat across boards. Table results remain private until both close.

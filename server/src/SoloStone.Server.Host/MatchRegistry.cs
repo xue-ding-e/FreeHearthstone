@@ -38,6 +38,7 @@ internal sealed partial class MatchRegistry
             throw new MatchException("ruleset_unavailable");
         platform = ValidatePolicy(options.PlatformRules);
         arena = new ArenaIndex(options.DataDirectory);
+        seriesBook = new TournamentBook(options.DataDirectory,arena,catalog);
         competition = new CompetitionCatalog(options.DataDirectory);
         log = arena;
     }
@@ -69,6 +70,7 @@ internal sealed partial class MatchRegistry
         competition.Refresh();
         lock (admission)
         {
+            SweepEvents();
             foreach (var offer in offers.Values.Distinct().Where(o => !competition.Allows(o.Notice.Rules)).ToArray())
                 End(offer,"policy_changed");
             foreach (var (key,room) in rooms)
@@ -123,6 +125,14 @@ internal sealed partial class MatchRegistry
             var summary = arena.For(peer.Identity.Id, query.Season);
             if (peer.SupportsTuning) summary = summary with { Profiles = competition.Options() };
             peer.Send(ProtocolMessageTypes.ArenaSummary, summary, msg.RequestId);
+            return;
+        }
+        if (msg.Type is ProtocolMessageTypes.Tournament or ProtocolMessageTypes.Watch)
+        {
+            if (options.PracticeOnly || peer.Identity == null) throw new MatchException("identity_required");
+            if (peer.Room != null || msg.MatchId != null) throw new MatchException("connection_already_joined");
+            if (msg.Type == ProtocolMessageTypes.Watch) Watch(peer,msg);
+            else Tournament(peer,msg);
             return;
         }
         if (Social(peer, msg)) return;
@@ -218,8 +228,9 @@ internal sealed partial class MatchRegistry
             case ProtocolMessageTypes.ResumeMatch:
                 lock (admission)
                 {
-                    CheckOrdinaryAdmission(peer, null);
-                    Find(msg.MatchId, peer).Resume(peer, msg.Read<ResumeMatchRequestDto>(), msg.RequestId!);
+                    var resumed = Find(msg.MatchId, peer);
+                    CheckOrdinaryAdmission(peer, null, resumed);
+                    resumed.Resume(peer, msg.Read<ResumeMatchRequestDto>(), msg.RequestId!);
                 }
                 break;
             default: throw new MatchException("unknown_message_type");

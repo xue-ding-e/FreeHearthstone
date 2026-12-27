@@ -7,10 +7,16 @@ using SoloStone.Server.Protocol;
 using SoloStone.Server.Core;
 using static SoloStone.Server.Protocol.ProtocolMessageTypes;
 
-if(args is not [var localPath]) throw new ArgumentException("Pass your verified local Managed directory.");
+if(args is not [var localPath, ..] || args.Length>2 || args.Length==2 && args[1]!="--tournament")
+    throw new ArgumentException("Pass your verified local Managed directory and optionally --tournament.");
 var root=Path.GetFullPath(localPath);
 var adapter=LinkedPeer.Projection(root);
 using var factory=(IDisposable)adapter.Factory;
+if(args.Length==2)
+{
+    await TournamentChecks.Run(adapter.Factory,adapter.PublicKey);
+    return;
+}
 using var gate=new PeerAdmission(adapter.PublicKey);
 using var game=new GameServer(new(IPAddress.Loopback,0),adapter.Factory,gate);
 using var timeout=new CancellationTokenSource(TimeSpan.FromMinutes(4));

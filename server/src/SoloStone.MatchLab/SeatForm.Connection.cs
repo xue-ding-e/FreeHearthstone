@@ -284,10 +284,12 @@ internal sealed partial class SeatForm : Form
                 }
                 break;
             case MatchReady:
+                bool fromEvent = eventState?.Room!=null;
+                ClearEvent();
                 arenaQueued = false;
                 bool fromTicket = saved == null && resumingTicket;
                 bool resumed = saved != null || fromTicket;
-                bool created = saved == null && invitation == null && !fromTicket;
+                bool created = saved == null && invitation == null && !fromTicket && !fromEvent;
                 invitation = null;
                 saved = connection.Ready!;
                 invite.Text = saved.MatchId;
@@ -320,6 +322,12 @@ internal sealed partial class SeatForm : Form
                     Log($"#{row.Sequence}   {Seat(row.Seat)}   {row.Kind}    {row.CardId}  " +
                         (row.TargetEntityId == 0 ? "" : "→ #" + row.TargetEntityId) + (row.Amount == 0 ? "" : "  " + row.Amount));
                 break;
+            case Tournament:
+                EventReceived(message);
+                break;
+            case Watch:
+                WatchReceived(message);
+                break;
             case ArenaSummary:
                 ArenaReceived(message);
                 break;
@@ -340,6 +348,12 @@ internal sealed partial class SeatForm : Form
                 break;
             case Error:
                 var error = message.Read<ErrorDto>();
+                if (eventRequest != null && message.RequestId == eventRequest)
+                {
+                    eventRequest=null;
+                    EventError(error.Code);
+                    break;
+                }
                 if (arenaRequest != null && message.RequestId == arenaRequest)
                 {
                     arenaRequest = null;

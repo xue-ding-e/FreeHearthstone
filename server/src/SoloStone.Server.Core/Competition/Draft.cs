@@ -103,6 +103,7 @@ public sealed class DraftSession
     }
     private static bool Acts(PhaseRule rule,int side)=>rule.Actors==Actors.Simultaneous ||
         (side==1 ? rule.Actors==Actors.One : rule.Actors==Actors.Two);
+    public PhaseRule? Current { get { lock(gate) return Done ? null : steps[step]; } }
     public DraftView For(int side)
     {
         if(side is not (1 or 2))throw new MatchException("invalid_seat");

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(all(windows, not(feature = "qa")), windows_subsystem = "windows")]
 mod art;
+mod events;
 mod backup;
 mod library;
 mod model;

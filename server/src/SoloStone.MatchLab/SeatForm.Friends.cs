@@ -281,6 +281,7 @@ internal sealed partial class SeatForm
 
     private void ResetFriends()
     {
+        ClearEvent();
         initiallyOnline = false;
         arenaQueued = false;
         selectedProfile = null;

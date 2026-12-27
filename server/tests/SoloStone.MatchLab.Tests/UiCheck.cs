@@ -12,6 +12,62 @@ namespace SoloStone.MatchLab;
 
 internal static class UiCheck
 {
+    // Opt-in, disposable game UI probe. No network, save writes, real players or match actions.
+    private static int RefereeWindow(string source)
+    {
+        string root=Path.GetFullPath(source);
+        string reports=Path.Combine(root,"reports");
+        if(!Path.GetFileName(root).Equals("SoloStoneMods",StringComparison.Ordinal) ||
+            Directory.GetParent(root)?.Parent?.Name!="copy" || root==SoloStone.Diagnostics.BoardPaths.Root)
+            throw new InvalidOperationException("Only a disposable isolated validation copy is permitted.");
+        using var record=JsonDocument.Parse(File.ReadAllText(Path.Combine(root,"install.json")));
+        if(record.RootElement.GetProperty("releaseVersion").GetString()?.StartsWith("0.9.0-lab.",StringComparison.Ordinal)!=true)
+            throw new InvalidOperationException("Expected an isolated validation kit.");
+        Guid run=SoloStone.Diagnostics.LinkedGame.CurrentRun(reports);
+        using var owner=SoloStone.Diagnostics.LinkedGame.Open(root,run,0)??throw new Exception("Game not ready.");
+        using var display=new RefereeGame();
+        display.Bind(root,run,owner.Birth);
+        var desk=new RefereeDraft(TournamentFormats.Standard(true),MatchMode.StandardCasual);
+        desk.Act("pause");
+        int before=-1;
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        while(timer.Elapsed<TimeSpan.FromMinutes(4) && !owner.Ended.IsCancellationRequested)
+        {
+            display.Tick(desk);
+            var now=desk.Act("view");
+            if(now.Panel!.Step!=before)
+                Console.WriteLine($"REFEREE F6 step={before=now.Panel.Step} side={now.Side} type={now.Panel.Subject} paused={now.Paused}");
+            if(now.Stage=="complete"){Console.WriteLine("PASS local referee F6 and final choices");return 0;}
+            Thread.Sleep(150);
+        }
+        return 1;
+    }
+
+    private static void CheckTournamentChannel(string root)
+    {
+        string path=Path.Combine(root,"team");
+        using var link=new SeatLink(path);
+        var frame=new LobbyFrame(Guid.NewGuid(),"主队 1 号","卡牌禁选","同时禁选",["选择","确认"],"",false,true,false,
+            LobbyPage.Tournament,UntilUtcMs:DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds(),
+            Pictures:[new(0,"CS2_029",315,false)]);
+        link.PollLobby(frame,"board-1");
+        var read=SeatChannel.ReadLobby(path);
+        if(read.Page!=LobbyPage.Tournament || read.UntilUtcMs!=frame.UntilUtcMs ||
+            read.Pictures?.Single()!=frame.Pictures!.Single() ||
+            SeatChannel.AcceptsLobby(read,new(read.Nonce,LobbyIntent.EventRow,2,"")) ||
+            SeatChannel.AcceptsLobby(read,new(read.Nonce,LobbyIntent.CollectionPage,-1,"key\tcommand")) ||
+            SeatChannel.AcceptsLobby(read,new(read.Nonce,LobbyIntent.Accept,-1,"")))
+            throw new Exception("tournament context was not isolated");
+        SeatChannel.SendLobby(path,read,LobbyIntent.EventRow,0);
+        if(link.PollLobby(frame with {Nonce=Guid.NewGuid()},"board-2")!=null)
+            throw new Exception("stale event selection reached another board");
+        var current=SeatChannel.ReadLobby(path);
+        SeatChannel.SendLobby(path,current,LobbyIntent.CollectionPage,-1,"CS2_029,CS2_024");
+        if(link.PollLobby(frame,"board-2") is not {Intent:LobbyIntent.CollectionPage} ||
+            link.PollLobby(frame,"board-2")!=null)throw new Exception("collection filter was not single use");
+        Console.WriteLine("PASS F6 tournament nonce, stage isolation, local collection filter and timer");
+    }
+
     private static void CheckBoardQueue(string root)
     {
         var path = Path.Combine(root, "board");
@@ -171,6 +227,7 @@ internal static class UiCheck
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--referee-live",var lab])return RefereeWindow(lab);
         if (args is ["--test-arena-streams"])
         {
             const string testSession = "isolated-stdio";
@@ -207,6 +264,7 @@ internal static class UiCheck
         {
             SeatShortcutChecks.Run();
             CheckBoardQueue(root.FullName);
+            CheckTournamentChannel(root.FullName);
             CheckResumeStore(root.FullName);
             CheckBoardReattach(root.FullName);
             if (args is ["--board-only"]) return 0;

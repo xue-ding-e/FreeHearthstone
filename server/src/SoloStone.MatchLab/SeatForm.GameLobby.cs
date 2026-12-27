@@ -103,6 +103,11 @@ internal sealed partial class SeatForm
             companion.PollLobby(null, null);
             return;
         }
+        if (nativeEvent && invitation == null && InvitedBoard)
+        {
+            await NativeEventView(companion);
+            return;
+        }
         var available = players.Where(p => !p.Busy)
             .OrderByDescending(p => identity.Favorites.ContainsKey(p.Id)).ThenBy(p => p.Id).ToArray();
         var labels = available.Select(p => (identity.Favorites.ContainsKey(p.Id) ? "★  " : "") +
@@ -147,6 +152,10 @@ internal sealed partial class SeatForm
             }
             switch (cmd.Intent)
             {
+                case LobbyIntent.Tournament when InvitedBoard && invitation == null:
+                    nativeEvent=true;
+                    await EventAction(["event","view"]);
+                    break;
                 case LobbyIntent.JoinQueue:
                     if (canQueue && ArenaPicked && personal && transientDeck?.SelectedBy != Guid.Empty)
                         await Submit(ProtocolMessageTypes.ArenaQueue, new QueueRequestDto(Mode.Id, true));

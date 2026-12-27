@@ -16,7 +16,7 @@ internal sealed partial class BoardSetupForm
     private Process? peerRoom;
     private StreamWriter? roomInput;
     private string? roomAddress, roomNickname;
-    private bool openingRoom;
+    private bool openingRoom, teamRoom;
     private bool RoomAlive => peerRoom is { HasExited: false };
 
     private void ReleaseRoom(bool close)
@@ -27,12 +27,13 @@ internal sealed partial class BoardSetupForm
         peerRoom?.Dispose();
         peerRoom = null;
         roomAddress = roomNickname = guestInvite = null;
+        teamRoom = false;
     }
 
     private static bool IsCapability(string s) => s.Length == 200 && s.StartsWith("FH1.", StringComparison.Ordinal)
         && s.Skip(4).All(c => c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_');
 
-    private async Task ConnectHost(string name)
+    private async Task ConnectHost(string name,bool teams)
     {
         if (openingRoom || linkedPlayer == null || linkedInfo == null || boundGame == null || playerChannel == null ||
             boundGame.Ended.IsCancellationRequested || profiles.Selected.Mode != "host") return;
@@ -48,7 +49,8 @@ internal sealed partial class BoardSetupForm
             {
                 ReleaseRoom(true);
                 var info = PlayerCommand(linkedInfo.FileName, game);
-                info.Arguments = "--peer-room " + address;
+                teamRoom=teams;
+                info.Arguments = (teams?"--peer-team-room ":"--peer-room ") + address;
                 Pipes(info);
                 var process = new Process { StartInfo = info, EnableRaisingEvents = true };
                 process.ErrorDataReceived += (_, _) => { };

@@ -715,3 +715,41 @@ fn clock_formats_beijing_deadline() {
     assert_eq!(model::clock(1_798_223_400_000), "02:30");
     assert_eq!(model::clock(0), crate::model::clock(-1));
 }
+
+#[test]
+fn event_actions_are_bound_to_the_visible_stage() {
+    for (w, h) in [(1060., 684.), (1360., 838.), (1700., 960.)] {
+        let scene = |name: &str| {
+            let mut s = State::default();
+            (preview::SCENES.iter().find(|(n, _)| *n == name).unwrap().1)(&mut s);
+            rt_with(s, w, h)
+        };
+        let mut r = scene("event-draft");
+        clear_sent();
+        press(&mut r, "choice-HERO_01");
+        assert!(sent().is_empty());
+        press(&mut r, "event-move");
+        assert!(
+            sent()
+                .iter()
+                .any(|s| s == "event\tmove\tpreview\t0\t1\t3\tHERO_01")
+        );
+        let mut r = scene("events");
+        clear_sent();
+        press(&mut r, "slot-preview-2");
+        assert!(sent().contains(&"event\tjoin\tpreview\t2".to_string()));
+        press(&mut r, "studio-1");
+        clear_sent();
+        press(&mut r, "desk-twin");
+        assert_eq!(
+            sent(),
+            ["referee\tnew\tstandard_casual\ttwin\t30\t1\treplace"]
+        );
+        let mut r = scene("event-watch");
+        clear_sent();
+        press(&mut r, "replay-back");
+        assert!(sent().contains(&"watch\tpreview\t4\t0".to_string()));
+        press(&mut r, "watch-end");
+        assert!(sent().contains(&"watch\tpreview\t-1\t0".to_string()));
+    }
+}

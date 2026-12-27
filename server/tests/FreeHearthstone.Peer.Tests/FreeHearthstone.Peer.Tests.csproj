@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/SoloStone.LocalPlay/SoloStone.LocalPlay.csproj" />
+    <ProjectReference Include="../SoloStone.Server.Integration.Tests/SoloStone.Server.Integration.Tests.csproj" />
   </ItemGroup>
 </Project>

@@ -78,6 +78,22 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
             ],
         );
     }),
+    ("referee",|s| {s.page=Page::Events;s.events.referee_only();}),
+    ("events", |s| {
+        sample(s);
+        s.page = Page::Events;
+        crate::events::receive(s,"event-view",r#"{"stage":"list","rooms":[{"id":"preview","mode":"wild_casual","title":"双桌交换 · 2v2","profile":"默认规则","revision":1,"regulation":8,"seats":["北方选手","","",""]}]}"#);
+    }),
+    ("event-draft", |s| {
+        sample(s);
+        s.page = Page::Events;
+        crate::events::receive(s,"event-view",r#"{"stage":"draft","side":1,"slot":1,"captain":true,"room":{"id":"preview","mode":"wild_casual","revision":3,"regulation":8,"seats":["北方选手","小队成员乙","对方队长","非常长的中文名字用于查看是否截断"],"title":"双桌交换 · 2v2"},"remaining_ms":32400,"panel":{"step":1,"count":1,"subject":"Hero","intent":"Ban","actors":"One","may_submit":true,"choices":[{"key":"HERO_01","label":"战士"},{"key":"HERO_02","label":"萨满"},{"key":"HERO_03","label":"潜行者"},{"key":"HERO_04","label":"圣骑士"},{"key":"HERO_05","label":"猎人"},{"key":"HERO_06","label":"德鲁伊"},{"key":"HERO_07","label":"术士"},{"key":"HERO_08","label":"法师"},{"key":"HERO_09","label":"牧师"},{"key":"HERO_10","label":"恶魔猎手"}],"results":[{"step":0,"subject":"Hero","intent":"Ban","two":["死亡骑士"]}]},"schedule":["依次禁用职业 · 30 秒","同时禁用卡牌 · 40 秒","构筑 · 180 秒","确认 · 60 秒"]}"#);
+    }),
+    ("event-watch", |s| {
+        sample(s);
+        s.page = Page::Events;
+        crate::events::preview_watch(s);
+    }),
     ("puzzles", |s| {
         s.page = Page::Puzzles;
         crate::puzzles::event(s, "puzzle-view", include_str!("qa-puzzle.json"));

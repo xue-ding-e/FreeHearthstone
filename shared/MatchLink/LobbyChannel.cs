@@ -7,12 +7,13 @@ namespace SoloStone.MatchLink;
 
 // Optional companion messages. The game only sees display labels and a short-lived choice index.
 // No address, key, identity proof, invite token or arbitrary command crosses this boundary.
+public sealed record LobbyPicture(int Row,string CardId,int Dbf,bool Hero);
 public sealed record LobbyFrame(Guid Nonce, string Self, string Mode, string Deck, string[] Targets,
     string Invitation, bool Incoming, bool Ready, bool CanUseDeck,
     LobbyPage Page = LobbyPage.Legacy, byte Formats = 0, bool DeckSelected = false,
-    Guid SelectedBy = default, bool CanQueue = false, bool Matched = false);
-public enum LobbyPage : byte { Legacy, Friends, Preparing, BoardReady, BoardOpen, Finished, Interrupted, Queued }
-public enum LobbyIntent : byte { Refresh, Invite, Accept, Decline, UseDeck, ChangeFormat, JoinQueue, LeaveQueue }
+    Guid SelectedBy = default, bool CanQueue = false, bool Matched = false, long UntilUtcMs = 0, LobbyPicture[]? Pictures = null);
+public enum LobbyPage : byte { Legacy, Friends, Preparing, BoardReady, BoardOpen, Finished, Interrupted, Queued, Tournament }
+public enum LobbyIntent : byte { Refresh, Invite, Accept, Decline, UseDeck, ChangeFormat, JoinQueue, LeaveQueue, Tournament, EventRow, CollectionPage }
 public sealed record LobbyInput(Guid Nonce, LobbyIntent Intent, int Index, string Code);
 
 // Only these game-facing modes are selectable. The desktop library's other modes and its
@@ -61,6 +62,15 @@ public static partial class SeatChannel
                 w.Write((byte)v.Page);
                 w.Write(v.Formats);
                 w.Write(v.DeckSelected);
+                if (v.Page == LobbyPage.Tournament)
+                {
+                    w.Write(v.UntilUtcMs);
+                    if(v.Pictures is { Length:>0 } art)
+                    {
+                        w.Write(art.Length);
+                        foreach(var a in art){w.Write(a.Row);Text(w,a.CardId);w.Write(a.Dbf);w.Write(a.Hero);}
+                    }
+                }
                 // The nonce identifies the local UseDeck request that actually won. It
                 // contains no card data. A desktop selection invalidates this receipt.
                 if (v.SelectedBy != Guid.Empty || v.CanQueue || v.Matched)
@@ -77,12 +87,17 @@ public static partial class SeatChannel
     {
         if (v.Nonce == Guid.Empty || v.Targets.Length > 512 || v.Targets.Any(t => string.IsNullOrWhiteSpace(t) ||
             t.Length > 100 || t.Any(char.IsControl)) || v.Incoming && v.Invitation.Length == 0 ||
-            (byte)v.Page > (byte)LobbyPage.Queued || v.Formats >= 1 << GameFormats.Count ||
+            (byte)v.Page > (byte)LobbyPage.Tournament || v.Formats >= 1 << GameFormats.Count ||
             v.SelectedBy != Guid.Empty && !v.DeckSelected ||
             v.CanQueue && (v.Page != LobbyPage.Friends || v.Invitation.Length != 0) ||
             v.Matched && (v.Page != LobbyPage.Friends || v.Invitation.Length == 0) ||
             v.Page != LobbyPage.Friends && (v.Formats != 0 || v.DeckSelected) ||
-            v.Page != LobbyPage.Legacy && v.Page != LobbyPage.Friends &&
+            v.Page == LobbyPage.Tournament && (v.CanUseDeck || v.Invitation.Length != 0 || v.UntilUtcMs < 0) ||
+            v.Page != LobbyPage.Tournament && (v.UntilUtcMs != 0 || v.Pictures != null) ||
+            v.Pictures is { } art && (art.Length>512 || art.Select(x=>x.Row).Distinct().Count()!=art.Length ||
+                art.Any(x=>x.Row<0 || x.Row>=v.Targets.Length || x.Dbf<=0 || x.CardId.Length is 0 or >96 ||
+                    x.CardId.Any(c=>!(c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '-')))) ||
+            v.Page != LobbyPage.Legacy && v.Page != LobbyPage.Friends && v.Page != LobbyPage.Tournament &&
                 (v.CanUseDeck || v.Targets.Length != 0 || v.Invitation.Length != 0 ||
                     v.Ready && v.Page != LobbyPage.Finished && v.Page != LobbyPage.Queued))
             throw new InvalidDataException("invalid_lobby");
@@ -97,14 +112,31 @@ public static partial class SeatChannel
         var page = (LobbyPage)r.ReadByte();
         if (page == LobbyPage.Legacy) throw new InvalidDataException("invalid_lobby_extension");
         frame = frame with { Page = page, Formats = r.ReadByte(), DeckSelected = r.ReadBoolean() };
-        if (r.BaseStream.Position == r.BaseStream.Length) return Check(frame);
+        if (r.BaseStream.Position == r.BaseStream.Length && page!=LobbyPage.Tournament) return Check(frame);
+        if (page == LobbyPage.Tournament)
+        {
+            if (r.BaseStream.Length - r.BaseStream.Position < 8) throw new InvalidDataException("invalid_event_time");
+            frame=frame with { UntilUtcMs=r.ReadInt64() };
+            return Check(r.BaseStream.Position==r.BaseStream.Length?frame:frame with {
+                Pictures=ArrayOf(r,512,()=>new LobbyPicture(r.ReadInt32(),Text(r),r.ReadInt32(),r.ReadBoolean()))
+            });
+        }
         if (r.BaseStream.Length - r.BaseStream.Position != 18) throw new InvalidDataException("invalid_lobby_receipt");
         return Check(frame with { SelectedBy = new Guid(r.ReadBytes(16)), CanQueue = r.ReadBoolean(), Matched = r.ReadBoolean() });
     });
 
     public static bool AcceptsLobby(LobbyFrame view, LobbyInput action)
     {
-        if (view.Nonce != action.Nonce || !view.Ready || action.Code == null ||
+        if (view.Nonce != action.Nonce || !view.Ready || action.Code == null) return false;
+        if (view.Page == LobbyPage.Tournament)
+        {
+            if (action.Intent == LobbyIntent.CollectionPage)
+                return action.Index == -1 && action.Code.Length is > 0 and <= 1000 &&
+                    action.Code.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or ',' or '-');
+            return action.Intent == LobbyIntent.EventRow && action.Code.Length == 0 &&
+                action.Index >= 0 && action.Index < view.Targets.Length;
+        }
+        if (
             action.Intent != LobbyIntent.UseDeck && action.Code.Length != 0 ||
             action.Intent != LobbyIntent.Invite && action.Intent != LobbyIntent.ChangeFormat && action.Index != -1) return false;
         if (view.Page == LobbyPage.Finished) return action.Intent == LobbyIntent.Refresh;
@@ -114,6 +146,7 @@ public static partial class SeatChannel
             (action.Intent == LobbyIntent.Invite || action.Intent == LobbyIntent.Accept)) return false;
         switch (action.Intent)
         {
+            case LobbyIntent.Tournament: return view.Page == LobbyPage.Friends && view.Invitation.Length == 0;
             case LobbyIntent.JoinQueue: return view.Page == LobbyPage.Friends && view.CanQueue &&
                 view.DeckSelected && view.SelectedBy != Guid.Empty && view.Invitation.Length == 0;
             case LobbyIntent.ChangeFormat: return GameFormats.CanChange(view, action.Index);

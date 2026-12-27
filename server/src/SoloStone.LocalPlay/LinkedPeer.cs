@@ -63,7 +63,7 @@ internal static class LinkedPeer
     }
     // This headless process owns only the temporary listening socket and authoritative room.
     // It is launched after the host confirms, using the same verified package as the seat.
-    internal static int HostRoom(string host)
+    internal static int HostRoom(string host,bool teamRoom=false)
     {
         if (!IPEndPoint.TryParse(host, out var endpoint) || endpoint.ToString() != host ||
             !DirectInvite.Valid(endpoint) || endpoint.Port < 1024 || !Console.IsInputRedirected ||
@@ -93,8 +93,10 @@ internal static class LinkedPeer
             RulesetCatalog.UseLocalClassicCache();
             var projection = Projection(Path.Combine(root, "client", "Hearthstone_Data", "Managed"));
             factory = projection.Factory;
-            using var admission = new PeerAdmission(projection.PublicKey);
-            using var server = new GameServer(new(endpoint.Address, endpoint.Port, ReconnectSeconds: ReconnectSeconds), factory, admission);
+            using var admission = new PeerAdmission(projection.PublicKey,teamRoom);
+            string? journal=teamRoom?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FreeHearthstone","TeamHost","matches"):null;
+            using var server = new GameServer(new(endpoint.Address, endpoint.Port, journal, ReconnectSeconds), factory, admission);
             using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false, true), false);
             using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false, true)) { AutoFlush = true };
             PeerRoomLifetime.Serve(server, admission, Bind, input, output, TimeSpan.FromSeconds(ReconnectSeconds),
