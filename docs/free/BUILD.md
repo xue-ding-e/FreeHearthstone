@@ -60,7 +60,7 @@ Pop-Location
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.19' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.20' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
 ```
 
 该脚本重新构建规则、插件、监护程序、桌面、CLI、Unicode 兼容加载器、卡名索引、主机桥接和本机工具。所有中间文件必须留在隔离环境。应用包只取 `windows-x64` 的明确发行文件，再加玩家说明、Skill、原创题目和许可。在打包节点验证源码、基线、组件版本与 SHA-256。对 ZIP 做成员白名单和二次解压验证。不要分发工作目录、管理后台、玩家凭证或含参考库的中间输出。
@@ -140,3 +140,7 @@ flowchart TD
 ```
 
 玩家的真实手牌、卡组历史和账号信息不写入更新器。个人库属于本机。客户端操作、适配器或规则变化分别维护测试，避免把图形层耦合到线上协议。全量验收不代表已在两台外网电脑上完成实际游玩。
+
+## 自建站点的登录方式
+
+现有网关保留测试码准入。可选账号认证是独立的网关扩展，默认关闭。[账号文件、准入策略和联调](GATEWAY-ACCESS.md)说明了自建站点的可选方案。Windows 平台的本机记忆只用于已获准进入的测试服。玩家操作见[登录指引](PLAY.md#在本机记住同一台对战服的登录信息)。

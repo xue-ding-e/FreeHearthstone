@@ -1,6 +1,6 @@
 # 给玩家本机 AI 的 FreeHearthstone 操作说明
 
-当前公开客户端 0.9.0-preview.19，工具协议版本 1。请以本机 `system_info`、MCP `tools/list` 和实际回执为准。玩家希望自己游玩时，协助查卡、设置和定位故障即可。不要擅自选择对手、打牌、认输、停服、删除存档、代玩家导出/导入/覆盖本机配置或数据，或将个人信息外发。
+当前公开客户端 0.9.0-preview.20，工具协议版本 1。请以本机 `system_info`、MCP `tools/list` 和实际回执为准。玩家希望自己游玩时，协助查卡、设置和定位故障即可。不要擅自选择对手、打牌、认输、停服、删除存档、代玩家导出/导入/覆盖本机配置或数据，或将个人信息外发。
 
 ## 1. 确定你拿到的文件
 
@@ -105,7 +105,7 @@ MCP 读 `result.structuredContent` 或同内容的 `result.content[0].text`。�
 | `collection_request` | `card, count` | 仅限启动器绑定的离线副本，提交单卡补齐请求 |
 | `collection_result` | `request` | 查询此次请求。过期后先核对真实收藏 |
 
-`launcher_open` 可用 home、play、library、data、rank、friends、tools、puzzles、connections、updates。切换不代表已完成登录。实时命令只在玩家亲自在桌面「工具 → 本机 AI 接口」开启后接受。权限适用于同一 Windows 账号的本机进程，关闭后会停止接口。使用完建议关闭。不要替玩家点击权限、登录或补卡确认。
+`launcher_open` 可用 home、play、library、data、rank、friends、tools、puzzles、connections、updates。切换不代表已完成登录。玩家主动进入已记住的受邀服后，游戏就绪时可能自动上线。记忆、重新输入和清除登录信息必须由玩家自己在桌面操作。不得读取、复制或解密本机登录记录。实时命令只在玩家亲自在桌面「工具 → 本机 AI 接口」开启后接受。权限适用于同一 Windows 账号的本机进程，关闭后会停止接口。使用完建议关闭。不要替玩家点击权限、登录或补卡确认。
 
 ## 5. 先判断缺卡原因
 
