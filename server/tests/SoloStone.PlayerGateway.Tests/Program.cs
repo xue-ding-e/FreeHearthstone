@@ -170,6 +170,8 @@ try
     }
     finally { await gateway.StopAsync(); }
 
+    await AccountChecks.Run(dir.FullName, port, settings.host, realm, host.Rulesets, secret, ticket, ct);
+
     // Public-release mode must have no dependency on local archives and never open a remote
     // connection to a repository. The client's browser follows one publisher-bound 301.
     var releaseSettings=new { settings.host, settings.port,settings.realm_address,settings.realm_port,settings.ticket_file,

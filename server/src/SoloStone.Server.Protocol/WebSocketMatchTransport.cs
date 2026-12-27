@@ -48,11 +48,21 @@ public sealed class WebSocketMatchTransport : IMatchTransport
 
     public static bool ValidTicket(string? token) => token is { Length: 24 } && token.All(char.IsAsciiHexDigit);
 
-    public static async Task<MatchClient> ConnectAsync(string host, string ticket, IReadOnlyList<string> rulesets,
+    public static Task<MatchClient> ConnectAsync(string host, string ticket, IReadOnlyList<string> rulesets,
         CancellationToken token, string build = "hou-player")
     {
-        var uri = Site(host);
         if (!ValidTicket(ticket)) throw new InvalidDataException("invalid_test_code");
+        return OpenAsync(Site(host), TicketHeader, ticket.ToLowerInvariant(), rulesets, token, build);
+    }
+
+    // Explicit opt-in for self-hosted gateways. Never retry a failed login using another scheme.
+    public static Task<MatchClient> ConnectAccountAsync(string host, string account, string passphrase,
+        IReadOnlyList<string> rulesets, CancellationToken token, string build = "hou-player") =>
+        OpenAsync(Site(host), "Authorization", GatewayAccount.Authorization(account, passphrase), rulesets, token, build);
+
+    private static async Task<MatchClient> OpenAsync(Uri uri, string header, string value,
+        IReadOnlyList<string> rulesets, CancellationToken token, string build)
+    {
         var http = new HttpMessageInvoker(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false });
         var ws = new ClientWebSocket();
         try
@@ -60,7 +70,7 @@ public sealed class WebSocketMatchTransport : IMatchTransport
             ws.Options.CollectHttpResponseDetails = true;
             ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             ws.Options.AddSubProtocol(Subprotocol);
-            ws.Options.SetRequestHeader(TicketHeader, ticket.ToLowerInvariant());
+            ws.Options.SetRequestHeader(header, value);
             await ws.ConnectAsync(uri, http, token);
             if (ws.SubProtocol != Subprotocol) throw new InvalidDataException("gateway_version_mismatch");
         }
@@ -69,7 +79,8 @@ public sealed class WebSocketMatchTransport : IMatchTransport
             var status = (int)ws.HttpStatusCode;
             ws.Dispose();
             http.Dispose();
-            if (status is 401 or 403) throw new InvalidDataException("测试码未通过，请重新输入。");
+            if (status == 401) throw new GatewayAccessDeniedException();
+            if (status == 403) throw new InvalidDataException("服务器拒绝连接，请确认站点和访问权限。");
             if (status == 429) throw new IOException("请求太频繁，请稍后再试。");
             throw new IOException("无法连接测试服，请检查地址和网络。", e);
         }

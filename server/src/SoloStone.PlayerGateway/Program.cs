@@ -37,18 +37,11 @@ public static class PlayerGateway
             cfg.DownloadKibPerSecond is < 0 or > 102400 or (> 0 and < 64) ||
             !IPAddress.TryParse(cfg.RealmAddress, out var host) || !NetworkScope.IsPrivate(host) ||
             cfg.RealmPort is < 1024 or > 65535 or 17889 or 17891 or 17892 || cfg.RealmPort == cfg.Port ||
-            !Path.IsPathFullyQualified(cfg.TicketFile) || !publicRelease && (!Path.IsPathFullyQualified(cfg.PlayerFile) ||
+            !publicRelease && (!Path.IsPathFullyQualified(cfg.PlayerFile) ||
             Path.GetFileName(cfg.PlayerFile) != "SoloStone-Play.exe" || cfg.PlayerDigest?.Length != 64))
             throw new InvalidDataException("invalid_gateway");
         var realm = new IPEndPoint(host, cfg.RealmPort);
-        var secret = new FileInfo(cfg.TicketFile);
-        if (!secret.Exists || secret.Length is < 24 or > 28 || secret.LinkTarget != null ||
-            (!OperatingSystem.IsWindows() && ((int)File.GetUnixFileMode(secret.FullName) & 0x3f) != 0))
-            throw new InvalidDataException("invalid_ticket_file");
-        var ticket = File.ReadAllText(secret.FullName, Encoding.ASCII).Trim();
-        if (!WebSocketMatchTransport.ValidTicket(ticket)) throw new InvalidDataException("invalid_ticket");
-        var hash = SHA256.HashData(Encoding.ASCII.GetBytes(ticket.ToLowerInvariant()));
-        ticket = "";
+        var authentication = GatewayAuthentication.Create(cfg.Auth, cfg.TicketFile);
         FileInfo? release=null, kit=null;
         long length=0;
         DateTime stamp=default;
@@ -179,9 +172,6 @@ public static class PlayerGateway
         app.UseRateLimiter();
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(18) });
 
-        bool Accepts(string? value) => WebSocketMatchTransport.ValidTicket(value) &&
-            CryptographicOperations.FixedTimeEquals(hash, SHA256.HashData(Encoding.ASCII.GetBytes(value!.ToLowerInvariant())));
-
         static string Page(string name)
         {
             using var input = typeof(Settings).Assembly.GetManifestResourceStream("Pages." + name + ".html")
@@ -196,7 +186,21 @@ public static class PlayerGateway
             .Replace("{PORTABLE_SHA256}",cfg.PortableDigest)
             .Replace("{SETUP_SHA256}",cfg.SetupDigest)
             .Replace("{SHA256}",cfg.ReleaseDigest) : "";
-        var login = Page("login");
+        var login = Page("login")
+            .Replace("{HELP}", authentication.UsesAccounts
+                ? "使用此服务器单独分配的账号和密码。请勿输入战网密码。"
+                : "粘贴测试负责人提供的测试码。无需输入战网账号或密码。")
+            .Replace("{FIELDS}", authentication.UsesAccounts
+                ? """
+                  <label for="account">平台账号</label>
+                  <input id="account" name="account" maxlength="64" autocomplete="username" required autofocus>
+                  <label for="passphrase">平台密码</label>
+                  <input id="passphrase" name="passphrase" type="password" maxlength="256" autocomplete="current-password" required>
+                  """
+                : """
+                  <label for="code">测试码</label>
+                  <input id="code" name="code" maxlength="64" autocomplete="off" type="password" placeholder="粘贴测试码" required autofocus>
+                  """);
         var home = Page("player").Replace("{SHA256}", cfg.PlayerDigest)
             .Replace("{MIB}", (length / 1048576.0).ToString("F1", System.Globalization.CultureInfo.InvariantCulture))
             .Replace("{BUNDLE}", kit == null ? "" :
@@ -211,8 +215,11 @@ public static class PlayerGateway
             if (publicRelease) return Results.Redirect("/hs/");
             if (!c.Request.HasFormContentType) return Results.BadRequest();
             var form = await c.Request.ReadFormAsync(c.RequestAborted);
-            if (!Accepts(form["code"].ToString().Trim()))
-                return Results.Content(login.Replace("{NOTICE}", "测试码不正确，请重新粘贴。"), "text/html; charset=utf-8", statusCode: 401);
+            var result = authentication.Form(form);
+            if (result == AccessResult.Busy) return Results.StatusCode(429);
+            if (result != AccessResult.Accepted)
+                return Results.Content(login.Replace("{NOTICE}", authentication.UsesAccounts
+                    ? "账号或密码未通过，请重新输入。" : "测试码不正确，请重新粘贴。"), "text/html; charset=utf-8", statusCode: 401);
             c.Response.Cookies.Append("housession", sessions.Open(), new CookieOptions {
                 Path = "/hs/", HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, MaxAge = TimeSpan.FromHours(8) });
             return Results.Redirect("/hs/");
@@ -257,7 +264,12 @@ public static class PlayerGateway
             // Public service identifier only. A probe still has no access to an account,
             // a WebSocket or a seat. Do not expose deployment names or build parameters.
             c.Response.Headers["X-FreeHearthstone-Gateway"] = "1";
-            if (!Accepts(c.Request.Headers[WebSocketMatchTransport.TicketHeader].ToString())) { c.Response.StatusCode = 401; return; }
+            var result = authentication.Request(c.Request);
+            if (result != AccessResult.Accepted)
+            {
+                c.Response.StatusCode = result == AccessResult.Busy ? 429 : 401;
+                return;
+            }
             if (!c.WebSockets.IsWebSocketRequest || c.Request.Headers.Origin.Count > 0 ||
                 !c.WebSockets.WebSocketRequestedProtocols.Contains(WebSocketMatchTransport.Subprotocol))
             { c.Response.StatusCode = 400; return; }
@@ -317,9 +329,9 @@ public static class PlayerGateway
 
 }
 
-internal sealed record Settings(string Host, int Port, string RealmAddress, int RealmPort, string TicketFile, string PlayerFile="", string PlayerDigest="",
+internal sealed record Settings(string Host, int Port, string RealmAddress, int RealmPort, string? TicketFile=null, string PlayerFile="", string PlayerDigest="",
     int DownloadKibPerSecond = 0, string? KitFile = null, string? KitDigest = null, string? ReleaseTag=null, string? ReleaseDigest=null,
-    string? PortableDigest=null, string? SetupDigest=null);
+    string? PortableDigest=null, string? SetupDigest=null, GatewayAuthSettings? Auth=null);
 
 internal sealed class Sessions
 {

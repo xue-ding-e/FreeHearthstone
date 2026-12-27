@@ -46,6 +46,8 @@ python3 --version
 mono --version |head -1
 echo 'CI: release gate negative tests'
 python3 -B tools/test_release_gate.py
+python3 -B tools/test_gateway_accounts.py
+echo 'PASS gateway account provisioning'
 echo 'PASS release gate safeguards'
 echo "CI: isolated community and compatibility tests"
 python3 tests/run.py --ci --suite installer-python --suite client-setup --suite community-puzzles --suite player-downloads \

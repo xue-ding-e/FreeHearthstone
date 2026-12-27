@@ -99,3 +99,6 @@ ClientOverlay.xml
 /server/**/*.jsonl
 /server/**/*.local.json
 /server/**/*.tmp
+# Local account stores and Windows login records are never source inputs.
+**/accounts.v1.json
+**/GatewayAccess/*.dat
