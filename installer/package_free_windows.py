@@ -50,7 +50,14 @@ def release_sources(revision):
             sources["examples/" + Path(path).name] = path
         if re.fullmatch(r"LICENSES/[a-zA-Z0-9_.-]+\.txt", path):
             sources["licenses/" + Path(path).name] = path
-    return {name: git("show", revision + ":" + path) for name, path in sources.items()}
+    result = {name: git("show", revision + ":" + path) for name, path in sources.items()}
+    # Retain the same member names accepted by the previous signed updater.
+    guide = "00-玩家完整指引.md"
+    online = f"https://github.com/xue-ding-e/FreeHearthstone/blob/{revision}/server/examples/arena/"
+    events = git("show", revision + ":docs/free/TOURNAMENT.md").decode("utf-8")
+    result[guide] = (result[guide].decode("utf-8").replace("(TOURNAMENT.md)", "(#赛事操作与权限)") +
+        "\n\n## 赛事操作与权限\n\n" + events.replace("../../server/examples/arena/", online)).encode("utf-8")
+    return result
 
 
 def regular(path, folder=False):

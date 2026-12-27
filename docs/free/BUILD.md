@@ -60,7 +60,7 @@ Pop-Location
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.18' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.19' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
 ```
 
 该脚本重新构建规则、插件、监护程序、桌面、CLI、Unicode 兼容加载器、卡名索引、主机桥接和本机工具。所有中间文件必须留在隔离环境。应用包只取 `windows-x64` 的明确发行文件，再加玩家说明、Skill、原创题目和许可。在打包节点验证源码、基线、组件版本与 SHA-256。对 ZIP 做成员白名单和二次解压验证。不要分发工作目录、管理后台、玩家凭证或含参考库的中间输出。
@@ -93,6 +93,17 @@ $revision = git rev-parse HEAD
 发行构建的 `-Distribution` 会在私有构建目录单独编译 `NativeMatchTests.dll`，再用 `python -X utf8 -B tools/verify_native_printings.py <本次测试程序集> <固定版本简体卡表> <新报告目录> --jobs 4` 按 DBF 排序分组。每个印刷使用独立功能夹具，验证原生选项、实际出牌记录、选择续接和读档。以每组预期的完整 ID 顺序检查缺失、错序和重复。任一失败、跳过或空报告都会中止出包。覆盖表记录汇总，测试程序集、原始卡表和分组日志留在本机。此测试不操作玩家游戏，不比较胜率。组合效果、真实鼠标预测和动画仍需专项验收。
 
 在持有本机经典目录的 Windows 验收机上，可同时指定 `-ClassicCache <经典卡表文件>`。程序在独立进程读取该表，以固定版本 ID、DBF 和卡牌类型逐项核对已收藏范围的出牌结果。包内只放汇总数字。本机经典目录及测试报告明细不进入发行包，未提供该参数时不计入经典验收。
+
+## 默认发行与阻断
+
+每次产品更新都由受信维护环境运行完整发布流程。CI 只在隔离容器里编译和测试，不持有仓库写入权限、签名密钥或服务端管理凭据。测试失败、跳过或回执与源提交不一致都会阻断发布。修复并重跑后继续原版本。公开源码包含这两个离线核验命令。
+
+```powershell
+python -B tools/release_gate.py ci --repo . --revision $revision --job $env:FH_JOB
+python -B tools/release_gate.py delivery --revision $revision --tag $env:FH_TAG --directory $env:FH_SEALED
+```
+
+发布控制端在隔离 CI、Windows 构建、签名与回读通过后提交发布。线上同一版附件必须一致。先完成所有站点的附件核对，再发布更新清单及切换下载站。失败时保留已完成的凭据和回退点，同名标签、已公开附件和不同摘要的草稿不得覆盖。
 
 ## 验签与镜像
 

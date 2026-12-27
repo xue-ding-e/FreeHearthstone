@@ -44,6 +44,9 @@ cd /tmp/src
 printf 'SDK %s / interfaces %s / uid %s\n' "$(dotnet --version)" "$(ls /sys/class/net)" "$(id -u)"
 python3 --version
 mono --version |head -1
+echo 'CI: release gate negative tests'
+python3 -B tools/test_release_gate.py
+echo 'PASS release gate safeguards'
 echo "CI: isolated community and compatibility tests"
 python3 tests/run.py --ci --suite installer-python --suite client-setup --suite community-puzzles --suite player-downloads \
    --suite puzzle-native --suite play-settings-save --suite collection-settings \

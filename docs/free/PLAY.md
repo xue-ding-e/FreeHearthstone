@@ -1,10 +1,10 @@
 # FreeHearthstone 玩家指引
 
-适用于 FreeHearthstone Windows x64 0.9.0-preview.18。平台可单独启动。进入游戏需要准备本机原版《炉石传说》，本版验证构建为 37.2.0.258741。离线和直接连接好友无需玩家码。受邀服单独验证玩家码，不需要战网密码。
+适用于 FreeHearthstone Windows x64 0.9.0-preview.19。平台可单独启动。进入游戏需要准备本机原版《炉石传说》，本版验证构建为 37.2.0.258741。离线和直接连接好友无需玩家码。受邀服单独验证玩家码，不需要战网密码。
 
 ## 一分钟准备
 
-1. 从 [CNB 国内](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.18/FreeHearthstone-Portable.exe) 或 [GitHub 海外](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.18/FreeHearthstone-Portable.exe) 任选一处下载 **FreeHearthstone-Portable.exe**。退出旧平台，双击即可。首次运行会自动校验并准备本机缓存。
+1. 从 [CNB 国内](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Portable.exe) 或 [GitHub 海外](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Portable.exe) 任选一处下载 **FreeHearthstone-Portable.exe**。退出旧平台，双击即可。首次运行会自动校验并准备本机缓存。
 2. 想创建快捷方式或选择解压位置时，可改选 `FreeHearthstone-Setup.exe`。需要命令行、示例或自行管理配置时，可选 `FreeHearthstone-Windows-x64.zip`，完整解压到新目录后双击 `FreeHearthstone.exe`。三种包选一种即可，Source code 是开发用源码。
 3. 新用户默认离线，可以直接在「谜题」里练习。要进入游戏，先正常退出炉石和战网。
 4. 点击「准备并进入游戏」。确认程序识别的游戏目录，未找到时选择原版 `Hearthstone.exe`。为独立副本预留 15 GiB，再点击「开始准备并进入游戏」。游戏本体和已有存档保留原位。
