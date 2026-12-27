@@ -285,7 +285,8 @@ internal static class UiCheck
             {
                 try
                 {
-                    if (realWindow) await SeatForm.CheckPrivateGame(a, b, root.FullName, stop.Token);
+                    if(args is ["--tournament-window"])await SeatForm.TournamentWindows(a,b,ep,root.FullName,stop.Token);
+                    else if (realWindow) await SeatForm.CheckPrivateGame(a, b, root.FullName, stop.Token);
                     else await SeatForm.Drive(a, b, root.FullName, capture, stop);
                 }
                 catch (Exception error) { failure = error; }
