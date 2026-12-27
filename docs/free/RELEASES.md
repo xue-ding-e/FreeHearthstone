@@ -1,5 +1,43 @@
 # FreeHearthstone 公开发行记录
 
+## FreeHearthstone 0.9.0-preview.19 · Windows x64
+
+**第一次使用，只下 FreeHearthstone-Portable.exe。** 选一个站点，下载后双击即可打开平台，不用手动解压。
+
+**[CNB 国内下载单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Portable.exe)** · **[GitHub 海外下载单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Portable.exe)**
+
+| 其他选择 | CNB 国内 | GitHub 海外 |
+| --- | --- | --- |
+| 安装向导，适合想要桌面快捷方式的玩家 | [下载安装版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Setup.exe) | [下载安装版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Setup.exe) |
+| 完整 ZIP，适合自行管理目录、命令行和示例 | [下载 ZIP](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Windows-x64.zip) | [下载 ZIP](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.19/FreeHearthstone-Windows-x64.zip) |
+
+以上三种包选一种即可。使用 ZIP 时完整解压并打开 FreeHearthstone.exe。Source code 是开发用源码。
+
+### 本次更新
+
+- 在「赛事」页或游戏内 F6 组队。支持职业、卡牌、扩展包和套牌禁选。新增独立线下裁判模式，支持暂停、撤销、重做和保存现场。
+- 2v2 采用同牌序、同随机种子的双桌交换赛。四轮八局同分后继续完整加时。1v1 支持双局交换，服务端负责禁选时限、构筑和确认。
+- 先结束的选手可以观战队友。公共赛事画面延时 60 秒，OB 由主办方单独授权。回放支持步进、跳转回合与倍速。赛中不要公开自己的牌序和私有日志。
+- 游戏内展示使用本机英雄、外观、卡面和原生收藏搜索。新增狂野普通模式和 14 道内置谜题，保留原有单人玩法。
+- 通过完整隔离 CI、四个 Windows 助手联调和六个临时身份的加密双桌测试。尚未组织四名真人在不同设备完成全程比赛。未结束的系列无法在服务进程重启后自动恢复。
+
+### 第一次使用与升级
+
+下载单文件版，正常退出旧平台后打开。首次默认离线。进入游戏需要自行安装受支持的 Windows 客户端，已验证版本 37.2.0.258741。程序使用独立副本，建议在 NTFS 盘上预留 15 GiB。请按提示先备份再更新。
+
+平台可直接使用谜题和线下裁判台。四人约赛可选择「赛事主机」，仅向可信人员私发当次邀请。受邀服务器仍需单独授权。更多配置见 [赛事说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.19/docs/free/TOURNAMENT.md)。
+
+附件 SHA256SUMS.txt 用于核对下载文件。windows-x64.txt 是更新器校验 ZIP 使用的签名清单，签名范围不含 Windows 可执行文件的 Authenticode 证书。
+
+| 文件 | 字节 | SHA-256 |
+|---|---:|---|
+| FreeHearthstone-Portable.exe | 111379968 | 4bc387a371983667c1ae2e5d56c5bc5d4c11913587dae3b5425e520f177741d2 |
+| FreeHearthstone-Setup.exe | 111401472 | 0e70a59228e4bac7640de5ba07b7a59f931f065bba8924c5e70ed87ab2882567 |
+| FreeHearthstone-Windows-x64.zip | 111291715 | cb615857b8cadd6be3497b3c8b92c1b015c05101810fc4ebeabd19eed1bfd410 |
+| SHA256SUMS.txt | 285 | 81293a75249f124f670f49369c48554e0b07bfeb30239d2fa262ba470bc22e2c |
+| BUILD.json | 5169 | d5a67d254a0672ccb800e82b5e0d5363c5b0c2c77265f5e21829e9fc89d1bcb4 |
+| windows-x64.txt | 645 | 7be234ffd0c0104a0d1b0875355e50bbaf5f7ffc3c16c8455356064ac460fa94 |
+
 ## 0.9.0-preview.18 · Windows x64
 
 2026 年 12 月 26 日公开发布。两个站点提供同一版本，普通玩家只下载 **FreeHearthstone-Portable.exe**。详见[从零开始](PLAY.md)和[更新与回退](../UPDATES.md)。
