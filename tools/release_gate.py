@@ -63,7 +63,9 @@ def check_log(log):
     require(runs == [(str(len(SUITES)), str(len(SUITES)), "0")], "Missing complete suite summary")
     passed = re.findall(r"^PASS\s+([\w-]+)\s+\(\d+(?:\.\d+)?s\)$", log, re.M)
     require(set(passed) == SUITES and len(passed) == len(SUITES), "Wrong suite set")
-    for marker in ("PASS release gate safeguards", "PASS 100 community checks",
+    totals = re.findall(r"^PASS (\d+) community checks$", log, re.M)
+    require(len(totals) == 1 and int(totals[0]) >= 175, "Missing current historical regression coverage")
+    for marker in ("PASS release gate safeguards",
                    "PASS FreeHearthstone isolated tests and Linux gateway"):
         require(log.splitlines().count(marker) == 1, "Missing job marker " + marker)
 

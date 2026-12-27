@@ -11,7 +11,7 @@ class Gates(unittest.TestCase):
         self.log = "\n".join(["SDK 10.0.402 / interfaces lo / uid 1000",
                               "PASS release gate safeguards",
                               *[f"PASS {name} (5s)" for name in sorted(SUITES)],
-                              "12 of 12 suites passed, 0 skipped", "PASS 100 community checks",
+                              "12 of 12 suites passed, 0 skipped", "PASS 175 community checks",
                               "PASS FreeHearthstone isolated tests and Linux gateway"])
 
     def test_all_suites(self):
@@ -21,7 +21,8 @@ class Gates(unittest.TestCase):
         for before, after in (("12 of 12", "11 of 12"), ("0 skipped", "1 skipped"),
                               ("uid 1000", "uid 0"), ("interfaces lo", "interfaces eth0 lo"),
                               ("server-integration", "client-setup"), ("release gate safeguards", "wrong"),
-                              ("100 community checks", "1 community checks"),
+                              ("175 community checks", "100 community checks"),
+                              ("175 community checks", "174 community checks"),
                               ("tests and Linux gateway", "still running")):
             with self.subTest(before=before), self.assertRaises(ValueError):
                 check_log(self.log.replace(before, after))
