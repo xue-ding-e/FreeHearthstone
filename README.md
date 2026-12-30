@@ -17,7 +17,7 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 
 | 文件 | 用法 |
 | --- | --- |
-| **FreeHearthstone-Portable.exe** | 推荐。单文件免安装，自带预设站点，自动准备缓存，不弹安装向导 |
+| **FreeHearthstone-Portable.exe** | 推荐。单文件免安装，默认不内置站点预设，自动准备缓存，不弹安装向导 |
 | FreeHearthstone-Setup.exe | 想创建快捷方式或指定解压位置时选安装向导 |
 | FreeHearthstone-Windows-x64.zip | 想自行管理文件、使用命令行或查看示例时选完整包。解压到新目录，双击 `FreeHearthstone.exe` |
 

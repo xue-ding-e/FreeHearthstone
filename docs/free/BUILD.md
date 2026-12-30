@@ -55,7 +55,7 @@ Pop-Location
 1. 从源码版本标签检出独立工作树。保留 `references/game`、`references/bepinex` 为本机不纳入版本控制的目录。按 [基础构建说明](../BUILDING.md) 准备本机拥有且经核验的参考库。不要从聊天附件加载不明 DLL。
 2. 准备 `.ci/offline-runtime.json` 锁定的程序基线，按 SHA-256 校验。它仅作为加载器和许可基线使用。请使用[已公开的历史构建基线](https://github.com/xue-ding-e/Hearthstone-Offline-Unlocked/releases/download/platform-v0.9.0-preview.7/HOU-OfflineRuntime-0.9.0-preview.7.zip)或持有的同摘要副本。不要给构建工具提供已经安装的玩家目录。缺少此文件仍可运行独立规则和谜题。
 3. 本地化输入使用 [HearthstoneJSON 258741 简体资料](https://api.hearthstonejson.com/v1/258741/zhCN/cards.json)，检查 `installer/ArenaCardIndex/Program.cs` 固定的 SHA-256。不能用 latest 替代。公开源码不内置本机客户端采集的词表。发行中只以官方打印名称展示，无法精确核对的 ID 原样显示。
-4. 如需发布站点预设，准备一份 `FreeHearthstone.servers.json`。文件只能含公开的地址及 P-256 棋盘验签公钥。不要写玩家码、私钥或内网管理参数。不带此参数时，初次启动使用离线模式。
+4. 公开发行的 `FreeHearthstone.servers.json` 固定为 `[]`，不内置任何站点地址。自建研究包可以在仓库外准备站点清单，清单只能含部署者自己控制的地址和 P-256 棋盘验签公钥，不能写入公开 Release、玩家包、玩家码、私钥或真实运营配置。
 5. 在全新临时目录中构建。下列环境变量表示维护者在当前终端提供的绝对路径，未配置时不可直接照抄运行。
 
 ```powershell
