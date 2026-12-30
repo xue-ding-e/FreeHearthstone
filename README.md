@@ -4,24 +4,11 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 
 ## 下载与启动
 
-**Windows 版 0.9.0-preview.20 已开放下载。普通玩家只需下载 `FreeHearthstone-Portable.exe`，双击即可。** 退出旧平台后再启动。
-
-| 单文件免安装版 | 发行说明和其他格式 |
-| --- | --- |
-| [**CNB 国内直接下载**](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) | [CNB 全部版本](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases) |
-| [**GitHub 海外直接下载**](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) | [GitHub 全部版本](https://github.com/xue-ding-e/FreeHearthstone/releases) |
+历史公开发行附件已经撤下。当前不提供在线下载入口或预置服务器地址。需要复现时，请按 `docs/free/BUILD.md` 在本机生成离线学习包。
 
 新电脑第一次使用默认离线。可直接打开平台「谜题」练习。要进入游戏，请先在本机准备匹配的《炉石传说》，退出游戏和战网，点击「准备并进入游戏」。确认原版目录和独立副本位置，副本盘建议预留 15 GiB。联机双方请使用同一版本。
 
-也可在 Release 附件中任选一个包。
-
-| 文件 | 用法 |
-| --- | --- |
-| **FreeHearthstone-Portable.exe** | 推荐。单文件免安装，自带预设站点，自动准备缓存，不弹安装向导 |
-| FreeHearthstone-Setup.exe | 想创建快捷方式或指定解压位置时选安装向导 |
-| FreeHearthstone-Windows-x64.zip | 想自行管理文件、使用命令行或查看示例时选完整包。解压到新目录，双击 `FreeHearthstone.exe` |
-
-从 .17 及更早版本升级，请先下载一次新版单文件 EXE，正常退出旧平台后双击。旧版的更新器只会下载 ZIP。自 .18 起，点「版本与更新」选择站点后会自动校验、解压并切换。自动检查只查签名清单，下载由玩家选择。Source code 为开发用源码。
+版本更新、签名清单和回退流程只在本地研究环境中验证。公开发行恢复前，不要使用旧版下载链接或旧版服务器配置。
 
 ### 想玩哪一种
 

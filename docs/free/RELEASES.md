@@ -1,5 +1,7 @@
 # FreeHearthstone 公开发行记录
 
+> 历史公开附件、发行标签和下载入口已撤下。下面的记录只用于审计历史，不是当前下载地址，也不代表当前提供在线服务。新的离线包必须从经过核验的源码重新构建。
+
 ## FreeHearthstone 0.9.0-preview.20 · Windows x64
 
 普通玩家请下载 [CNB 单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) 或 [GitHub 单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe)，退出旧平台后双击启动。
