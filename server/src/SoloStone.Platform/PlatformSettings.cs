@@ -7,15 +7,18 @@ namespace SoloStone.Platform;
 
 public sealed record PlatformSettings(string Directory, int AdminPort, string Bind, int Port, bool Open)
 {
+    public bool RebindPrimary { get; init; }
+
     public static PlatformSettings Parse(string[] args)
     {
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoloStonePlatform");
         int admin = 17889, game = 17890;
         string bind = "127.0.0.1";
-        bool open = false;
+        bool open = false, rebind = false;
         for (int i = 0; i < args.Length; i++)
         {
             var arg = args[i];
+            if (arg == "--rebind-primary") { rebind = true; continue; }
             if (arg == "--open") { open = true; continue; }
             if (++i == args.Length) throw new ArgumentException("Missing value for " + arg);
             string value = args[i];
@@ -31,7 +34,7 @@ public sealed record PlatformSettings(string Directory, int AdminPort, string Bi
         if (admin is < 0 or > 65535 || game is < 0 or > 65535
             || !IPAddress.TryParse(bind, out var address) || !ServerOptions.PrivateNetwork(address))
             throw new ArgumentException("Expected a loopback or private LAN address and a valid port.");
-        return new(root, admin, bind, game, open);
+        return new(root, admin, bind, game, open) { RebindPrimary = rebind };
     }
 }
 

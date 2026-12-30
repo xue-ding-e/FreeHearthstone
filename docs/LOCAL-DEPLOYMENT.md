@@ -1,6 +1,6 @@
 # FreeHearthstone 本地服务端部署手册
 
-本文描述服务端代码的本地学习、回环测试和隔离集群部署。项目不提供官方在线服务、真实域名、真实 IP、玩家码、公共 WSS 入口或运营账号。文中的 `example.org`、`127.0.0.1`、`172.30.0.0/24` 和 `10.42.0.0/16` 都是占位或本地网络示例。
+本文描述服务端代码的本地学习、回环测试和隔离集群部署。项目不提供官方在线服务、真实域名、真实 IP、玩家码、公共 WSS 入口或运营账号。文中的 example.org 是示例域名，127.0.0.1 是本机回环地址。
 
 服务端代码仍然完整保留。部署者可以用它研究房间、规则、匹配、BP、观战、回放、重连和权威结算。部署结果只属于部署者控制的环境。公开发行包必须使用空的 `FreeHearthstone.servers.json`。
 
@@ -54,13 +54,13 @@ dotnet run -c Release --project server/src/SoloStone.Platform -- \
 docker compose -f deploy/local-research/docker-compose.yml up --build
 ```
 
-模板默认使用独立的 `172.30.0.0/24` Docker 网络。平台容器固定使用 `172.30.0.10`，玩家端口只映射到宿主机回环地址。
+Compose 自动分配容器地址，玩家端口只映射到宿主机回环地址。Compose 和 Kubernetes 都显式传入 `--rebind-primary`。容器重建时只为主对战区重新绑定当前私网地址，其他对战区与端口保留原配置。
 
 ```text
 宿主机 127.0.0.1:17890
     │
     ▼
-Compose platform 容器 172.30.0.10:17890
+Compose 内部服务 platform:17890
 ```
 
 默认 Compose 文件只启动 `SoloStone.Platform`。它不会启动 PlayerGateway，不会生成账号，不会读取玩家码，也不会携带站点预设。需要查看日志时使用下面的命令。
@@ -71,7 +71,7 @@ docker compose -f deploy/local-research/docker-compose.yml ps
 docker compose -f deploy/local-research/docker-compose.yml down
 ```
 
-平台数据挂载到命名卷 `freehearthstone-platform-data`。销毁容器不会自动删除该卷。只有确认数据不再需要时，才由部署者明确执行卷清理。
+平台数据挂载到命名卷 `platform-data`（Compose 默认加项目前缀）。销毁容器不会自动删除该卷。只有确认数据不再需要时，才由部署者明确执行卷清理。
 
 ## 4. K3s / Kubernetes 单 realm
 

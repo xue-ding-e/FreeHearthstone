@@ -14,6 +14,7 @@ public static class PlatformRuntime
                 Console.WriteLine("""
                     SoloStone.Platform [--data DIRECTORY] [--admin-port 17889] [--open] [--bind IP] [--port 17890]
                     The default operator console is loopback only. --bind and --port initialize the first realm only.
+                    --rebind-primary also applies --bind to an existing primary realm at startup.
                     SOLOSTONE_LAN_CONFIG enables a separate player site and HTTPS management listener.
                     Services may set SOLOSTONE_OPERATOR_KEY_FILE to a private file containing 64 hexadecimal characters.
                     Ctrl+C stops the platform. Use one private data directory per installation.

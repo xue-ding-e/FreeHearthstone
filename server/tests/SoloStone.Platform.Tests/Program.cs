@@ -24,6 +24,20 @@ using var timer = new CancellationTokenSource(TimeSpan.FromMinutes(2));
 var ct = timer.Token;
 var options = ProtocolJson.Options;
 await ManagedPairingChecks.Run(ct);
+var container = Directory.CreateTempSubdirectory("solo-rebind-");
+try
+{
+    var initial = PlatformSettings.Parse(["--data", container.FullName, "--bind", "127.0.0.1", "--port", "0"]);
+    using (var service = new PlatformService(initial))
+        Check(service.Snapshot().Realms.Single().Settings.Bind == initial.Bind, "original primary binding");
+    var changed = PlatformSettings.Parse(["--data", container.FullName, "--bind", "127.0.0.2", "--rebind-primary"]);
+    using (var legacy = new PlatformService(changed with { RebindPrimary = false }))
+        Check(legacy.Snapshot().Realms.Single().Settings.Bind == initial.Bind, "default preserves stored binding");
+    using var rebound = new PlatformService(changed);
+    var row = rebound.Snapshot().Realms.Single();
+    Check(row.Settings.Bind == changed.Bind && row.Settings.Port == initial.Port && row.Running, "primary rebind");
+}
+finally { container.Delete(true); }
 var directory = Directory.CreateTempSubdirectory("solo-platform-");
 var config = new PlatformSettings(directory.FullName, 0, "127.0.0.1", 0, false);
 Guid gameId = default;

@@ -5,24 +5,18 @@ services:
     build:
       context: ../..
       dockerfile: deploy/local-research/Dockerfile.platform
+    entrypoint: ["/bin/sh", "-ec"]
     command:
-      - dotnet
-      - /app/SoloStone.Platform.dll
-      - --data
-      - /var/lib/freehearthstone
-      - --bind
-      - 172.30.0.10
-      - --port
-      - "17890"
-      - --admin-port
-      - "17889"
+      - |
+        set -- $$(hostname -i)
+        test "$$#" -eq 1
+        exec dotnet /app/SoloStone.Platform.dll --data /var/lib/freehearthstone --bind "$$1" --rebind-primary --port 17890 --admin-port 17889
     ports:
       - "127.0.0.1:17890:17890"
     volumes:
       - platform-data:/var/lib/freehearthstone
     networks:
-      lab:
-        ipv4_address: 172.30.0.10
+      - lab
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m
@@ -32,7 +26,7 @@ services:
       - ALL
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/172.30.0.10/17890' || exit 1"]
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/platform/17890' || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 6
@@ -43,6 +37,4 @@ volumes:
 networks:
   lab:
     driver: bridge
-    ipam:
-      config:
-        - subnet: 172.30.0.0/24
+    internal: true

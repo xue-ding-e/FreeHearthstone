@@ -8,7 +8,7 @@ This directory is for a researcher-controlled loopback, Docker, or private-clust
 docker compose -f deploy/local-research/docker-compose.yml up --build
 ```
 
-The Compose network uses `172.30.0.0/24`. The player port is published only on `127.0.0.1:17890`.
+Docker allocates the isolated bridge address. The primary realm rebinds to the container address on restart. The player port is published only on `127.0.0.1:17890`.
 
 ## Kubernetes and K3s
 

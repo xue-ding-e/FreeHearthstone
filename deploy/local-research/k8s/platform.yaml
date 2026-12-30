@@ -48,6 +48,9 @@ spec:
       terminationGracePeriodSeconds: 60
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -60,7 +63,7 @@ spec:
               exec dotnet /app/SoloStone.Platform.dll
               --data /var/lib/freehearthstone
               --bind "${POD_IP}"
-              --port 17890
+              --rebind-primary --port 17890
               --admin-port 17889
           env:
             - name: POD_IP

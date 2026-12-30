@@ -3,10 +3,10 @@
 artifacts
 deliveries
 references
-private
-evidence
-server/private
 server/publish
+evidence
+**/private
+**/references
 server/runtime
 **/bin
 **/obj

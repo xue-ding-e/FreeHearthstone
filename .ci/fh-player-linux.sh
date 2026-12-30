@@ -50,6 +50,7 @@ b=/tmp/build
 common=(-c Release -p:DebugSymbols=false -p:DebugType=none -p:NuGetAudit=false -p:Deterministic=true -p:PathMap=/tmp/src=/_/ -clp:ErrorsOnly -v:q)
 if [[ $FH_PHASE == candidate ]]; then
     mkdir "$b/windows-x64"
+    dotnet run --project server/tests/SoloStone.Platform.Tests -c Release --artifacts-path "$b/platform-tests"
     python3 -B installer/compose_runtime.py --baseline "$m/baseline.zip" \
         --components "$m/components" --launcher "$m/launcher" --unicode-loader "$m/MonoMod.Utils.dll" \
         --version "$FH_VERSION" --revision "$FH_PUBLIC" --output "$b/runtime.zip" > "$b/pins.json"

@@ -61,7 +61,10 @@ public sealed partial class PlatformService : IDisposable
             foreach (var row in rows)
             {
                 Validate(row);
-                var instance = new Instance(row);
+                // The old private address may no longer exist when a container reattaches its volume.
+                var current = settings.RebindPrimary && row.Id == "primary" ? row with { Bind = settings.Bind } : row;
+                if (current != row) Validate(current);
+                var instance = new Instance(current);
                 realms.Add(row.Id, instance);
                 if (!row.Enabled) continue;
                 try { Start(instance); }
