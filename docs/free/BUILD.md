@@ -55,12 +55,12 @@ Pop-Location
 1. 从源码版本标签检出独立工作树。保留 `references/game`、`references/bepinex` 为本机不纳入版本控制的目录。按 [基础构建说明](../BUILDING.md) 准备本机拥有且经核验的参考库。不要从聊天附件加载不明 DLL。
 2. 准备 `.ci/offline-runtime.json` 锁定的程序基线，按 SHA-256 校验。它仅作为加载器和许可基线使用。请使用[已公开的历史构建基线](https://github.com/xue-ding-e/Hearthstone-Offline-Unlocked/releases/download/platform-v0.9.0-preview.7/HOU-OfflineRuntime-0.9.0-preview.7.zip)或持有的同摘要副本。不要给构建工具提供已经安装的玩家目录。缺少此文件仍可运行独立规则和谜题。
 3. 本地化输入使用 [HearthstoneJSON 258741 简体资料](https://api.hearthstonejson.com/v1/258741/zhCN/cards.json)，检查 `installer/ArenaCardIndex/Program.cs` 固定的 SHA-256。不能用 latest 替代。公开源码不内置本机客户端采集的词表。发行中只以官方打印名称展示，无法精确核对的 ID 原样显示。
-4. 如需发布站点预设，准备一份 `FreeHearthstone.servers.json`。文件只能含公开的地址及 P-256 棋盘验签公钥。不要写玩家码、私钥或内网管理参数。不带此参数时，初次启动使用离线模式。
+4. 公开发行必须生成空的 `FreeHearthstone.servers.json`，也就是 `[]`。公开包不携带站点地址、公钥、玩家码或网关配置。自建网关配置只允许留在本地研究环境，不能进入公开 Release 或玩家下载包。
 5. 在全新临时目录中构建。下列环境变量表示维护者在当前终端提供的绝对路径，未配置时不可直接照抄运行。
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.20' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.20' -Revision $revision -Distribution
 ```
 
 该脚本重新构建规则、插件、监护程序、桌面、CLI、Unicode 兼容加载器、卡名索引、主机桥接和本机工具。所有中间文件必须留在隔离环境。应用包只取 `windows-x64` 的明确发行文件，再加玩家说明、Skill、原创题目和许可。在打包节点验证源码、基线、组件版本与 SHA-256。对 ZIP 做成员白名单和二次解压验证。不要分发工作目录、管理后台、玩家凭证或含参考库的中间输出。
@@ -113,7 +113,7 @@ python -B tools/release_gate.py delivery --revision $revision --tag $env:FH_TAG 
 
 ## 服务器和主机
 
-普通部署使用 `SoloStone.Server.Host` 及 `SoloStone.Platform`，参见 [运维说明](../SERVER-OPERATIONS.md)。启用游戏内投影的运营者在自己的可信环境内构建 `server/native/SoloStone.NativePlatform`，并自行提供合法的本地参考程序集。加密主机模式只在玩家显式选择时临时启动，两个席位用不同的会话能力，临时 TLS 证书和棋盘验签身份由本次邀请绑定，主机退出即失效。
+本项目不提供在线部署或公共对战服务。`SoloStone.Server.Host`、`SoloStone.Platform`、网关和原生投影代码保留，供回环测试、课程实验和本地研究使用。公开玩家包不携带服务端地址、网关凭据或运营配置。
 
 双站发布后核对六个附件。签名清单写入公开仓 `updates/windows-x64.txt` 前，确认两个站点的 ZIP 均与清单一致。切换网关和规则服务之前备份配置、程序指针与服务端状态，核验无活动对局。新版本页面用不缓存的 302 跳转至固定发布站。旧版入口继续支持下载 ZIP，受邀游戏连接单独鉴权。
 

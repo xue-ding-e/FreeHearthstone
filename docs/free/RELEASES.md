@@ -6,7 +6,7 @@
 
 需要安装向导可选 [CNB](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe) 或 [GitHub](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe)。完整目录和命令行工具可选 [CNB ZIP](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip) 或 [GitHub ZIP](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip)。
 
-联机各方请使用同一版本。程序不含游戏本体，首次启动默认离线，受邀站点仍需单独获得登录权限。
+程序不含游戏本体，首次启动默认离线。公开发行不提供在线服务器、网关地址、玩家码或远程下载入口。服务端代码仅供本地学习和交流。
 
 ### 记住受邀服登录信息
 

@@ -1,9 +1,10 @@
 Hearthstone Offline Unlocked — community fork of SoloStone
 
 This fork adds optional direct offline play, editable local collection settings, a standalone player,
-a self-hosted LAN platform, opt-in device invitations and an isolated game companion. It is an independent,
-non-commercial community project. The original single-player mode remains available. Third-party licences
-and notices below are retained. The upstream description applies to the original single-player project.
+and local research code for rooms, invitations and an isolated game companion. It is an independent,
+non-commercial community project. It does not provide an online game service, public gateway, player code,
+domain or IP address. The original single-player mode remains available. Third-party licences and notices below
+are retained. The upstream description applies to the original single-player project.
 
 SoloStone: notices
 
