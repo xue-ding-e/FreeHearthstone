@@ -13,6 +13,9 @@ param(
     [switch]$Distribution
 )
 $ErrorActionPreference='Stop'
+if ($Distribution -and $PSBoundParameters.ContainsKey('ServerList')) {
+    throw 'Public releases require an empty server list. Supply custom sites only after installation.'
+}
 if (!$IsWindows) { throw 'The desktop build needs Windows x64.' }
 if ($Version -cnotmatch '^(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})(?:-preview\.[1-9][0-9]{0,5})?$' -or
     $Revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Specify the release version and exact source commit.' }

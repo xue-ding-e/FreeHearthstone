@@ -6,14 +6,14 @@
 
 需要安装向导可选 [CNB](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe) 或 [GitHub](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe)。完整目录和命令行工具可选 [CNB ZIP](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip) 或 [GitHub ZIP](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip)。
 
-联机各方请使用同一版本。程序不含游戏本体，首次启动默认离线，受邀站点仍需单独获得登录权限。
+联机各方请使用同一版本。程序不含游戏本体，首次启动默认离线，自建受邀站点仍需单独获得登录权限。
 
 ### 记住受邀服登录信息
 
 - 在受邀服登录窗口勾选「在本机记住此服昵称和测试码」。玩家身份确认通过后，Windows 会按当前用户加密保存这两项信息。下次主动进入同一服务器，游戏就绪后自动尝试一次。
 - 打开「连接方式 → 对战服 → 清除登录记录」即可忘记当前服务器。测试码被拒绝后重新输入。断网、超时和服务器繁忙时保留记录。
 - 记录按服务器地址、端口和棋盘公钥隔离。离线模式、好友主机临时邀请和本地备份不包含这些登录信息。在共用电脑上请勿勾选。
-- 新增自建网关的可选账号认证接口与账号文件生成工具，默认关闭。现有受邀服继续验证原玩家码，无需注册或输入战网密码。
+- 新增自建网关的可选账号认证接口与账号文件生成工具，默认关闭。自建受邀服可继续验证原玩家码，无需注册或输入战网密码。
 
 [玩家登录说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.20/docs/free/PLAY.md) · [自建服务器开发说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.20/docs/free/GATEWAY-ACCESS.md)
 
@@ -76,7 +76,7 @@
 | `FreeHearthstone-Setup.exe` | 111,184,896 | `6270f4872f9201cd86b7ffc2ccc92542396e3e94348bb93991bd3735f6c21c2c` |
 | `FreeHearthstone-Windows-x64.zip` | 111,075,000 | `f6cf059d7a9b88cd0bfb6f5bcc68de29c7e93416e535d47f71d672c4d510c2a4` |
 
-这里的预览版本号表示开发阶段。所有玩家都能下载同一套功能，受邀服的玩家码单独发放。无需玩家码即可使用平台谜题、离线游玩与好友直连。需要游戏内画面时使用自己的匹配游戏本体，验证版本为 37.2.0.258741。
+这里的预览版本号表示开发阶段。所有玩家都能下载同一套功能，自建受邀服的玩家码由部署者单独发放。无需玩家码即可使用平台谜题、离线游玩与好友直连。需要游戏内画面时使用自己的匹配游戏本体，验证版本为 37.2.0.258741。
 
 ### 公开开发过程
 

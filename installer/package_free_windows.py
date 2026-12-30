@@ -78,12 +78,7 @@ def members(stage, version, revision, sources):
     output = regular(stage / "windows-x64", True)
     check({p.name for p in output.iterdir()} == set(PROGRAMS), "Unexpected Windows program or missing release file")
     files = {name: regular(output / name).read_bytes() for name in PROGRAMS}
-    settings = json.loads(files["FreeHearthstone.servers.json"])
-    check(isinstance(settings, list) and len(settings) <= 16 and
-          all(isinstance(item, dict) and set(item) == {"address", "mode", "boardPublicKey"} and
-              item["mode"] == "gateway" and re.fullmatch(r"[a-z0-9.-]{4,253}(:[0-9]{1,5})?", item["address"]) and
-              re.fullmatch("[A-Za-z0-9+/]{122}==", item["boardPublicKey"]) for item in settings),
-          "Unexpected preset data")
+    check(files["FreeHearthstone.servers.json"] == b"[]", "Public builds require an empty server list")
     report = regular(stage / "coverage", True)
     for name in REPORTS:
         files["coverage/" + name] = regular(report / name).read_bytes()

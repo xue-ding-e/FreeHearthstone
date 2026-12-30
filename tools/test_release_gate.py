@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from release_gate import SUITES, check_log, validate_assets, validate_delivery
+from release_gate import SUITES, check_presets, check_log, validate_assets, validate_delivery
 
 
 class Gates(unittest.TestCase):
@@ -29,6 +29,13 @@ class Gates(unittest.TestCase):
         for prefix in ("FAIL previously\n", "SKIP previous test\n", "Unhandled exception\n"):
             with self.assertRaises(ValueError):
                 check_log(prefix + self.log)
+
+    def test_public_presets_are_exactly_empty(self):
+        check_presets(b"[]")
+        for unsafe in (b"", b"null", b"{}", b"[{}]", b"[]\n", b"[] []",
+                       b'[{"mode":"gateway","address":"test.invalid"}]'):
+            with self.subTest(payload=unsafe), self.assertRaises(ValueError):
+                check_presets(unsafe)
 
     def test_artifacts(self):
         expected = {"bundle": dict(bytes=7, sha256="a" * 64)}

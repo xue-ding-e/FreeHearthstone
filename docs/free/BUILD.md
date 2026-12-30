@@ -52,6 +52,8 @@ Pop-Location
 
 ## Windows 程序包
 
+维护者通过隔离 CI 出包。三个玩家入口使用同一份 ZIP，公开构建、封装与签名均拒绝非空站点列表。下列命令说明原生构建输入，普通玩家可直接从 [CNB](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases) 或 [GitHub](https://github.com/xue-ding-e/FreeHearthstone/releases) 下载。
+
 1. 从源码版本标签检出独立工作树。保留 `references/game`、`references/bepinex` 为本机不纳入版本控制的目录。按 [基础构建说明](../BUILDING.md) 准备本机拥有且经核验的参考库。不要从聊天附件加载不明 DLL。
 2. 准备 `.ci/offline-runtime.json` 锁定的程序基线，按 SHA-256 校验。它仅作为加载器和许可基线使用。请使用[已公开的历史构建基线](https://github.com/xue-ding-e/Hearthstone-Offline-Unlocked/releases/download/platform-v0.9.0-preview.7/HOU-OfflineRuntime-0.9.0-preview.7.zip)或持有的同摘要副本。不要给构建工具提供已经安装的玩家目录。缺少此文件仍可运行独立规则和谜题。
 3. 本地化输入使用 [HearthstoneJSON 258741 简体资料](https://api.hearthstonejson.com/v1/258741/zhCN/cards.json)，检查 `installer/ArenaCardIndex/Program.cs` 固定的 SHA-256。不能用 latest 替代。公开源码不内置本机客户端采集的词表。发行中只以官方打印名称展示，无法精确核对的 ID 原样显示。
@@ -60,7 +62,7 @@ Pop-Location
 
 ```powershell
 $revision = git rev-parse HEAD
-& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.20' -Revision $revision -ServerList $env:FH_PRESETS -Distribution
+& ./installer/Build-FreeHearthstone.ps1 -Stage $env:FH_STAGE -Baseline $env:FH_BASELINE -Names $env:FH_NAMES -Version '0.9.0-preview.21' -Revision $revision -Distribution
 ```
 
 该脚本重新构建规则、插件、监护程序、桌面、CLI、Unicode 兼容加载器、卡名索引、主机桥接和本机工具。所有中间文件必须留在隔离环境。应用包只取 `windows-x64` 的明确发行文件，再加玩家说明、Skill、原创题目和许可。在打包节点验证源码、基线、组件版本与 SHA-256。对 ZIP 做成员白名单和二次解压验证。不要分发工作目录、管理后台、玩家凭证或含参考库的中间输出。
@@ -103,7 +105,7 @@ python -B tools/release_gate.py ci --repo . --revision $revision --job $env:FH_J
 python -B tools/release_gate.py delivery --revision $revision --tag $env:FH_TAG --directory $env:FH_SEALED
 ```
 
-发布控制端在隔离 CI、Windows 构建、签名与回读通过后提交发布。线上同一版附件必须一致。先完成所有站点的附件核对，再发布更新清单及切换下载站。失败时保留已完成的凭据和回退点，同名标签、已公开附件和不同摘要的草稿不得覆盖。
+发布控制端在隔离 CI、Windows 构建、签名与回读通过后提交发布。线上同一版附件必须一致。先完成 CNB 与 GitHub 两站的附件核对，再发布签名更新清单。发行流程不切换对战服务。失败时保留已完成的凭据和回退点，同名标签、已公开附件和不同摘要的草稿不得覆盖。
 
 ## 验签与镜像
 

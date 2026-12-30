@@ -116,6 +116,10 @@ def channel(data, tag, size, sha):
     key.verify(base64.b64decode(data[len(body):-1], validate=True), body, padding.PKCS1v15(), hashes.SHA256())
 
 
+def check_presets(data):
+    require(data == b"[]", "Public releases must have an empty server list")
+
+
 def validate_delivery(directory, revision, tag):
     require(re.fullmatch("[0-9a-f]{40}", revision), "Full commit required")
     require(set(p.name for p in directory.iterdir()) == set(ASSETS), "Expected exactly six release assets")
@@ -137,8 +141,16 @@ def validate_delivery(directory, revision, tag):
             require(not name.startswith("/") and not set(name.split("/")) & {"", ".", ".."}
                     and "\\" not in name and ":" not in name and item.file_size <= 512 * 1024**2, "Invalid ZIP entry")
             data = archive.read(item)
+            if name == "FreeHearthstone.servers.json":
+                check_presets(data)
             require(meta["members"][name] == dict(bytes=len(data), sha256=hashlib.sha256(data).hexdigest()),
                     "ZIP member digest mismatch")
+    receipt = (directory / CHANNEL).read_bytes()
+    payload = (directory / ZIP).read_bytes()
+    for name in (PORTABLE, SETUP):
+        binary = (directory / name).read_bytes()
+        require(binary.startswith(b"MZ") and binary.count(receipt) == binary.count(payload) == 1,
+                "Wrong embedded ZIP or channel in " + name)
     return files
 
 

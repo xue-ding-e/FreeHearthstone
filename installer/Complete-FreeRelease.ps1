@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)][string]$InputDelivery,
     [Parameter(Mandatory)][string]$Output,
-    [Parameter(Mandatory)][string]$SigningKeyName
+    [Parameter(Mandatory)][string]$SigningKeyName,
+    [switch]$ReceiptOnly
 )
 # Run on the publisher's Windows host after Build-FreeHearthstone -Distribution. Never
 # export key material or rewrite an earlier release. No network publishing happens here.
@@ -33,6 +34,10 @@ try {
     foreach ($entry in $zip.Entries) {
         $member=$meta.members[$entry.FullName]
         if (!$seen.Add($entry.FullName) -or !$member -or $entry.Length -ne $member.bytes) {throw 'Invalid member list.'}
+        if ($entry.FullName -ceq 'FreeHearthstone.servers.json' -and
+            ($entry.Length -ne 2 -or $member.sha256 -cne '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945')) {
+            throw 'Refusing to sign a public package containing a server preset.'
+        }
         $stream=$entry.Open()
         try {
             if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) -ne $member.sha256) {
@@ -61,8 +66,10 @@ try {
     } finally { $rsa.Dispose() }
 } finally { $key.Dispose() }
 $delivery=[IO.Directory]::CreateDirectory("$stage/delivery").FullName
-[IO.File]::Copy($asset.FullName,"$delivery/$($meta.archive)",$false)
-[IO.File]::Copy("$inputDir/BUILD.json","$delivery/BUILD.json",$false)
+if (!$ReceiptOnly) {
+    [IO.File]::Copy($asset.FullName,"$delivery/$($meta.archive)",$false)
+    [IO.File]::Copy("$inputDir/BUILD.json","$delivery/BUILD.json",$false)
+}
 $channel=Join-Path $delivery 'windows-x64.txt'
 $receipt=[Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($signature)+[char]10)
 $out=[IO.File]::Open($channel,[IO.FileMode]::CreateNew)
@@ -71,6 +78,10 @@ try {
     $out.Write($receipt,0,$receipt.Length)
     $out.Flush($true)
 } finally { $out.Dispose() }
+if ($ReceiptOnly) {
+    Write-Output "Signed ZIP receipt only for $version. Return the receipt to the isolated packaging job."
+    return
+}
 & "$PSScriptRoot/Build-FreeLaunchers.ps1" -Stage $stage -Version $version -Revision $head -SignedFeed $channel
 if ($LASTEXITCODE) {throw 'The Windows launchers failed verification.'}
 Write-Output "Prepared $version. Distribute only delivery after verification. The ZIP receipt does not sign the EXE files with Authenticode."
