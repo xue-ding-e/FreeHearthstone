@@ -2,7 +2,7 @@
 
 开发机只编辑、提交和接收成品。**内网 Git、构建节点和成品存储都在局域网**。构建使用指定提交的源码、预置工具链、NuGet 包和已经核对过的单机程序输入包。运行时不需要 CNB、GitHub、Docker Hub、外网 DNS、托管 Runner 或个人访问令牌。仓库提供构建命令和成品检查。Git 接收钩子、队列、隔离环境和最终归档由构建机管理者独立维护。
 
-受邀测试包与内网玩家网关使用 [tester 任务](INVITED-MATCHES.md#在内网构建受邀测试包)。
+服务端协议和网关测试只在本地研究任务中运行。公开发行不提供玩家网关、下载页、玩家码、真实域名或 IP。
 
 ## 从一个已准备的工作目录开始
 
@@ -20,9 +20,7 @@ bash .ci/lan.sh verify server/publish/release
 `check` 做源码扫描、试打包、安装器自检和产物检查。**正式发布还要有同一提交的全量 CI 成功记录**。没有独立调度器时，可在全新目录一次执行下面的命令。版本号用本次内网标签替换。
 
 ```bash
-export SOLOSTONE_LAN_ENDPOINT="${LAN_IP:?请先指定局域网 IP}:17890"  # 替换为玩家实际连接的内网地址
-export SOLOSTONE_DOWNLOAD_PORT=17891
-bash .ci/lan.sh release platform-v0.9.0-preview.7
+bash .ci/lan.sh public platform-v0.9.0-preview.7
 ```
 
 ## 公开发行与内网版分离
@@ -45,10 +43,10 @@ bash .ci/lan.sh release platform-v0.9.0-preview.7
 | `check` | 扫描并打包玩家、平台和单机程序。未传平台地址时保留原十文件合同 | 开发候选包 |
 | `tag platform-vX.Y.Z` | 校验标签格式、扫描、打包和验收。宿主机仍需核对同一提交的 CI 结果 | 已有独立 CI 门禁的内网标签 |
 | `public platform-vX.Y.Z` | 在隔离节点运行完整验证，构建默认回环地址的通用程序 | 公开版本候选 |
-| `release platform-vX.Y.Z` | 从同一份源码运行全量 CI、组包和验收。任一步失败即返回非零 | 无独立门禁时的内网标签 |
+| `release platform-vX.Y.Z` | 仅供受控本地研究任务，不部署或切换在线服务 | 不作为公开发行入口 |
 | `verify [目录]` | 仅解析成品，核对结构、摘要和内嵌 ZIP，不启动文件 | 宿主机归档前复核 |
 
-参数错误、缺少依赖、摘要不符或测试失败均以非零状态结束。外层脚本使用 `set -euo pipefail`，记录退出码。只看到输出目录、收到 SSH 请求回执或收到 Git 推送成功提示都不代表构建成功。分支试包和标签候选都只写入 `server/publish/release/`，不会自动部署服务、推送远端或覆盖已有成品。
+参数错误、缺少依赖、摘要不符或测试失败均以非零状态结束。外层脚本使用 `set -euo pipefail`，记录退出码。只看到输出目录、收到 SSH 请求回执或收到 Git 推送成功提示都不代表构建成功。分支试包和标签候选都只写入 `server/publish/release/`，不会自动部署服务、推送远端或覆盖已有成品。 公开发行只使用不含站点预设的离线玩家包。
 
 ## 自用客户端的离线 E2E
 
@@ -110,13 +108,11 @@ dotnet run -c Release --project server/tests/SoloStone.MatchLab.Tests -- --linke
 
 ### 交付清单
 
-正式 `release` 需要 `SOLOSTONE_LAN_ENDPOINT`，输出 12 个文件。`SOLOSTONE_DOWNLOAD_PORT` 缺省为 17891，不能等于玩家端口。`check` 不传地址时仍输出 10 个文件，设置地址后增加完整包，另设 `SOLOSTONE_RELEASE_TAG` 时增加绑定版本的轻量启动器。宿主机按对应文件集合进行白名单核验。通用技能的十文件示例适用于不带地址的 `check`，不要用该模板直接验收 12 件正式发行物。
+公开候选使用 `public` 入口并固定回环默认值，生成的玩家配置必须为空站点列表。宿主机只核验离线玩家包、安装器、签名清单和源码摘要。带 `SOLOSTONE_LAN_ENDPOINT`、`SOLOSTONE_DOWNLOAD_PORT`、`HOU_TESTER_HOST` 或网关配置的任务仅用于受控本地研究，不能作为公开发行物。
 
-- 玩家优先下载 `SoloStone-Play.exe`，或用 `SoloStone-Start.exe` 首次取回锁定版本。内嵌的地址是玩家地址，不写入管理密钥。
-- 仅联机的玩家获取 `SoloStone-Player-Setup.exe` 或 `SoloStone-Players-win-x64.zip`。
-- 单机测试者获取 `SoloStone-Sandbox-Setup.exe` 或 `SoloStone-Sandbox-win-x64.zip`，使用自己的原版客户端或私人归档。
-- 运营人员按系统选择 `SoloStone-Platform-win-x64.zip` 或 `SoloStone-Platform-linux-x64.tar.gz`。
-- 另有 `SHA256SUMS.txt`、`TESTER-START.md`、`SERVER-OPERATIONS.md` 和 `OFFLINE-VERSIONS.md`。正式清单记录八份程序的摘要，三份指南与当前源码逐字节核对。
+- 公开玩家包只包含离线入口、必要的本地组件、许可和指引。`FreeHearthstone.servers.json` 必须是 `[]`。
+- `SoloStone-Platform-*`、`SoloStone.PlayerGateway`、网关配置和运营指南只作为本地研究材料保留，不进入公开玩家 Release。
+- `SHA256SUMS.txt`、玩家指引和离线版本说明随离线包核对。源码中的服务端测试仍可在回环或隔离环境运行。
 
 ## 失败定位
 
