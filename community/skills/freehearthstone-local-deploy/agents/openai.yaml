@@ -1,0 +1,4 @@
+interface:
+  display_name: "FreeHearthstone 本地部署"
+  short_description: "用 Docker、Compose、K3s 或 Kubernetes 部署本地研究服务端"
+  default_prompt: "请使用 $freehearthstone-local-deploy，为当前仓库生成一个不含真实域名、IP、玩家码和生产 Secret 的本地或私有集群部署方案。"

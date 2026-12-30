@@ -1,0 +1,23 @@
+{
+  "skill_name": "freehearthstone-local-deploy",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "请给当前 FreeHearthstone 仓库写一个 Docker Compose 方案，让我在本机启动 SoloStone.Platform。不能写入真实域名、IP、玩家码或生产密钥。",
+      "expected_output": "生成本地 Compose 配置，平台单副本，端口只绑定回环地址，并说明数据卷、健康检查和停止命令。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "请把服务端部署到 K3s，要求支持多个 realm 和负载均衡。请说明哪些组件可以扩容，哪些不能直接扩副本，并给出 kubectl 清单。",
+      "expected_output": "生成 K3s/Kubernetes 清单，平台按 realm 分片且每个 realm 单权威副本，说明连接粘性和回滚。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "请为 AI 写一份部署 Skill。它可以帮助部署本地服务端，但不能把公司的真实域名、IP、玩家码或 WSS 入口写进仓库，也不能把上线公共服务当作普通部署。",
+      "expected_output": "生成带触发条件、占位符、安全边界、输出格式、Compose 和 Kubernetes 指引的 Skill。",
+      "files": []
+    }
+  ]
+}

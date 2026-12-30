@@ -8,6 +8,8 @@
 
 同目录的 `skills/freehearthstone/SKILL.md` 可直接读取。使用 Codex 时可按本机习惯将整个 `freehearthstone` 文件夹复制到当前用户的技能目录，保留其 `agents/openai.yaml`。源码仓里的位置是 `community/skills/freehearthstone/`。仅使用 CLI 时无需安装 Skill。
 
+如果任务涉及服务端、Docker Compose、K3s、Kubernetes、realm 分片或负载均衡，使用同仓的 `community/skills/freehearthstone-local-deploy/SKILL.md`。该 Skill 只生成本地或私有研究部署，不提供真实域名、IP、玩家码、公共 WSS 或在线运营配置。
+
 ## 2. 首次检查
 
 在解压后的 Windows 目录执行以下命令。它们不会启动游戏、登录玩家身份或修改收藏。

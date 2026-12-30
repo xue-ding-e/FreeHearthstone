@@ -1,0 +1,48 @@
+name: freehearthstone-local-research
+
+services:
+  platform:
+    build:
+      context: ../..
+      dockerfile: deploy/local-research/Dockerfile.platform
+    command:
+      - dotnet
+      - /app/SoloStone.Platform.dll
+      - --data
+      - /var/lib/freehearthstone
+      - --bind
+      - 172.30.0.10
+      - --port
+      - "17890"
+      - --admin-port
+      - "17889"
+    ports:
+      - "127.0.0.1:17890:17890"
+    volumes:
+      - platform-data:/var/lib/freehearthstone
+    networks:
+      lab:
+        ipv4_address: 172.30.0.10
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/172.30.0.10/17890' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+volumes:
+  platform-data:
+
+networks:
+  lab:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

@@ -35,7 +35,9 @@ public static class PlayerGateway
             throw new InvalidDataException("invalid_release_identity");
         if (gateway.Host != cfg.Host || cfg.Port is < 1024 or > 65535 ||
             cfg.DownloadKibPerSecond is < 0 or > 102400 or (> 0 and < 64) ||
-            !IPAddress.TryParse(cfg.RealmAddress, out var host) || !NetworkScope.IsPrivate(host) ||
+            !ResolvePrivateHost(cfg.RealmAddress, out var host) ||
+            !IPAddress.TryParse(cfg.Bind, out var bind) ||
+            !(NetworkScope.IsPrivate(bind) || IPAddress.Any.Equals(bind) && cfg.AllowPrivateClients) ||
             cfg.RealmPort is < 1024 or > 65535 or 17889 or 17891 or 17892 || cfg.RealmPort == cfg.Port ||
             !publicRelease && (!Path.IsPathFullyQualified(cfg.PlayerFile) ||
             Path.GetFileName(cfg.PlayerFile) != "SoloStone-Play.exe" || cfg.PlayerDigest?.Length != 64))
@@ -119,7 +121,7 @@ public static class PlayerGateway
             k.Limits.MaxConcurrentConnections = 196;
             k.Limits.MaxConcurrentUpgradedConnections = 64;
             k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
-            k.Listen(IPAddress.Loopback, cfg.Port);
+            k.Listen(bind, cfg.Port);
         });
         builder.Services.AddRateLimiter(options =>
         {
@@ -140,7 +142,9 @@ public static class PlayerGateway
             // Keep the real origin on local forms without disclosing a referrer off-site.
             headers["Referrer-Policy"] = "same-origin";
             headers.XContentTypeOptions = "nosniff";
-            if (ctx.Connection.RemoteIpAddress == null || !IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress) ||
+            if (ctx.Connection.RemoteIpAddress == null ||
+                !(IPAddress.IsLoopback(ctx.Connection.RemoteIpAddress) ||
+                  cfg.AllowPrivateClients && NetworkScope.IsPrivate(ctx.Connection.RemoteIpAddress)) ||
                 req.Host.Value != cfg.Host || req.Headers["X-Forwarded-Proto"] != "https" ||
                 !IPAddress.TryParse(req.Headers["X-Hou-Client"], out _) ||
                 req.QueryString.HasValue && !(kit != null && WantsKit(req)) && ReleaseLink(req) == null)
@@ -298,6 +302,21 @@ public static class PlayerGateway
         return app;
     }
 
+    private static bool ResolvePrivateHost(string value, out IPAddress address)
+    {
+        if (IPAddress.TryParse(value, out address!) && NetworkScope.IsPrivate(address)) return true;
+        address = IPAddress.None;
+        if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsWhiteSpace)) return false;
+        try
+        {
+            var addresses = Dns.GetHostAddresses(value).Where(NetworkScope.IsPrivate).Distinct().ToArray();
+            if (addresses.Length != 1) return false;
+            address = addresses[0];
+            return true;
+        }
+        catch (SocketException) { return false; }
+    }
+
     private static async Task Forward(IMatchTransport source, IMatchTransport destination, bool incoming, CancellationToken cancel)
     {
         long since = Environment.TickCount64;
@@ -331,7 +350,8 @@ public static class PlayerGateway
 
 internal sealed record Settings(string Host, int Port, string RealmAddress, int RealmPort, string? TicketFile=null, string PlayerFile="", string PlayerDigest="",
     int DownloadKibPerSecond = 0, string? KitFile = null, string? KitDigest = null, string? ReleaseTag=null, string? ReleaseDigest=null,
-    string? PortableDigest=null, string? SetupDigest=null, GatewayAuthSettings? Auth=null);
+    string? PortableDigest=null, string? SetupDigest=null, GatewayAuthSettings? Auth=null, string Bind="127.0.0.1",
+    bool AllowPrivateClients=false);
 
 internal sealed class Sessions
 {
