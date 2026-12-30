@@ -35,11 +35,13 @@ export NUGET_PACKAGES=/tmp/packages DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE=1 
 export RestoreSources=/tmp/feed RestoreConfigFile=/tmp/nuget.config NuGetAudit=false
 export ArenaCardPool=black-empire SOLOSTONE_RELEASE_TAG="platform-v$FH_VERSION"
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
+export DOTNET_CLI_USE_MSBUILD_SERVER=0 MSBUILDDISABLENODEREUSE=1 UseSharedCompilation=false
 printf '<configuration><packageSources><clear/><add key="offline" value="/tmp/feed"/></packageSources></configuration>' >/tmp/nuget.config
 cd /tmp/src
 git init -q
 git index-pack --stdin < /input/source.pack
 git checkout --detach -q "$FH_PUBLIC"
+ulimit -c 0
 test "$(git rev-parse HEAD)" = "$FH_PUBLIC"
 test -z "$(git status --porcelain)"
 echo "CI $FH_PHASE $FH_PUBLIC $(git rev-parse 'HEAD^{tree}') $SOLOSTONE_RELEASE_TAG"
@@ -86,11 +88,29 @@ PY
     python3 -B tools/check_build_paths.py "$b/windows-x64/FreeHearthstone.exe" "$b/windows-x64/fh.exe" \
         "$m/components/SoloStone.Plugin.dll" "$m/components/SabberStoneCore.dll" \
         "$b/publish/player/SoloStone.MatchLab.dll" "$m/peer/FreeHearthstone.PeerBoard.dll"
-    # Run the JSON tools from the actual published assembly using the worker's .NET host.
     localplay=$(find /tmp/work -path '*/practice/SoloStone.LocalPlay.dll' -print)
     test -f "$localplay"
-    printf '{"runtimeOptions":{"tfm":"net10.0","framework":{"name":"Microsoft.NETCore.App","version":"10.0.13"}}}' > "$b/cli.runtimeconfig.json"
-    printf '{"name":"system_info"}\n' | dotnet exec --runtimeconfig "$b/cli.runtimeconfig.json" "$localplay" --jsonl > "$b/tool-info.json"
+    # Host only the shipped managed stdio API on Linux. Windows Forms and native
+    # runtime files in the win-x64 publish directory cannot be loaded by Linux.
+    dotnet build .ci/stdio-probe/Probe.csproj "${common[@]}" -o "$b/probe"
+    cp "$(dirname "$localplay")"/{SoloStone.*.dll,SabberStoneCore.dll} "$b/probe/"
+    cmp "$localplay" "$b/probe/SoloStone.LocalPlay.dll"
+    cat > "$b/probe/stdio" <<'RUN'
+#!/bin/sh
+exec dotnet /tmp/build/probe/Probe.dll "$@"
+RUN
+    chmod 700 "$b/probe/stdio"
+    printf '{"name":"system_info"}\n' | "$b/probe/stdio" jsonl > "$b/tool-info.json"
+    python3 -B - <<'PY'
+import sys,json,os
+from pathlib import Path
+sys.path.insert(0,"tools")
+from verify_free_client import rpc
+row=json.loads(Path("/tmp/build/tool-info.json").read_bytes())
+assert row["ok"] and row["result"]["cards"]>17000 and row["result"]["puzzles"]==14
+assert row["result"]["version"]==os.environ["SOLOSTONE_RELEASE_TAG"]
+rpc(Path("/tmp/build/probe/stdio"))
+PY
     python3 -B installer/package_free_windows.py "$b" "$FH_VERSION" "$FH_PUBLIC"
     cp "$b"/delivery/* "$b"/{pins,tool-info}.json /output/
     echo "PASS candidate $FH_PUBLIC $SOLOSTONE_RELEASE_TAG"
