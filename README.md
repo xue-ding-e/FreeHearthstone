@@ -4,12 +4,12 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 
 ## 下载与启动
 
-**Windows 版 0.9.0-preview.20 已开放下载。普通玩家只需下载 `FreeHearthstone-Portable.exe`，双击即可。** 退出旧平台后再启动。
+**Windows 版 0.9.0-preview.21 已开放下载。普通玩家只需下载 `FreeHearthstone-Portable.exe`，双击即可。** 退出旧平台后再启动。
 
 | 单文件免安装版 | 发行说明和其他格式 |
 | --- | --- |
-| [**CNB 国内直接下载**](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) | [CNB 全部版本](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases) |
-| [**GitHub 海外直接下载**](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) | [GitHub 全部版本](https://github.com/xue-ding-e/FreeHearthstone/releases) |
+| [**CNB 国内直接下载**](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Portable.exe) | [CNB 全部版本](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases) |
+| [**GitHub 海外直接下载**](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Portable.exe) | [GitHub 全部版本](https://github.com/xue-ding-e/FreeHearthstone/releases) |
 
 新电脑第一次使用默认离线。公开包不预置对战服地址，不提供玩家码。可直接打开平台「谜题」练习。要进入游戏，请先在本机准备匹配的《炉石传说》，退出游戏和战网，点击「准备并进入游戏」。确认原版目录和独立副本位置，副本盘建议预留 15 GiB。联机双方请使用同一版本。
 
@@ -43,7 +43,7 @@ FreeHearthstone 是一个非官方、非商业的 Windows 社区项目。它提�
 
 ## 本版新增
 
-[0.9.0-preview.20 的文件校验和开发记录](docs/free/RELEASES.md) · [升级与回退](docs/UPDATES.md)
+[0.9.0-preview.21 的文件校验和开发记录](docs/free/RELEASES.md) · [升级与回退](docs/UPDATES.md)
 
 - 牌库支持多选、拖放排序、批量导出和可恢复删除。
 - 匹配包含普通模式与标准、狂野两条天梯。约战等待时可修改套牌，对局仍保留时可重新连接。

@@ -1,5 +1,36 @@
 # FreeHearthstone 公开发行记录
 
+## FreeHearthstone 0.9.0-preview.21 · Windows x64
+
+普通玩家请下载 [CNB 单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Portable.exe) 或 [GitHub 单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Portable.exe)，退出旧平台后双击启动。
+
+需要安装向导可选 [CNB](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Setup.exe) 或 [GitHub](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Setup.exe)。完整目录和命令行工具可选 [CNB ZIP](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Windows-x64.zip) 或 [GitHub ZIP](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.21/FreeHearthstone-Windows-x64.zip)。
+
+联机各方请使用同一版本。程序不含游戏本体，首次启动默认离线，不预置对战服地址或玩家码。自建受邀站点仍需单独获得登录权限。
+
+### 本次更新
+
+- 保留单文件免安装版、安装向导、完整 ZIP、命令行工具和签名更新。公开包的服务器清单为空。自建站点、好友直连、离线练习及本地备份仍可按原流程使用。
+- 升级保留玩家自己保存的配置。若曾选过旧站点，可在「连接方式」切换为离线或自行添加的站点。旧服登录记录可在本机清除。
+
+### 记住受邀服登录信息
+
+- 在受邀服登录窗口勾选「在本机记住此服昵称和测试码」。玩家身份确认通过后，Windows 会按当前用户加密保存这两项信息。下次主动进入同一服务器，游戏就绪后自动尝试一次。
+- 打开「连接方式 → 对战服 → 清除登录记录」即可忘记当前服务器。测试码被拒绝后重新输入。断网、超时和服务器繁忙时保留记录。
+- 记录按服务器地址、端口和棋盘公钥隔离。离线模式、好友主机临时邀请和本地备份不包含这些登录信息。在共用电脑上请勿勾选。
+- 新增自建网关的可选账号认证接口与账号文件生成工具，默认关闭。自建受邀服可继续验证原玩家码，无需注册或输入战网密码。
+
+[玩家登录说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.21/docs/free/PLAY.md) · [自建服务器开发说明](https://github.com/xue-ding-e/FreeHearthstone/blob/platform-v0.9.0-preview.21/docs/free/GATEWAY-ACCESS.md)
+
+| 文件 | 字节 | SHA-256 |
+|---|---:|---|
+| FreeHearthstone-Portable.exe | 111446528 | ce67cd92d66f29d03bccc0e329511ea209904b3849406544bd5a5fe35a7de066 |
+| FreeHearthstone-Setup.exe | 111467520 | f70603fe328f892c9f673a572e34162c719f1b624204ff96f81cb9a48c263c4f |
+| FreeHearthstone-Windows-x64.zip | 111358034 | dc9b5b58aac53a6ddadf077822f487ac2d497ff428dd17d940f5e7886d29ca24 |
+| SHA256SUMS.txt | 285 | a895518cdc0f7bdd1f41c198868afa567be30794f4c569c78e534be3f79d78e5 |
+| BUILD.json | 5167 | 053b0726cb34887e04fcc7340373868999f2cc79b9d019afb30d1cd4a03a6fa1 |
+| windows-x64.txt | 645 | ed401cd7b7a8410d75afebb7ee069404a01a0b518d642f39bf20c5fc083524cf |
+
 ## FreeHearthstone 0.9.0-preview.20 · Windows x64
 
 普通玩家请下载 [CNB 单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) 或 [GitHub 单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe)，退出旧平台后双击启动。
@@ -19,12 +50,12 @@
 
 | 文件 | 字节 | SHA-256 |
 |---|---:|---|
-| FreeHearthstone-Portable.exe | 111446016 | 31010114476ed4a8b46ed8222a7c86dcd16f01fa24bf343683599ad8a0f936bf |
-| FreeHearthstone-Setup.exe | 111467008 | be8648c9873288cf9f0599c4f5934107f94d1e3d2456dec67bb95b103a6d4b6c |
-| FreeHearthstone-Windows-x64.zip | 111357468 | 8cbf0d4b7d85490ef49742e717e8ec1dca8a4905e90e84f010ae8211c5671236 |
-| SHA256SUMS.txt | 285 | b6edcfef2d3fff8f63a5b4a096d7e96fa09d97b68d685b8761343c763e07c2aa |
-| BUILD.json | 5169 | 9ebff5fd119096f26a12bf18a8e4f725e58d2f0f6f66fcd057a91d9902db6bae |
-| windows-x64.txt | 645 | f9a3190c6d1c49a0075e14a7ac517d1c3423fb27d264bcc7bfdf19f0592223b7 |
+| FreeHearthstone-Portable.exe | 111445504 | eba12795d4b18a169cdca2ffb5d4b9949ae658dd95be22381e9ee9137c946ec1 |
+| FreeHearthstone-Setup.exe | 111467008 | 2630c2f60dedb6b1b1135a022d13fb9112435f3bc9f59806d200dea7b6f659ff |
+| FreeHearthstone-Windows-x64.zip | 111357210 | a20195e8b5f7d37734db279abefc2cf468c9103fb0550544e3158e2f6ad250fe |
+| SHA256SUMS.txt | 285 | 88a98d94d431d83cccdbcdf8493a320ed0d841c436908cee7b9eec726c65b7f0 |
+| BUILD.json | 5167 | 58035509885d47453e87aeea66c29d2962efd18f39f931bff8e7507419d630b2 |
+| windows-x64.txt | 645 | c3950d0835277e21501352bcb15580f7e650c2c69800ab95f445876cb83b7cf4 |
 
 ## FreeHearthstone 0.9.0-preview.19 · Windows x64
 
@@ -57,12 +88,12 @@
 
 | 文件 | 字节 | SHA-256 |
 |---|---:|---|
-| FreeHearthstone-Portable.exe | 111379968 | 4bc387a371983667c1ae2e5d56c5bc5d4c11913587dae3b5425e520f177741d2 |
-| FreeHearthstone-Setup.exe | 111401472 | 0e70a59228e4bac7640de5ba07b7a59f931f065bba8924c5e70ed87ab2882567 |
-| FreeHearthstone-Windows-x64.zip | 111291715 | cb615857b8cadd6be3497b3c8b92c1b015c05101810fc4ebeabd19eed1bfd410 |
-| SHA256SUMS.txt | 285 | 81293a75249f124f670f49369c48554e0b07bfeb30239d2fa262ba470bc22e2c |
-| BUILD.json | 5169 | d5a67d254a0672ccb800e82b5e0d5363c5b0c2c77265f5e21829e9fc89d1bcb4 |
-| windows-x64.txt | 645 | 7be234ffd0c0104a0d1b0875355e50bbaf5f7ffc3c16c8455356064ac460fa94 |
+| FreeHearthstone-Portable.exe | 111379968 | d089c812dfca17e0948973b3902a60b9592031c90f1a2a5f5f97690fc0baf7a3 |
+| FreeHearthstone-Setup.exe | 111400960 | 4733c670c111d447658b417a8ba6bd25ece7de774cc435dd4e8ecb00f7885d23 |
+| FreeHearthstone-Windows-x64.zip | 111291448 | 9d8d634e76246ee66387c144046f6aa0d3af39fd67022dbaa0e79d7aa34ec632 |
+| SHA256SUMS.txt | 285 | 94a76c68d037731dba733a77656d427aa825541fc3aa23011f0ce9b1657f2b87 |
+| BUILD.json | 5167 | 9c9c5cf1cc268e7446f5a76b1be5d4f400c9505b07b13ea42fff2f55e0902aef |
+| windows-x64.txt | 645 | 7aaabca4e8713db9e08e97cea330419e6d85e7dcfec88cf7c64034f66c04c85a |
 
 ## 0.9.0-preview.18 · Windows x64
 
@@ -72,9 +103,9 @@
 
 | 文件 | 字节 | SHA-256 |
 | --- | ---: | --- |
-| `FreeHearthstone-Portable.exe` | 111,163,392 | `dd3da0356afa50e2fda48f8886ede944c190d3e244edbd177923fc68cf919da4` |
-| `FreeHearthstone-Setup.exe` | 111,184,896 | `6270f4872f9201cd86b7ffc2ccc92542396e3e94348bb93991bd3735f6c21c2c` |
-| `FreeHearthstone-Windows-x64.zip` | 111,075,000 | `f6cf059d7a9b88cd0bfb6f5bcc68de29c7e93416e535d47f71d672c4d510c2a4` |
+| `FreeHearthstone-Portable.exe` | 111,163,392 | `a8168347c35e664d6db2b2d0aa45dcac738603093a4fa4962b9fff6594f333b1` |
+| `FreeHearthstone-Setup.exe` | 111,184,384 | `911f332e9b7a4e2c49215e314905f500519c0ab0d3d4d9ae8328b91919416f82` |
+| `FreeHearthstone-Windows-x64.zip` | 111,074,728 | `70fbf111b87c0b52b1c58362b186eca2173245fb63aacdc95fd87e81267d1acf` |
 
 这里的预览版本号表示开发阶段。所有玩家都能下载同一套功能，自建受邀服的玩家码由部署者单独发放。无需玩家码即可使用平台谜题、离线游玩与好友直连。需要游戏内画面时使用自己的匹配游戏本体，验证版本为 37.2.0.258741。
 
