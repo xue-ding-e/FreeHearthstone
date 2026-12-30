@@ -1,10 +1,8 @@
 # 炉石传说离线畅玩版 · 对战平台运维手册
 
-> 这是服务端代码的本地研究手册。项目不运营或提供在线对战服、下载页、玩家码、真实 IP、真实域名或公网网关。只允许在本人控制的回环或隔离测试环境中使用示例配置。
-
 ## 首次部署与版本选择
 
-GitHub 通用版使用回环地址作为玩家初始值，管理员必须提供实际可达的内网 IP 和玩家端口。服务器没有显示器时，按照下文启用独立本地测试包页和管理 HTTPS。管理密钥保存在运营主机之外的可信位置，向玩家仅分发程序和玩家端口。发布程序不能携带任何具体运营环境的密钥或配置。
+GitHub 通用版使用回环地址作为玩家初始值，管理员必须提供实际可达的内网 IP 和玩家端口。服务器没有显示器时，按照下文启用独立玩家下载页和管理 HTTPS。管理密钥保存在运营主机之外的可信位置，向玩家仅分发程序和玩家端口。发布程序不能携带任何具体运营环境的密钥或配置。
 
 支持好友约战的对战区会显示已上线人数和待处理邀请数。上线仅用于发现玩家和发送邀请，昵称可以重复，固定玩家编号用于区分设备身份。普通房间仍可用房间号加入。好友约战的邀请由服务端保存 90 秒，接收者验证身份并明确同意后才会建立私密对局。管理人员变更房规或暂停开房会取消该区待处理的邀请，已经开局的比赛继续使用原规则。维护前请等连接和房间清空，详情见下文。
 
@@ -12,14 +10,14 @@ GitHub 通用版使用回环地址作为玩家初始值，管理员必须提供�
 
 ## 无显示器的内网主机
 
-本节的 `127.0.0.1`、`LAN_SUBNET_CIDR` 和 `MANAGEMENT_PC_IP` 需要分别替换为服务器内网 IP、内网 CIDR 和管理电脑 IP。路径和版本都是示例。实际部署请使用构建一键包时选定的主机、端口与版本。主机上无需桌面和浏览器。
+本节的 `LAN_IP`、`LAN_SUBNET_CIDR` 和 `MANAGEMENT_PC_IP` 需要分别替换为服务器内网 IP、内网 CIDR 和管理电脑 IP。路径和版本都是示例。实际部署请使用构建一键包时选定的主机、端口与版本。主机上无需桌面和浏览器。
 
 | 用途 | 示例地址 | 可见范围 |
 |---|---|---|
-| 获取完整包和轻量启动器 | `http://127.0.0.1:17891/` | 本机自建服务 |
-| 程序历史版本 | `http://127.0.0.1:17891/versions` | 只读、仅列玩家程序 |
-| 游戏连接 | `127.0.0.1:17890` | 玩家客户端使用的 TCP 端口 |
-| 远程运营 | `https://127.0.0.1:17892/` | 可信局域网或指定的管理电脑，仍需管理密钥 |
+| 获取完整包和轻量启动器 | `http://LAN_IP:17891/` | 已配置的局域网 |
+| 程序历史版本 | `http://LAN_IP:17891/versions` | 只读、仅列玩家程序 |
+| 游戏连接 | `LAN_IP:17890` | 玩家客户端使用的 TCP 端口 |
+| 远程运营 | `https://LAN_IP:17892/` | 可信局域网或指定的管理电脑，仍需管理密钥 |
 | 服务器本机管理 | `http://127.0.0.1:17889/` | 主机自身和经授权的 SSH 本地转发 |
 
 ### 首次配置
@@ -49,7 +47,7 @@ cd "$cfg"
 for f in operator.key lan-cert.pem lan-tls.key; do test ! -e "$f" && test ! -L "$f" || exit 1; done
 openssl rand -hex -out operator.key 32
 openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 365 \
-  -subj /CN=127.0.0.1 -addext 'subjectAltName=IP:127.0.0.1' \
+  -subj /CN=LAN_IP -addext 'subjectAltName=IP:LAN_IP' \
   -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:FALSE' \
   -keyout lan-tls.key -out lan-cert.pem
 chmod 600 operator.key lan-tls.key
@@ -60,7 +58,7 @@ openssl x509 -in lan-cert.pem -noout -fingerprint -sha256 -dates
 
 ```json
 {
-  "address": "127.0.0.1",
+  "address": "LAN_IP",
   "subnet": "LAN_SUBNET_CIDR",
   "public_port": 17891,
   "admin_https_port": 17892,
@@ -89,7 +87,7 @@ StartLimitIntervalSec=0
 WorkingDirectory=%h/.local/share/solostone-lan
 Environment=SOLOSTONE_OPERATOR_KEY_FILE=%h/.config/solostone-lan/operator.key
 Environment=SOLOSTONE_LAN_CONFIG=%h/.config/solostone-lan/lan.json
-ExecStart=%h/.local/share/solostone-lan/current/platform/SoloStone.Platform --data %h/.local/share/solostone-lan/data --bind 127.0.0.1 --port 17890 --admin-port 17889
+ExecStart=%h/.local/share/solostone-lan/current/platform/SoloStone.Platform --data %h/.local/share/solostone-lan/data --bind LAN_IP --port 17890 --admin-port 17889
 UMask=0077
 NoNewPrivileges=true
 LimitCORE=0
@@ -105,7 +103,7 @@ WantedBy=default.target
 systemctl --user daemon-reload
 systemctl --user enable --now solostone-platform
 systemctl --user status solostone-platform --no-pager
-curl --fail http://127.0.0.1:17891/status.json
+curl --fail http://LAN_IP:17891/status.json
 ```
 
 在管理电脑通过受信的内网通道取得管理密钥和证书指纹。**不要发送 TLS 私钥。** 用浏览器访问 HTTPS 管理地址，自签证书先通过独立渠道核对指纹，再在管理页输入管理密钥。下载页不提供管理 API，不能把玩家端口或下载端口填到管理页。密钥存放在权限受控的文件中，重启仍可登录。要撤销授权时，等对局结束后轮换文件中的密钥并重启服务。
@@ -123,14 +121,14 @@ curl --fail http://127.0.0.1:17891/status.json
 | 场景 | 启动程序 | 玩家连接 | 管理页 |
 |---|---|---|---|
 | 同机双窗 | Windows 平台包中的 `01-Platform.cmd` | `127.0.0.1:17890` | `http://127.0.0.1:17889` |
-| 多台 Windows 玩家 | Windows 平台包或 Linux x64 平台包 | 服务器127.0.0.1和对战区端口 | 服务器本机，或 SSH 转发 |
+| 多台 Windows 玩家 | Windows 平台包或 Linux x64 平台包 | 服务器局域网地址和对战区端口 | 服务器本机，或 SSH 转发 |
 | 分开托管多个卡池 | 同一个平台新增对战区 | 每区单独端口 | 同一管理页 |
 | 规则引擎构建不同 | 每套构建单独解压、单独进程和数据目录 | 各自的玩家端口 | 每进程单独管理端口 |
 | 本机原生棋盘实验 | 私有构建的 `SoloStone.NativePlatform` | 同样的玩家协议与额外的棋盘公钥 | 管理界面与普通平台共用 |
 
 对战端口使用明文 TCP，限本机或可信私网。平台只接受回环地址或具体的 RFC 1918 IPv4 地址，可用 Windows 的 `ipconfig` 或 Linux 的 `ip -br addr` 查看。不要监听所有网卡，不要在路由器上做公网端口映射。玩家身份和排名用于测试。公开运营前还需正式账号认证、传输保护、限流、权限审计与备份制度。
 
-**运行命令前请把 `127.0.0.1` 替换为服务器真实的局域网 IP，把 `SERVER_NAME` 替换为 SSH 主机名。** 第一轮可完全使用默认地址，不修改防火墙或游戏隔离设置。
+**运行命令前请把 `LAN_IP` 替换为服务器真实的局域网 IP，把 `SERVER_NAME` 替换为 SSH 主机名。** 第一轮可完全使用默认地址，不修改防火墙或游戏隔离设置。
 
 ## 2　下载、校验和解压
 
@@ -152,7 +150,7 @@ Set-Location .\SoloStone-Platform
 同机体验直接执行 `01-Platform.cmd`。首次搭建局域网区可明确指定数据目录和端口。保留控制台，按 Ctrl+C 正常退出。
 
 ```powershell
-.\platform\SoloStone.Platform.exe --data "$env:LOCALAPPDATA\SoloStonePlatform-LAN" --bind 127.0.0.1 --port 17890 --admin-port 17889 --open
+.\platform\SoloStone.Platform.exe --data "$env:LOCALAPPDATA\SoloStonePlatform-LAN" --bind LAN_IP --port 17890 --admin-port 17889 --open
 ```
 
 ### Ubuntu / Linux x64
@@ -165,14 +163,14 @@ cd "$HOME/solostone/live"
 ./platform/SoloStone.Platform --help
 umask 077
 ./platform/SoloStone.Platform --data "$HOME/.local/share/SoloStonePlatform" \
-  --bind 127.0.0.1 --port 17890 --admin-port 17889
+  --bind LAN_IP --port 17890 --admin-port 17889
 ```
 
 如执行位在复制时丢失，为当前账号恢复 `chmod u+x platform/SoloStone.Platform platform/SoloStone.Server.Host`。使用独立的非管理员账号运行，保证它能读程序目录、写数据目录。程序目录可以替换，数据目录单独保留。
 
 ## 3　认识启动输出与配置
 
-启动成功后控制台会列出本机管理地址、每个对战区的标识和监听地址。预期至少有一行类似 `primary  127.0.0.1:17890`。管理页能打开并不代表每个区都成功监听，请逐个检查。
+启动成功后控制台会列出本机管理地址、每个对战区的标识和监听地址。预期至少有一行类似 `primary  LAN_IP:17890`。管理页能打开并不代表每个区都成功监听，请逐个检查。
 
 | 参数 | 默认值 | 用途 |
 |---|---|---|
@@ -209,7 +207,7 @@ RuntimeDirectoryMode=0700
 UMask=0077
 Environment=SOLOSTONE_OPERATOR_KEY_FILE=/run/solostone/operator.key
 ExecStartPre=/usr/bin/openssl rand -hex -out /run/solostone/operator.key 32
-ExecStart=/opt/solostone/current/platform/SoloStone.Platform --data /var/lib/solostone --bind 127.0.0.1 --port 17890 --admin-port 17889
+ExecStart=/opt/solostone/current/platform/SoloStone.Platform --data /var/lib/solostone --bind LAN_IP --port 17890 --admin-port 17889
 NoNewPrivileges=true
 PrivateTmp=true
 Restart=on-failure
@@ -254,7 +252,7 @@ ssh -N -L 127.0.0.1:17889:127.0.0.1:17889 operator@SERVER_NAME
 
 ## 6　上线前最小验收
 
-1. 管理端检查对战区处于运行中且允许创建房间。Windows 玩家机运行 `Test-NetConnection 127.0.0.1 -Port 17890`，查看 `TcpTestSucceeded`。Linux 主机可用 `ss -ltn` 检查监听。只在可信网段按需放行玩家端口。
+1. 管理端检查对战区处于运行中且允许创建房间。Windows 玩家机运行 `Test-NetConnection LAN_IP -Port 17890`，查看 `TcpTestSucceeded`。Linux 主机可用 `ss -ltn` 检查监听。只在可信网段按需放行玩家端口。
 2. 分别用 A 和 B 连接。两端自组不同套牌并完成换牌、出牌、结束回合、认输或正常胜负。记录房间号和双方看到的最终版本。
 3. 保持程序运行，暂停一端网络再恢复。确认在重连窗口内回到原座位。独立桌面窗口关闭后不保留恢复凭据；游戏内联机助手在私有报告目录保存本次座位的恢复凭据，助手或游戏重启后会在重连窗口内尝试恢复同一局，被拒绝或离开对局即删除（见 [联机中断后的继续与主机模式结算](ARENA-WINDOWS.md#联机中断后的继续与主机模式结算)）。要支持重启恢复，请把该区重连窗口设为足够覆盖一次冷启动的时长（建议 180–240 秒；直连主机固定为 240 秒）。
 4. 检查玩家端只有自己的手牌，牌序 A、B、AB、BA 四组中 SHA-256、MD5 和盐均只显示前半部分。运营台切换「显示完整牌序」「隐藏敏感信息」，核对相同修订号的前缀。

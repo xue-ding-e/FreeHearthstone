@@ -142,9 +142,22 @@ try {
     [IO.File]::Copy("$package/SoloStone-Play.exe","$public/FreeHearthstone.exe",$false)
     [IO.File]::Copy("$build/bin/FreeHearthstone.Cli/release/fh.exe","$public/fh.exe",$false)
     if($serverPath) {
-        throw 'Public distribution does not package server presets. Keep gateway configuration in a private local research build.'
-    }
-    [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",'[]')
+        $sites=@(Get-Content -LiteralPath $serverPath -Raw | ConvertFrom-Json -AsHashtable)
+        if ($sites.Count -gt 16) {throw 'Too many public presets'}
+        $clean=@()
+        foreach ($site in $sites){
+            if($site.mode -cne 'gateway' -or $site.address -cnotmatch '^[a-z0-9.-]{4,253}(:[0-9]{1,5})?$' -or
+                $site.boardPublicKey -cnotmatch '^[A-Za-z0-9+/]{122}==$' -or $site.Keys.Count -ne 3){throw 'Only a public site and its verification key can be packaged.'}
+            $ec=[Security.Cryptography.ECDsa]::Create()
+            try {
+                $read=0
+                $ec.ImportSubjectPublicKeyInfo([Convert]::FromBase64String($site.boardPublicKey),[ref]$read)
+                if($read -ne 91 -or $ec.KeySize -ne 256){throw 'Invalid public key'}
+            } finally {$ec.Dispose()}
+            $clean+=[ordered]@{mode='gateway';address=$site.address;boardPublicKey=$site.boardPublicKey}
+        }
+        [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",(ConvertTo-Json -InputObject $clean -Depth 3))
+    } else { [IO.File]::WriteAllText("$public/FreeHearthstone.servers.json",'[]') }
     & python -X utf8 -B ./tools/check_build_paths.py "$public/FreeHearthstone.exe" "$public/fh.exe" "$components/SoloStone.Plugin.dll" "$components/SabberStoneCore.dll" "$stageRoot/publish/player/SoloStone.MatchLab.dll" "$env:FreeProjection/FreeHearthstone.PeerBoard.dll"
     Test-FreeStep 'distribution binary paths'
     & "$public/fh.exe" info > "$stageRoot/tool-info.json"

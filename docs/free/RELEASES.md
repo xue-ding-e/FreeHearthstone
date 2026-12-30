@@ -1,14 +1,12 @@
 # FreeHearthstone 公开发行记录
 
-> 历史公开附件、发行标签和下载入口已撤下。下面的记录只用于审计历史，不是当前下载地址，也不代表当前提供在线服务。新的离线包必须从经过核验的源码重新构建。
-
 ## FreeHearthstone 0.9.0-preview.20 · Windows x64
 
 普通玩家请下载 [CNB 单文件版](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe) 或 [GitHub 单文件版](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Portable.exe)，退出旧平台后双击启动。
 
 需要安装向导可选 [CNB](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe) 或 [GitHub](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Setup.exe)。完整目录和命令行工具可选 [CNB ZIP](https://cnb.cool/xue-ding-e/FreeHearthstone/-/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip) 或 [GitHub ZIP](https://github.com/xue-ding-e/FreeHearthstone/releases/download/platform-v0.9.0-preview.20/FreeHearthstone-Windows-x64.zip)。
 
-程序不含游戏本体，首次启动默认离线。公开发行不提供在线服务器、网关地址、玩家码或远程下载入口。服务端代码仅供本地学习和交流。
+联机各方请使用同一版本。程序不含游戏本体，首次启动默认离线，受邀站点仍需单独获得登录权限。
 
 ### 记住受邀服登录信息
 
